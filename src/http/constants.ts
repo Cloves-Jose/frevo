@@ -8,6 +8,7 @@ export const HTTP_VERSION = {
 } as const;
 
 export const HEADER = {
+    ALLOW: "allow",
     CONNECTION: "connection",
     CONTENT_LENGTH: "content-length",
     CONTENT_TYPE: "content-type",

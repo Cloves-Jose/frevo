@@ -35,10 +35,38 @@ describe("serializeResponse", () => {
     expect(headOf(serialized)).toContain("content-length: 2");
   });
 
+  describe("com cabeçalhos da aplicação", () => {
+    it("inclui os cabeçalhos extras da resposta", () => {
+      const response: HttpResponse = { ...HEALTHY, headers: new Map([["allow", "GET, HEAD"]]) };
+
+      expect(headOf(serializeResponse(response, KEEP_ALIVE_WITH_BODY))).toContain("allow: GET, HEAD");
+    });
+
+    it("deixa a aplicação trocar o Content-Type padrão", () => {
+      const response: HttpResponse = { ...HEALTHY, headers: new Map([["content-type", "text/html"]]) };
+      const head = headOf(serializeResponse(response, KEEP_ALIVE_WITH_BODY));
+
+      expect(head).toContain("content-type: text/html");
+      expect(head).not.toContain("text/plain");
+    });
+
+    it.each([
+      { header: "content-length", forged: "999", expected: "content-length: 2" },
+      { header: "connection", forged: "close", expected: "connection: keep-alive" },
+    ])("não deixa a aplicação forjar o cabeçalho de enquadramento $header", ({ header, forged, expected }) => {
+      const response: HttpResponse = { ...HEALTHY, headers: new Map([[header, forged]]) };
+      const head = headOf(serializeResponse(response, KEEP_ALIVE_WITH_BODY));
+
+      expect(head).toContain(expected);
+      expect(head).not.toContain(`${header}: ${forged}`);
+    });
+  });
+
   it.each([
     { status: STATUS_CODE.OK, statusLine: "HTTP/1.1 200 OK" },
     { status: STATUS_CODE.BAD_REQUEST, statusLine: "HTTP/1.1 400 Bad Request" },
     { status: STATUS_CODE.NOT_FOUND, statusLine: "HTTP/1.1 404 Not Found" },
+    { status: STATUS_CODE.METHOD_NOT_ALLOWED, statusLine: "HTTP/1.1 405 Method Not Allowed" },
     { status: STATUS_CODE.REQUEST_TIMEOUT, statusLine: "HTTP/1.1 408 Request Timeout" },
     { status: STATUS_CODE.CONTENT_TOO_LARGE, statusLine: "HTTP/1.1 413 Content Too Large" },
     {

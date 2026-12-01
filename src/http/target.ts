@@ -1,0 +1,58 @@
+import { fail, succeed, type Result } from "../shared/result.js";
+
+const PATH_SEPARATOR = "/";
+const QUERY_SEPARATOR = "?";
+const NOT_FOUND_INDEX = -1;
+const NO_QUERY = "";
+// O caminho começa com "/", então o primeiro item da divisão é sempre vazio e é descartado.
+const FIRST_SEGMENT_INDEX = 1;
+
+export interface RequestTarget {
+    pathSegments: string[];
+    query: URLSearchParams;
+}
+
+interface SplitTarget {
+    path: string;
+    query: string;
+}
+
+// RFC 9112 §3.2.1: na forma de origem, o alvo é um caminho absoluto seguido, opcionalmente, de "?" e da query.
+export function parseTarget(target: string): Result<RequestTarget, string> {
+    if (!target.startsWith(PATH_SEPARATOR)) {
+        return fail(`Alvo fora da forma de origem: "${target}"`);
+    }
+
+    const { path, query } = splitAtQuery(target);
+    const pathSegments = decodeSegments(splitPathSegments(path));
+    if (!pathSegments.ok) {
+        return fail(`Codificação percentual inválida no caminho: "${path}"`);
+    }
+
+    return succeed({ pathSegments: pathSegments.value, query: new URLSearchParams(query) });
+}
+
+function splitAtQuery(target: string): SplitTarget {
+    const queryStart = target.indexOf(QUERY_SEPARATOR);
+    if (queryStart === NOT_FOUND_INDEX) {
+        return { path: target, query: NO_QUERY };
+    }
+
+    return { path: target.slice(0, queryStart), query: target.slice(queryStart + QUERY_SEPARATOR.length) };
+}
+
+export function splitPathSegments(path: string): string[] {
+    return path.split(PATH_SEPARATOR).slice(FIRST_SEGMENT_INDEX);
+}
+
+// Cada segmento é decodificado depois da divisão: assim "%2F" vira "/" dentro do segmento, sem criar um nível novo no caminho.
+function decodeSegments(segments: string[]): Result<string[], URIError> {
+    try {
+        return succeed(segments.map((segment) => decodeURIComponent(segment)));
+    } catch (error) {
+        if (error instanceof URIError) {
+            return fail(error);
+        }
+        throw error;
+    }
+}
