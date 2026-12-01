@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { buildResponse, STATUS_CODE } from "../../src/http/response.js";
+import { buildResponse } from "../../src/http/response.js";
+import { STATUS_CODE } from "../../src/http/status.js";
 
 describe("buildResponse", () => {
   it("monta status line, cabeçalhos, linha vazia e corpo", () => {
@@ -17,6 +18,13 @@ describe("buildResponse", () => {
     { statusCode: STATUS_CODE.OK, statusLine: "HTTP/1.1 200 OK" },
     { statusCode: STATUS_CODE.BAD_REQUEST, statusLine: "HTTP/1.1 400 Bad Request" },
     { statusCode: STATUS_CODE.NOT_FOUND, statusLine: "HTTP/1.1 404 Not Found" },
+    { statusCode: STATUS_CODE.CONTENT_TOO_LARGE, statusLine: "HTTP/1.1 413 Content Too Large" },
+    {
+      statusCode: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE,
+      statusLine: "HTTP/1.1 431 Request Header Fields Too Large",
+    },
+    { statusCode: STATUS_CODE.NOT_IMPLEMENTED, statusLine: "HTTP/1.1 501 Not Implemented" },
+    { statusCode: STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, statusLine: "HTTP/1.1 505 HTTP Version Not Supported" },
   ])("usa a reason phrase correta para $statusCode", ({ statusCode, statusLine }) => {
     const response = buildResponse(statusCode, "");
 

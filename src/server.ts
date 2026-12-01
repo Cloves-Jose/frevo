@@ -1,8 +1,8 @@
 import net from "node:net";
 import { LF } from "./http/constants.js";
-import { PARSE_STATUS, type HttpRequest } from "./http/request.js";
+import { PARSE_STATUS, type HttpRequest, type ProtocolError } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
-import { buildResponse, STATUS_CODE } from "./http/response.js";
+import { buildResponse } from "./http/response.js";
 import { route } from "./router.js";
 
 export function createHttpServer(): net.Server {
@@ -38,8 +38,9 @@ function respond(socket: net.Socket, request: HttpRequest): void {
     socket.write(route(request));
 }
 
-// Depois de uma requisição malformada não há como saber onde começa a próxima, então a conexão é encerrada.
-function rejectAndClose(socket: net.Socket, error: string): void {
-    console.warn("Requisição inválida:", error);
-    socket.end(buildResponse(STATUS_CODE.BAD_REQUEST, error + LF));
+// Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
+// ou o corpo não foi lido), então a conexão é encerrada.
+function rejectAndClose(socket: net.Socket, error: ProtocolError): void {
+    console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
+    socket.end(buildResponse(error.status, error.message + LF));
 }

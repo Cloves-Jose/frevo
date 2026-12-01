@@ -3,18 +3,17 @@ export interface Success<Value> {
     value: Value;
 }
 
-export interface Failure {
+export interface Failure<Cause> {
     ok: false;
-    error: string;
+    error: Cause;
 }
 
-export type Result<Value> = Success<Value> | Failure;
+export type Result<Value, Cause> = Success<Value> | Failure<Cause>;
 
 export function succeed<Value>(value: Value): Success<Value> {
     return { ok: true, value };
 }
 
-export function fail(error: string): Failure {
+export function fail<Cause>(error: Cause): Failure<Cause> {
     return { ok: false, error };
 }
-

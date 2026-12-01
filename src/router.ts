@@ -1,6 +1,7 @@
 import { LF } from "./http/constants.js";
 import type { HttpRequest } from "./http/request.js";
-import { buildResponse, STATUS_CODE } from "./http/response.js";
+import { buildResponse } from "./http/response.js";
+import { STATUS_CODE } from "./http/status.js";
 
 const ROUTE_PATH = {
     ROOT: "/",
@@ -20,4 +21,3 @@ export function route(request: HttpRequest): string {
             return buildResponse(STATUS_CODE.NOT_FOUND, `Rota não encontrada: ${request.target}${LF}`);
     }
 }
-

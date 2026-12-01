@@ -13,6 +13,15 @@ const DELAY_BETWEEN_WRITES_MS = 5;
 const CONTENT_LENGTH_PATTERN = /content-length: (\d+)/i;
 const STATUS_CODE_PATTERN = /^HTTP\/1\.1 (\d{3})/;
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", "Host: localhost"]);
+// Os mesmos limites de src/http/request.ts.
+const MAX_HEAD_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
+const ONE_BYTE = 1;
+const OVERSIZED_CONTENT_LENGTH = `Content-Length: ${MAX_BODY_BYTES + ONE_BYTE}`;
+// Uma cabeça que ainda não terminou, mas já tem o tamanho máximo: não há como ela caber no limite.
+const OVERSIZED_HEAD_START = ("GET / HTTP/1.1" + CRLF + "X-Padding: ").padEnd(MAX_HEAD_BYTES, "a");
+const REFUSED_BODY_PIECE_BYTES = 64 * 1024;
+const REFUSED_BODY_PIECE = "b".repeat(REFUSED_BODY_PIECE_BYTES);
 
 interface Conversation {
   responses: string[];
@@ -103,6 +112,31 @@ describe("servidor HTTP via socket TCP real", () => {
 
       expect(statusCodesOf(conversation)).toEqual(["200", "400"]);
       expect(conversation.closedByServer).toBe(true);
+    });
+  });
+
+  describe("com requisição recusada por limite ou por recurso não suportado", () => {
+    it.each([
+      { scenario: "corpo acima do limite", status: "413", raw: rawRequest(["POST / HTTP/1.1", OVERSIZED_CONTENT_LENGTH]) },
+      { scenario: "cabeça acima do limite", status: "431", raw: Buffer.from(OVERSIZED_HEAD_START) },
+      { scenario: "método não implementado", status: "501", raw: rawRequest(["DELETE / HTTP/1.1"]) },
+      { scenario: "Transfer-Encoding", status: "501", raw: rawRequest(["POST / HTTP/1.1", "Transfer-Encoding: chunked"]) },
+      { scenario: "versão não suportada", status: "505", raw: rawRequest(["GET / HTTP/2.0"]) },
+    ])("responde $status para $scenario e fecha a conexão", async ({ status, raw }) => {
+      const conversation = await converse([raw.toString() + HEALTH_REQUEST], 2);
+
+      expect(statusCodesOf(conversation)).toEqual([status]);
+      expect(conversation.closedByServer).toBe(true);
+    });
+
+    // Fechar o socket com bytes não lidos faria o kernel enviar RST, e o cliente poderia perder o 413
+    // (RFC 9112 §9.6). O servidor só encerra a escrita e descarta o que continua chegando.
+    it("entrega o 413 mesmo com o cliente ainda enviando o corpo recusado", async () => {
+      const head = rawRequest(["POST / HTTP/1.1", OVERSIZED_CONTENT_LENGTH]).toString();
+
+      const conversation = await converse([head, REFUSED_BODY_PIECE, REFUSED_BODY_PIECE], 1);
+
+      expect(statusCodesOf(conversation)).toEqual(["413"]);
     });
   });
 });
