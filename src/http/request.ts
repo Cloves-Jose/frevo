@@ -1,5 +1,6 @@
-import { fail, succeed, type Result } from "../shared/result.js";
-import { CRLF, HEAD_TERMINATOR, HEADER } from "./constants.js";
+import { fail, succeed, type Failure, type Result } from "../shared/result.js";
+import { CRLF, HEAD_TERMINATOR, HEADER, METHOD } from "./constants.js";
+import { STATUS_CODE, type StatusCode } from "./status.js";
 
 // latin1 mapeia cada byte em exatamente um caractere, então a decodificação nunca falha.
 const HEAD_ENCODING = "latin1";
@@ -11,8 +12,15 @@ const HEADER_NAME_SEPARATOR = ":";
 const HEADER_VALUE_JOINER = ", ";
 const NO_BODY_LENGTH = 0;
 const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
-const HTTP_VERSION_PATTERN = /^HTTP\/\d\.\d$/;
+const HTTP_VERSION_PATTERN = /^HTTP\/(?<major>\d)\.\d$/;
 const DIGITS_PATTERN = /^\d+$/;
+const SUPPORTED_MAJOR_VERSION = "1";
+// HEAD é obrigatório (RFC 9110 §9.1), mas a resposta a ele não pode ter corpo (§9.3.2) e o servidor
+// ainda sempre envia corpo; responder 501 é mais seguro que quebrar o framing da conexão.
+const SUPPORTED_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.POST]);
+// RFC 9112 §3 recomenda aceitar request lines de pelo menos 8000 octetos; 16 KiB é o padrão do Node.
+const MAX_HEAD_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
 
 export const PARSE_STATUS = {
     COMPLETE: "complete",
@@ -39,6 +47,11 @@ interface HeaderField {
     value: string;
 }
 
+export interface ProtocolError {
+    status: StatusCode;
+    message: string;
+}
+
 interface CompleteRequest {
     kind: typeof PARSE_STATUS.COMPLETE;
     request: HttpRequest;
@@ -51,17 +64,27 @@ interface IncompleteRequest {
 
 interface InvalidRequest {
     kind: typeof PARSE_STATUS.INVALID;
-    error: string;
+    error: ProtocolError;
 }
 
 export type ParseResult = CompleteRequest | IncompleteRequest | InvalidRequest;
 
 const INCOMPLETE: IncompleteRequest = { kind: PARSE_STATUS.INCOMPLETE };
 
+const HEAD_TOO_LARGE: ProtocolError = {
+    status: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE,
+    message: `A cabeça da requisição excede o limite de ${MAX_HEAD_BYTES} bytes`,
+};
+
 export function parseRequest(buffer: Buffer): ParseResult {
     const headEnd = buffer.indexOf(HEAD_TERMINATOR_BYTES);
     if (headEnd === NOT_FOUND_INDEX) {
-        return INCOMPLETE;
+        return waitForHead(buffer);
+    }
+
+    const bodyStart = headEnd + HEAD_TERMINATOR_BYTES.length;
+    if (bodyStart > MAX_HEAD_BYTES) {
+        return invalid(HEAD_TOO_LARGE);
     }
 
     const headText = buffer.subarray(0, headEnd).toString(HEAD_ENCODING);
@@ -70,11 +93,15 @@ export function parseRequest(buffer: Buffer): ParseResult {
         return invalid(head.error);
     }
 
-    const bodyStart = headEnd + HEAD_TERMINATOR_BYTES.length;
     return readBody(buffer, bodyStart, head.value);
 }
 
-function parseHead(headText: string): Result<RequestHead> {
+// Sem esse limite, um cliente que nunca envia a linha vazia faria o buffer da conexão crescer até esgotar a memória.
+function waitForHead(buffer: Buffer): ParseResult {
+    return buffer.length >= MAX_HEAD_BYTES ? invalid(HEAD_TOO_LARGE) : INCOMPLETE;
+}
+
+function parseHead(headText: string): Result<RequestHead, ProtocolError> {
     const [requestLineText = "", ...headerLines] = headText.split(CRLF);
 
     const requestLine = parseRequestLine(requestLineText);
@@ -90,24 +117,39 @@ function parseHead(headText: string): Result<RequestHead> {
     return succeed({ ...requestLine.value, headers: headers.value });
 }
 
-function parseRequestLine(line: string): Result<RequestLine> {
+function parseRequestLine(line: string): Result<RequestLine, ProtocolError> {
     const parts = line.split(REQUEST_LINE_SEPARATOR);
     const [method, target, version] = parts;
 
     if (parts.length !== REQUEST_LINE_PART_COUNT || !method || !target || !version) {
-        return fail(`Request line malformatada: "${line}"`);
-    }
-    if (!TOKEN_PATTERN.test(method)) {
-        return fail(`Método inválido: "${method}"`);
-    }
-    if (!HTTP_VERSION_PATTERN.test(version)) {
-        return fail(`Versão HTTP inválida: "${version}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Request line malformatada: "${line}"`);
     }
 
-    return succeed({ method, target, version });
+    return validateRequestLine({ method, target, version });
 }
 
-function parseHeaders(lines: string[]): Result<Map<string, string>> {
+function validateRequestLine(requestLine: RequestLine): Result<RequestLine, ProtocolError> {
+    const { method, version } = requestLine;
+    if (!TOKEN_PATTERN.test(method)) {
+        return failWith(STATUS_CODE.BAD_REQUEST, `Método inválido: "${method}"`);
+    }
+
+    const majorVersion = HTTP_VERSION_PATTERN.exec(version)?.groups?.major;
+    if (majorVersion === undefined) {
+        return failWith(STATUS_CODE.BAD_REQUEST, `Versão HTTP inválida: "${version}"`);
+    }
+    // RFC 9110 §2.5: só a versão maior muda a sintaxe da mensagem, então HTTP/1.0 e HTTP/1.1 usam o mesmo parser.
+    if (majorVersion !== SUPPORTED_MAJOR_VERSION) {
+        return failWith(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, `Versão HTTP não suportada: "${version}"`);
+    }
+    if (!SUPPORTED_METHODS.has(method)) {
+        return failWith(STATUS_CODE.NOT_IMPLEMENTED, `Método não implementado: "${method}"`);
+    }
+
+    return succeed(requestLine);
+}
+
+function parseHeaders(lines: string[]): Result<Map<string, string>, ProtocolError> {
     const headers = new Map<string, string>();
 
     for (const line of lines) {
@@ -121,16 +163,16 @@ function parseHeaders(lines: string[]): Result<Map<string, string>> {
     return succeed(headers);
 }
 
-function parseHeaderLine(line: string): Result<HeaderField> {
+function parseHeaderLine(line: string): Result<HeaderField, ProtocolError> {
     const separatorIndex = line.indexOf(HEADER_NAME_SEPARATOR);
     if (separatorIndex === NOT_FOUND_INDEX) {
-        return fail(`Cabeçalho sem "${HEADER_NAME_SEPARATOR}": "${line}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Cabeçalho sem "${HEADER_NAME_SEPARATOR}": "${line}"`);
     }
 
     const name = line.slice(0, separatorIndex);
     // RFC 9112 §5.1: espaço entre o nome e ":" deve ser rejeitado, pois abre brecha para request smuggling.
     if (!TOKEN_PATTERN.test(name)) {
-        return fail(`Nome de cabeçalho inválido: "${name}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Nome de cabeçalho inválido: "${name}"`);
     }
 
     const value = line.slice(separatorIndex + HEADER_NAME_SEPARATOR.length).trim();
@@ -146,12 +188,12 @@ function addHeader(headers: Map<string, string>, field: HeaderField): void {
 }
 
 function readBody(buffer: Buffer, bodyStart: number, head: RequestHead): ParseResult {
-    const contentLength = parseContentLength(head.headers);
-    if (!contentLength.ok) {
-        return invalid(contentLength.error);
+    const bodyLength = parseBodyLength(head.headers);
+    if (!bodyLength.ok) {
+        return invalid(bodyLength.error);
     }
 
-    const bodyEnd = bodyStart + contentLength.value;
+    const bodyEnd = bodyStart + bodyLength.value;
     if (buffer.length < bodyEnd) {
         return INCOMPLETE;
     }
@@ -161,7 +203,25 @@ function readBody(buffer: Buffer, bodyStart: number, head: RequestHead): ParseRe
     return { kind: PARSE_STATUS.COMPLETE, request, consumedBytes: bodyEnd };
 }
 
-function parseContentLength(headers: Map<string, string>): Result<number> {
+function parseBodyLength(headers: Map<string, string>): Result<number, ProtocolError> {
+    // RFC 9112 §6.1: sem entender a codificação, ignorar o Transfer-Encoding e usar o Content-Length abriria brecha para request smuggling.
+    if (headers.has(HEADER.TRANSFER_ENCODING)) {
+        return failWith(STATUS_CODE.NOT_IMPLEMENTED, "Transfer-Encoding não suportado");
+    }
+
+    const contentLength = parseContentLength(headers);
+    if (!contentLength.ok) {
+        return contentLength;
+    }
+    // Rejeitar antes de o corpo chegar impede que um Content-Length enorme faça o buffer da conexão crescer sem limite.
+    if (contentLength.value > MAX_BODY_BYTES) {
+        return failWith(STATUS_CODE.CONTENT_TOO_LARGE, `O corpo excede o limite de ${MAX_BODY_BYTES} bytes`);
+    }
+
+    return contentLength;
+}
+
+function parseContentLength(headers: Map<string, string>): Result<number, ProtocolError> {
     const contentLengthValue = headers.get(HEADER.CONTENT_LENGTH);
     if (contentLengthValue === undefined) {
         return succeed(NO_BODY_LENGTH);
@@ -169,12 +229,16 @@ function parseContentLength(headers: Map<string, string>): Result<number> {
 
     // RFC 9112 §6.2: Content-Length é só dígitos; Number() aceitaria "1e3", "0x10" e " 5 ".
     if (!DIGITS_PATTERN.test(contentLengthValue)) {
-        return fail(`Content-Length inválido: "${contentLengthValue}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Content-Length inválido: "${contentLengthValue}"`);
     }
 
     return succeed(Number(contentLengthValue));
 }
 
-function invalid(error: string): InvalidRequest {
+function invalid(error: ProtocolError): InvalidRequest {
     return { kind: PARSE_STATUS.INVALID, error };
+}
+
+function failWith(status: StatusCode, message: string): Failure<ProtocolError> {
+    return fail({ status, message });
 }

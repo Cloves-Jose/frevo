@@ -1,0 +1,21 @@
+export const STATUS_CODE = {
+    OK: 200,
+    BAD_REQUEST: 400,
+    NOT_FOUND: 404,
+    CONTENT_TOO_LARGE: 413,
+    REQUEST_HEADER_FIELDS_TOO_LARGE: 431,
+    NOT_IMPLEMENTED: 501,
+    HTTP_VERSION_NOT_SUPPORTED: 505,
+} as const;
+
+export type StatusCode = (typeof STATUS_CODE)[keyof typeof STATUS_CODE];
+
+export const REASON_PHRASES: Record<StatusCode, string> = {
+    [STATUS_CODE.OK]: "OK",
+    [STATUS_CODE.BAD_REQUEST]: "Bad Request",
+    [STATUS_CODE.NOT_FOUND]: "Not Found",
+    [STATUS_CODE.CONTENT_TOO_LARGE]: "Content Too Large",
+    [STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE]: "Request Header Fields Too Large",
+    [STATUS_CODE.NOT_IMPLEMENTED]: "Not Implemented",
+    [STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED]: "HTTP Version Not Supported",
+};
