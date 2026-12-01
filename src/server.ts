@@ -1,30 +1,45 @@
 import net from "node:net";
 import { LF } from "./http/constants.js";
-import { parseRequest } from "./http/request.js";
+import { PARSE_STATUS, type HttpRequest } from "./http/request.js";
+import { RequestStream } from "./http/request-stream.js";
 import { buildResponse, STATUS_CODE } from "./http/response.js";
 import { route } from "./router.js";
 
 export function createHttpServer(): net.Server {
     return net.createServer((socket) => {
         console.log("Nova conexão de", socket.remoteAddress);
+        const requestStream = new RequestStream();
 
-        // Assume que a requisição inteira chega em um único evento "data"; a Etapa 3 remove essa limitação.
-        socket.on("data", (chunk: Buffer) => handleData(socket, chunk));
+        socket.on("data", (chunk: Buffer) => handleData(socket, requestStream, chunk));
         socket.on("error", (error) => console.error("Erro no socket:", error.message));
         socket.on("end", () => console.log("Cliente encerrou a conexão"));
     });
 }
 
-function handleData(socket: net.Socket, chunk: Buffer): void {
-    const result = parseRequest(chunk);
-
-    if (!result.ok) {
-        console.warn("Requisição inválida:", result.error);
-        socket.write(buildResponse(STATUS_CODE.BAD_REQUEST, result.error + LF));
+function handleData(socket: net.Socket, requestStream: RequestStream, chunk: Buffer): void {
+    if (socket.writableEnded) {
         return;
     }
+    requestStream.append(chunk);
 
-    const { method, target } = result.value;
-    console.log(`${method} ${target}`);
-    socket.write(route(result.value));
+    let result = requestStream.next();
+    while (result.kind === PARSE_STATUS.COMPLETE) {
+        respond(socket, result.request);
+        result = requestStream.next();
+    }
+
+    if (result.kind === PARSE_STATUS.INVALID) {
+        rejectAndClose(socket, result.error);
+    }
+}
+
+function respond(socket: net.Socket, request: HttpRequest): void {
+    console.log(`${request.method} ${request.target}`);
+    socket.write(route(request));
+}
+
+// Depois de uma requisição malformada não há como saber onde começa a próxima, então a conexão é encerrada.
+function rejectAndClose(socket: net.Socket, error: string): void {
+    console.warn("Requisição inválida:", error);
+    socket.end(buildResponse(STATUS_CODE.BAD_REQUEST, error + LF));
 }
