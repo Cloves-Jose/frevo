@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { parseRequest, type HttpRequest } from "../../src/http/request.js";
+import { PARSE_STATUS, parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
+
+type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.
 const BODY_WITH_ACCENT_BYTES = 5;
 
 describe("parseRequest", () => {
-  describe("com requisição válida", () => {
+  describe("com requisição completa", () => {
     it("interpreta método, alvo e versão da request line", () => {
       const request = parseValid(rawRequest(["GET /health HTTP/1.1"]));
 
@@ -58,18 +60,39 @@ describe("parseRequest", () => {
 
       expect(request.body.toString()).toBe(BODY_WITH_ACCENT);
     });
+  });
 
-    it("ignora os bytes além do Content-Length", () => {
-      const head = ["POST / HTTP/1.1", "Content-Length: 3"];
-      const request = parseValid(rawRequest(head, "abcGET / HTTP/1.1"));
+  describe("com bytes de mais de uma requisição no buffer", () => {
+    it("consome exatamente os bytes da requisição quando não há sobra", () => {
+      const raw = rawRequest(["POST / HTTP/1.1", "Content-Length: 3"], "abc");
 
-      expect(request.body.toString()).toBe("abc");
+      expect(parseComplete(raw).consumedBytes).toBe(raw.length);
+    });
+
+    it("deixa a requisição seguinte fora do corpo e dos bytes consumidos", () => {
+      const first = rawRequest(["POST / HTTP/1.1", "Content-Length: 3"], "abc");
+      const second = rawRequest(["GET /health HTTP/1.1"]);
+      const result = parseComplete(Buffer.concat([first, second]));
+
+      expect(result.request.body.toString()).toBe("abc");
+      expect(result.consumedBytes).toBe(first.length);
+    });
+  });
+
+  describe("com requisição incompleta", () => {
+    it.each([
+      { scenario: "buffer vazio", raw: Buffer.alloc(0) },
+      { scenario: "cabeça sem a linha vazia final", raw: Buffer.from("GET / HTTP/1.1" + CRLF + "Host: x" + CRLF) },
+      { scenario: "request line pela metade", raw: Buffer.from("GET /hea") },
+      { scenario: "corpo menor que o Content-Length", raw: rawRequest(["POST / HTTP/1.1", "Content-Length: 10"], "abc") },
+      { scenario: "corpo ainda não iniciado", raw: rawRequest(["POST / HTTP/1.1", "Content-Length: 10"]) },
+    ])("aguarda mais bytes com $scenario", ({ raw }) => {
+      expect(parseRequest(raw).kind).toBe(PARSE_STATUS.INCOMPLETE);
     });
   });
 
   describe("com requisição inválida", () => {
     it.each([
-      { scenario: "cabeça sem a linha vazia final", raw: Buffer.from("GET / HTTP/1.1" + CRLF), error: "Cabeçalho incompleto" },
       { scenario: "request line vazia", raw: rawRequest([""]), error: "Request line" },
       { scenario: "request line com duas partes", raw: rawRequest(["GET /"]), error: "Request line" },
       { scenario: "request line com quatro partes", raw: rawRequest(["GET / x HTTP/1.1"]), error: "Request line" },
@@ -96,10 +119,10 @@ describe("parseRequest", () => {
       expect(parseInvalid(raw)).toContain("Content-Length inválido");
     });
 
-    it("rejeita corpo menor que o Content-Length", () => {
-      const raw = rawRequest(["POST / HTTP/1.1", "Content-Length: 10"], "abc");
+    it("rejeita a cabeça inválida sem esperar pelo corpo", () => {
+      const raw = rawRequest(["GET / HTTP/1.1", "Host : x", "Content-Length: 10"]);
 
-      expect(parseInvalid(raw)).toContain("Corpo incompleto");
+      expect(parseRequest(raw).kind).toBe(PARSE_STATUS.INVALID);
     });
   });
 });
@@ -109,17 +132,21 @@ function rawRequest(headLines: string[], body = ""): Buffer {
 }
 
 function parseValid(raw: Buffer): HttpRequest {
+  return parseComplete(raw).request;
+}
+
+function parseComplete(raw: Buffer): CompleteResult {
   const result = parseRequest(raw);
-  if (!result.ok) {
-    throw new Error(`Esperava sucesso, mas o parser falhou com: ${result.error}`);
+  if (result.kind !== PARSE_STATUS.COMPLETE) {
+    throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
   }
-  return result.value;
+  return result;
 }
 
 function parseInvalid(raw: Buffer): string {
   const result = parseRequest(raw);
-  if (result.ok) {
-    throw new Error("Esperava falha, mas o parser aceitou a requisição");
+  if (result.kind !== PARSE_STATUS.INVALID) {
+    throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);
   }
   return result.error;
 }

@@ -1,4 +1,5 @@
 import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import { createHttpServer } from "../src/server.js";
@@ -7,7 +8,16 @@ import { createHttpServer } from "../src/server.js";
 const ANY_FREE_PORT = 0;
 const LOCALHOST = "127.0.0.1";
 const NOT_FOUND_INDEX = -1;
+// Pausa entre escritas para que cada pedaço tenda a chegar ao servidor em um evento "data" separado.
+const DELAY_BETWEEN_WRITES_MS = 5;
 const CONTENT_LENGTH_PATTERN = /content-length: (\d+)/i;
+const STATUS_CODE_PATTERN = /^HTTP\/1\.1 (\d{3})/;
+const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", "Host: localhost"]);
+
+interface Conversation {
+  responses: string[];
+  closedByServer: boolean;
+}
 
 let server: net.Server;
 let port: number;
@@ -24,7 +34,7 @@ afterAll(async () => {
 
 describe("servidor HTTP via socket TCP real", () => {
   it("responde 200 em /health", async () => {
-    const response = await sendRaw(rawRequest(["GET /health HTTP/1.1", "Host: localhost"]));
+    const response = await sendRaw(HEALTH_REQUEST);
 
     expect(response.startsWith("HTTP/1.1 200 OK" + CRLF)).toBe(true);
     expect(response.endsWith(HEAD_TERMINATOR + "ok\n")).toBe(true);
@@ -43,22 +53,58 @@ describe("servidor HTTP via socket TCP real", () => {
     expect(response.startsWith("HTTP/1.1 200 OK" + CRLF)).toBe(true);
   });
 
-  it("responde 400 com o motivo para requisição malformada", async () => {
-    const response = await sendRaw(rawRequest(["GET / HTTP/1.1", "Host : localhost"]));
-
-    expect(response.startsWith("HTTP/1.1 400 Bad Request" + CRLF)).toBe(true);
-    expect(response).toContain("Nome de cabeçalho inválido");
-  });
-
   it("continua atendendo depois que um cliente desconecta abruptamente", async () => {
     await connectAndReset();
 
-    const response = await sendRaw(rawRequest(["GET /health HTTP/1.1", "Host: localhost"]));
+    const response = await sendRaw(HEALTH_REQUEST);
 
     expect(response.startsWith("HTTP/1.1 200 OK" + CRLF)).toBe(true);
   });
 
-  it.todo("aceita requisição fragmentada em vários eventos data (Etapa 3)");
+  describe("com bytes chegando em pedaços arbitrários", () => {
+    it("monta a requisição enviada byte a byte", async () => {
+      const conversation = await converse([...HEALTH_REQUEST.toString()], 1);
+
+      expect(statusCodesOf(conversation)).toEqual(["200"]);
+    });
+
+    it("responde em ordem a várias requisições enviadas de uma vez (pipelining)", async () => {
+      const notFoundRequest = rawRequest(["GET /nada HTTP/1.1"]);
+      const pipelined = HEALTH_REQUEST.toString() + notFoundRequest + HEALTH_REQUEST;
+
+      const conversation = await converse([pipelined], 3);
+
+      expect(statusCodesOf(conversation)).toEqual(["200", "404", "200"]);
+    });
+
+    it("completa a requisição cortada entre dois envios", async () => {
+      const middle = HEALTH_REQUEST.length / 2;
+      const firstPiece = HEALTH_REQUEST.toString() + HEALTH_REQUEST.subarray(0, middle).toString();
+
+      const conversation = await converse([firstPiece, HEALTH_REQUEST.subarray(middle).toString()], 2);
+
+      expect(statusCodesOf(conversation)).toEqual(["200", "200"]);
+    });
+  });
+
+  describe("com requisição malformada", () => {
+    it("responde 400 com o motivo", async () => {
+      const response = await sendRaw(rawRequest(["GET / HTTP/1.1", "Host : localhost"]));
+
+      expect(response.startsWith("HTTP/1.1 400 Bad Request" + CRLF)).toBe(true);
+      expect(response).toContain("Nome de cabeçalho inválido");
+    });
+
+    it("fecha a conexão e ignora o que vier depois da requisição inválida", async () => {
+      const invalidRequest = rawRequest(["GET / HTTP/1.1", "Host : localhost"]);
+      const pipelined = HEALTH_REQUEST.toString() + invalidRequest + HEALTH_REQUEST;
+
+      const conversation = await converse([pipelined], 3);
+
+      expect(statusCodesOf(conversation)).toEqual(["200", "400"]);
+      expect(conversation.closedByServer).toBe(true);
+    });
+  });
 });
 
 function silenceServerLogs(): void {
@@ -80,36 +126,76 @@ function listenOnFreePort(target: net.Server): Promise<number> {
   });
 }
 
-function rawRequest(headLines: string[], body = ""): string {
-  return headLines.join(CRLF) + HEAD_TERMINATOR + body;
+function rawRequest(headLines: string[], body = ""): Buffer {
+  return Buffer.from(headLines.join(CRLF) + HEAD_TERMINATOR + body);
 }
 
-function sendRaw(raw: string): Promise<string> {
+async function sendRaw(raw: Buffer): Promise<string> {
+  const conversation = await converse([raw.toString()], 1);
+  return conversation.responses[0] ?? "";
+}
+
+// Envia os pedaços e encerra a conexão depois de receber uma resposta por requisição enviada,
+// a menos que o servidor feche antes: nesse caso, closedByServer indica isso.
+function converse(pieces: string[], requestCount: number): Promise<Conversation> {
   return new Promise((resolve, reject) => {
-    let received = Buffer.alloc(0);
-    const socket = net.connect(port, LOCALHOST, () => socket.write(raw));
+    const conversation: Conversation = { responses: [], closedByServer: false };
+    let received: Buffer = Buffer.alloc(0);
+    const socket = net.connect(port, LOCALHOST, () => void writeSlowly(socket, pieces));
+    socket.setNoDelay(true);
 
     socket.on("data", (chunk: Buffer) => {
-      received = Buffer.concat([received, chunk]);
-      if (isCompleteResponse(received)) {
+      received = collectResponses(Buffer.concat([received, chunk]), conversation.responses);
+      if (conversation.responses.length === requestCount) {
         socket.end();
-        resolve(received.toString());
       }
     });
+    socket.on("end", () => (conversation.closedByServer = conversation.responses.length < requestCount));
+    socket.on("close", () => resolve(conversation));
     socket.on("error", reject);
   });
 }
 
-// O TCP pode entregar a resposta em vários pedaços; ela só está completa quando o corpo atinge o Content-Length.
-function isCompleteResponse(received: Buffer): boolean {
-  const headEnd = received.indexOf(HEAD_TERMINATOR);
-  const contentLength = CONTENT_LENGTH_PATTERN.exec(received.toString())?.[1];
-  if (headEnd === NOT_FOUND_INDEX || contentLength === undefined) {
-    return false;
+async function writeSlowly(socket: net.Socket, pieces: string[]): Promise<void> {
+  for (const piece of pieces) {
+    if (!socket.writable) {
+      return;
+    }
+    socket.write(piece);
+    await delay(DELAY_BETWEEN_WRITES_MS);
+  }
+}
+
+function collectResponses(buffer: Buffer, responses: string[]): Buffer {
+  let remaining = buffer;
+  let length = completeResponseLength(remaining);
+
+  while (length !== undefined) {
+    responses.push(remaining.subarray(0, length).toString());
+    remaining = remaining.subarray(length);
+    length = completeResponseLength(remaining);
   }
 
-  const bodyLength = received.length - (headEnd + HEAD_TERMINATOR.length);
-  return bodyLength >= Number(contentLength);
+  return remaining;
+}
+
+function completeResponseLength(buffer: Buffer): number | undefined {
+  const headEnd = buffer.indexOf(HEAD_TERMINATOR);
+  if (headEnd === NOT_FOUND_INDEX) {
+    return undefined;
+  }
+
+  const contentLength = CONTENT_LENGTH_PATTERN.exec(buffer.subarray(0, headEnd).toString())?.[1];
+  if (contentLength === undefined) {
+    return undefined;
+  }
+
+  const responseLength = headEnd + HEAD_TERMINATOR.length + Number(contentLength);
+  return buffer.length >= responseLength ? responseLength : undefined;
+}
+
+function statusCodesOf(conversation: Conversation): string[] {
+  return conversation.responses.map((response) => STATUS_CODE_PATTERN.exec(response)?.[1] ?? "");
 }
 
 // Envia um RST em vez do FIN normal: do lado do servidor, isso vira um ECONNRESET no evento "error".

@@ -9,10 +9,16 @@ const REQUEST_LINE_SEPARATOR = " ";
 const REQUEST_LINE_PART_COUNT = 3;
 const HEADER_NAME_SEPARATOR = ":";
 const HEADER_VALUE_JOINER = ", ";
-const EMPTY_BODY = Buffer.alloc(0);
+const NO_BODY_LENGTH = 0;
 const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const HTTP_VERSION_PATTERN = /^HTTP\/\d\.\d$/;
 const DIGITS_PATTERN = /^\d+$/;
+
+export const PARSE_STATUS = {
+    COMPLETE: "complete",
+    INCOMPLETE: "incomplete",
+    INVALID: "invalid",
+} as const;
 
 interface RequestLine {
     method: string;
@@ -33,27 +39,39 @@ interface HeaderField {
     value: string;
 }
 
-export type ParseResult = Result<HttpRequest>;
+interface CompleteRequest {
+    kind: typeof PARSE_STATUS.COMPLETE;
+    request: HttpRequest;
+    consumedBytes: number;
+}
 
-export function parseRequest(raw: Buffer): ParseResult {
-    const headEnd = raw.indexOf(HEAD_TERMINATOR_BYTES);
+interface IncompleteRequest {
+    kind: typeof PARSE_STATUS.INCOMPLETE;
+}
+
+interface InvalidRequest {
+    kind: typeof PARSE_STATUS.INVALID;
+    error: string;
+}
+
+export type ParseResult = CompleteRequest | IncompleteRequest | InvalidRequest;
+
+const INCOMPLETE: IncompleteRequest = { kind: PARSE_STATUS.INCOMPLETE };
+
+export function parseRequest(buffer: Buffer): ParseResult {
+    const headEnd = buffer.indexOf(HEAD_TERMINATOR_BYTES);
     if (headEnd === NOT_FOUND_INDEX) {
-        return fail("Cabeçalho incompleto");
+        return INCOMPLETE;
     }
 
-    const headText = raw.subarray(0, headEnd).toString(HEAD_ENCODING);
+    const headText = buffer.subarray(0, headEnd).toString(HEAD_ENCODING);
     const head = parseHead(headText);
     if (!head.ok) {
-        return head;
+        return invalid(head.error);
     }
 
-    const afterHead = raw.subarray(headEnd + HEAD_TERMINATOR_BYTES.length);
-    const body = extractBody(afterHead, head.value.headers);
-    if (!body.ok) {
-        return body;
-    }
-
-    return succeed({ ...head.value, body: body.value });
+    const bodyStart = headEnd + HEAD_TERMINATOR_BYTES.length;
+    return readBody(buffer, bodyStart, head.value);
 }
 
 function parseHead(headText: string): Result<RequestHead> {
@@ -127,10 +145,26 @@ function addHeader(headers: Map<string, string>, field: HeaderField): void {
     headers.set(field.name, combinedValue);
 }
 
-function extractBody(afterHead: Buffer, headers: Map<string, string>): Result<Buffer> {
+function readBody(buffer: Buffer, bodyStart: number, head: RequestHead): ParseResult {
+    const contentLength = parseContentLength(head.headers);
+    if (!contentLength.ok) {
+        return invalid(contentLength.error);
+    }
+
+    const bodyEnd = bodyStart + contentLength.value;
+    if (buffer.length < bodyEnd) {
+        return INCOMPLETE;
+    }
+
+    // Bytes além de bodyEnd pertencem à próxima requisição (pipelining) e continuam no buffer.
+    const request = { ...head, body: buffer.subarray(bodyStart, bodyEnd) };
+    return { kind: PARSE_STATUS.COMPLETE, request, consumedBytes: bodyEnd };
+}
+
+function parseContentLength(headers: Map<string, string>): Result<number> {
     const contentLengthValue = headers.get(HEADER.CONTENT_LENGTH);
     if (contentLengthValue === undefined) {
-        return succeed(EMPTY_BODY);
+        return succeed(NO_BODY_LENGTH);
     }
 
     // RFC 9112 §6.2: Content-Length é só dígitos; Number() aceitaria "1e3", "0x10" e " 5 ".
@@ -138,11 +172,9 @@ function extractBody(afterHead: Buffer, headers: Map<string, string>): Result<Bu
         return fail(`Content-Length inválido: "${contentLengthValue}"`);
     }
 
-    const contentLength = Number(contentLengthValue);
-    if (afterHead.length < contentLength) {
-        return fail("Corpo incompleto");
-    }
+    return succeed(Number(contentLengthValue));
+}
 
-    // Bytes além do Content-Length pertencem à próxima requisição (pipelining, tratado na Etapa 3).
-    return succeed(afterHead.subarray(0, contentLength));
+function invalid(error: string): InvalidRequest {
+    return { kind: PARSE_STATUS.INVALID, error };
 }

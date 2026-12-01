@@ -23,18 +23,24 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 ## Progresso
 
 - [x] **Etapa 1:** servidor TCP com `net.createServer`, inspeção dos bytes crus da requisição e resposta HTTP montada à mão (status line, cabeçalhos, linha em branco, corpo, `Content-Length` em bytes com `Buffer.byteLength`).
-- [ ] **Etapa 2 (em andamento):** parser da requisição (request line, cabeçalhos em `Map` com nomes em minúsculas, corpo), função `buildResponse(statusCode, body)` e roteamento simples (`/`, `/health`, 404). Inclui quebrar o parser de propósito com entrada inválida e corrigir os erros do TypeScript estrito.
+- [x] **Etapa 2:** parser da requisição (request line, cabeçalhos em `Map` com nomes em minúsculas, corpo pelo `Content-Length`), erros como valor (`Result`), `buildResponse(statusCode, body)` com status tipados, roteamento simples (`/`, `/health`, 404) e separação entre criar (`server.ts`) e iniciar (`index.ts`) o servidor.
+- [x] **Etapa 6 (adiantada):** testes com Vitest, unitários (parser, resposta, roteador) e de integração via socket real em porta livre. A partir daqui, cada etapa atualiza e amplia os testes.
+- [x] **Etapa 3:** parser incremental: requisições fragmentadas em vários eventos `data`, buffer acumulado por conexão (`RequestStream`), várias requisições no mesmo pacote (pipelining) e fechamento da conexão após requisição malformada.
 
 ## Próximas etapas
 
-3. Parser incremental: requisições fragmentadas em vários eventos `data`, buffer acumulado, várias requisições no mesmo pacote (pipelining).
-4. Validação e erros de protocolo: 400, 413, 431, 501, 505, limites de tamanho, fechar a conexão após requisição malformada.
+4. Validação e erros de protocolo: 413, 431, 501, 505 e limites de tamanho (inclusive do buffer acumulado, que hoje cresce sem limite enquanto a cabeça não termina).
 5. Keep-alive: `Connection: keep-alive`/`close`, diferenças entre HTTP/1.0 e 1.1, timeout de inatividade.
-6. Testes automatizados com Vitest: unitários do parser e de integração via socket real.
 7. `Transfer-Encoding: chunked`, roteador com parâmetros e arquivos estáticos com MIME types.
 8. Fase 2, reverse proxy: encaminhamento, load balancing (round-robin, least-connections), health checks e rate limiting (token bucket).
 9. Fase 3, dashboard em tempo real (React + WebSocket/SSE).
 10. Fase 4: benchmarks contra o Nginx, cache, gzip e TLS.
+11. Fase 5, laboratório de segurança integrado ao desenvolvimento local:
+    - análise passiva do tráfego: cabeçalhos de segurança, flags de cookies, CORS, vazamento de dados sensíveis, inspeção de JWT;
+    - testes ativos disparados manualmente: IDOR, payloads de injeção (SQL, XSS), rate limiting, autenticação;
+    - modo laboratório: aplicação vulnerável de exemplo com desafios guiados e correções;
+    - testes ativos só contra alvos declarados explicitamente pelo usuário (ex.: `localhost`).
+    Começa somente depois do proxy (Fase 2) e do dashboard (Fase 3) funcionando.
 
 Atualize esta seção quando uma etapa for concluída, **somente se o autor pedir**.
 
@@ -46,13 +52,18 @@ src/
 │   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
 │   ├── constants.ts     constantes do protocolo (CRLF, terminador da cabeça, nomes de cabeçalho)
-│   ├── request.ts       parser: bytes crus → HttpRequest
+│   ├── request.ts       parser: bytes → requisição completa, incompleta ou inválida
+│   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
 │   └── response.ts      serializer: status + corpo → resposta HTTP
 ├── router.ts            regras da aplicação: qual resposta cada rota devolve
-└── index.ts             servidor TCP: aceita conexões e liga parser, roteador e resposta
+├── server.ts            cria o servidor TCP e liga socket, RequestStream, roteador e resposta
+└── index.ts             ponto de entrada: inicia o servidor na porta configurada
+
+test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
+└── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP
 ```
 
-- As dependências apontam para dentro: `index.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
@@ -81,5 +92,7 @@ npm test           # Vitest
 npm run typecheck  # tsc --noEmit
 npm run build      # compila para dist/
 ```
+
+No Windows, rode o Vitest a partir de `D:\Projetos\frevo` (drive em maiúsculo): com `d:\` o Node carrega duas cópias do Vitest e todos os testes falham com "failed to find the runner".
 
 Ambiente: Windows, Node.js 22+, TypeScript em modo estrito (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
