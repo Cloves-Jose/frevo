@@ -17,4 +17,8 @@ export class RequestStream {
 
         return result;
     }
+
+    hasPendingBytes(): boolean {
+        return this.pending.length > 0;
+    }
 }
