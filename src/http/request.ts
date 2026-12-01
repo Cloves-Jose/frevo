@@ -1,6 +1,7 @@
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import { CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, METHOD } from "./constants.js";
 import { STATUS_CODE, type StatusCode } from "./status.js";
+import { parseTarget, type RequestTarget } from "./target.js";
 
 // latin1 mapeia cada byte em exatamente um caractere, então a decodificação nunca falha.
 const HEAD_ENCODING = "latin1";
@@ -32,7 +33,7 @@ interface RequestLine {
     version: string;
 }
 
-interface RequestHead extends RequestLine {
+interface RequestHead extends RequestLine, RequestTarget {
     headers: Map<string, string>;
 }
 
@@ -107,12 +108,17 @@ function parseHead(headText: string): Result<RequestHead, ProtocolError> {
         return requestLine;
     }
 
+    const target = parseTarget(requestLine.value.target);
+    if (!target.ok) {
+        return failWith(STATUS_CODE.BAD_REQUEST, target.error);
+    }
+
     const headers = parseHeaders(headerLines);
     if (!headers.ok) {
         return headers;
     }
 
-    return requireHost({ ...requestLine.value, headers: headers.value });
+    return requireHost({ ...requestLine.value, ...target.value, headers: headers.value });
 }
 
 function parseRequestLine(line: string): Result<RequestLine, ProtocolError> {
