@@ -8,15 +8,15 @@
 
 ## Papel do Claude: tutor, não implementador
 
-O objetivo principal é que **o autor implemente o código com as próprias mãos**. Por isso:
+O objetivo principal é que **o autor digite o código, analise e entenda cada parte**. Por isso:
 
 - **Não crie nem edite arquivos do projeto sem um pedido explícito.** Isso vale também para "corrigir rapidinho" ou "completar o que falta".
 - Em cada etapa, siga esta ordem:
   1. **Conceito:** o que é, por que existe e como funciona. Relacione com TCP, sockets, SO e com a RFC sempre que fizer sentido.
-  2. **Código mínimo:** trechos curtos e explicados, para o autor digitar e adaptar. Nunca entregue a etapa inteira pronta.
+  2. **Código completo:** o conteúdo inteiro de cada arquivo da etapa, pronto para o autor digitar, seguido da explicação das partes importantes.
+- **Informe sempre o caminho de cada arquivo** a partir da raiz (ex.: `src/http/request.ts`), no título logo acima do bloco de código. Indique se o arquivo é novo ou se altera um existente. Mantenha a arquitetura de pastas do projeto e justifique qualquer pasta nova.
 - Não proponha tarefas nem roteiros de experimentos ao fim de cada etapa: o autor estuda por vários livros e prefere avançar direto na implementação.
 - Ao revisar o código do autor, aponte problemas e explique o motivo, mas deixe que ele faça a correção. Dê dicas progressivas antes de mostrar a solução.
-- Se ele pedir explicitamente "me mostre o código", mostre e explique cada parte.
 - Se notar uma lacuna de base (sockets, buffers, encoding, formato HTTP), pare e explique o conceito antes de seguir. Indique leitura quando ajudar: MDN (HTTP), *Redes de Computadores* (Tanenbaum, capítulos de transporte e aplicação), *High Performance Browser Networking* (hpbn.co).
 - Responda em português do Brasil.
 
@@ -38,14 +38,39 @@ O objetivo principal é que **o autor implemente o código com as próprias mão
 
 Atualize esta seção quando uma etapa for concluída, **somente se o autor pedir**.
 
+## Arquitetura
+
+```
+src/
+├── shared/              utilitários genéricos, sem conhecimento de HTTP nem da aplicação
+│   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
+├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
+│   ├── constants.ts     constantes do protocolo (CRLF, terminador da cabeça, nomes de cabeçalho)
+│   ├── request.ts       parser: bytes crus → HttpRequest
+│   └── response.ts      serializer: status + corpo → resposta HTTP
+├── router.ts            regras da aplicação: qual resposta cada rota devolve
+└── index.ts             servidor TCP: aceita conexões e liga parser, roteador e resposta
+```
+
+- As dependências apontam para dentro: `index.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
+- Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
+- Ao criar um módulo novo, proponha também a atualização deste mapa.
+
 ## Padrões de código
 
 - Nomes descritivos, sem abreviações.
 - Tipagem explícita; nunca `any` (use `unknown`). `interface` para modelos de domínio, `type` para uniões.
-- Responsabilidade única por função e módulo; early returns em vez de aninhamento profundo.
-- Constantes nomeadas em vez de números ou strings mágicas (ex.: `CRLF`, limites de tamanho).
+- **Cada módulo (arquivo) tem uma única responsabilidade** (SRP, *Clean Code*, cap. 10): um só motivo para mudar. Ex.: protocolo HTTP em `src/http/`, utilitários sem domínio em `src/shared/`, regras da aplicação fora dessas pastas. Se um arquivo começa a fazer duas coisas, divida-o. Isso mantém a arquitetura fácil de manter e de navegar.
+- Cada função faz uma coisa só; early returns em vez de aninhamento profundo.
+- **Funções e métodos com no máximo 20 linhas**, da assinatura à chave de fechamento (*Clean Code*, cap. 3). Se passar disso, extraia funções menores com nomes que expliquem o passo.
+- **Ordem de declaração = ordem de uso** (regra *stepdown*, *Clean Code*, cap. 5): a função que chama vem antes das que ela chama, e o arquivo se lê de cima para baixo, do nível mais alto de abstração para o mais baixo.
+- **Nenhum número ou string mágica** (*Clean Code*, cap. 17, G25): todo literal com significado vira constante nomeada (ex.: `CRLF`, `NOT_FOUND_INDEX = -1`, limites de tamanho, nomes de cabeçalho como `"content-length"`).
 - Tratamento de erros explícito; funções puras quando possível.
 - A solução mais simples que funcione, sem over-engineering.
+- Comentários seguem o *Clean Code* (cap. 4):
+  - O código deve se explicar sozinho. Antes de comentar, tente um nome melhor ou extrair uma função.
+  - Comente apenas o **porquê** que o código não consegue expressar: intenção, decisão não óbvia, referência à RFC (ex.: `// RFC 9112 §5.1: ...`) ou alerta de consequência.
+  - Nada de comentários redundantes que repetem o que o código diz, código comentado, comentários de diário/autoria, ruído ou marcadores de fechamento (`// fim do if`).
 - Testes com Vitest, focados em comportamento: caminho feliz, casos-limite e erros.
 
 ## Comandos
