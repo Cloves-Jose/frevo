@@ -27,10 +27,10 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 6 (adiantada):** testes com Vitest, unitários (parser, resposta, roteador) e de integração via socket real em porta livre. A partir daqui, cada etapa atualiza e amplia os testes.
 - [x] **Etapa 3:** parser incremental: requisições fragmentadas em vários eventos `data`, buffer acumulado por conexão (`RequestStream`), várias requisições no mesmo pacote (pipelining) e fechamento da conexão após requisição malformada.
 - [x] **Etapa 4:** validação e erros de protocolo: erros com status (`ProtocolError`, `Result` genérico no tipo do erro), limites de 16 KiB para a cabeça (431, inclusive enquanto ela ainda chega) e de 1 MiB para o corpo (413, antes de o corpo chegar), 501 para método não suportado e `Transfer-Encoding`, 505 para versão maior diferente de 1, e códigos de status em `src/http/status.ts`.
+- [x] **Etapa 5:** conexões persistentes: regra de keep-alive da RFC 9112 §9.3 (`shouldKeepAlive`) e `Connection` explícito na resposta, HEAD (resposta sem corpo), `Host` obrigatório no HTTP/1.1 e único, resposta como modelo (`HttpResponse` + `serializeResponse`), ciclo de vida da conexão em `HttpConnection` e timeouts de ociosidade e de prazo da requisição (408, slowloris, half-open).
 
 ## Próximas etapas
 
-5. Keep-alive: `Connection: keep-alive`/`close`, diferenças entre HTTP/1.0 e 1.1 (inclusive `Host` obrigatório no 1.1), suporte a HEAD (resposta sem corpo) e timeout de inatividade.
 7. `Transfer-Encoding: chunked`, roteador com parâmetros e arquivos estáticos com MIME types.
 8. Fase 2, reverse proxy: encaminhamento, load balancing (round-robin, least-connections), health checks e rate limiting (token bucket).
 9. Fase 3, dashboard em tempo real (React + WebSocket/SSE).
@@ -51,20 +51,22 @@ src/
 ├── shared/              utilitários genéricos, sem conhecimento de HTTP nem da aplicação
 │   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
-│   ├── constants.ts     constantes do protocolo (CRLF, terminador da cabeça, nomes de cabeçalho e métodos)
+│   ├── constants.ts     constantes do protocolo (CRLF, versões, nomes de cabeçalho, opções de Connection e métodos)
 │   ├── request.ts       parser: bytes → requisição completa, incompleta ou inválida
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
+│   ├── keep-alive.ts    regra de persistência: a conexão continua depois desta requisição?
 │   ├── status.ts        códigos de status e reason phrases, compartilhados por parser, serializer e roteador
-│   └── response.ts      serializer: status + corpo → resposta HTTP
-├── router.ts            regras da aplicação: qual resposta cada rota devolve
-├── server.ts            cria o servidor TCP e liga socket, RequestStream, roteador e resposta
+│   └── response.ts      modelo da resposta (HttpResponse) e serializer, com Connection e corpo omitido no HEAD
+├── router.ts            regras da aplicação: qual resposta (status + corpo) cada rota devolve
+├── connection.ts        ciclo de vida de uma conexão: buffer, respostas, keep-alive e timeouts
+├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection
 └── index.ts             ponto de entrada: inicia o servidor na porta configurada
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 └── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP
 ```
 
-- As dependências apontam para dentro: `index.ts` → `server.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 

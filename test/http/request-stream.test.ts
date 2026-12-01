@@ -28,7 +28,9 @@ describe("RequestStream", () => {
 
   it("extrai em ordem várias requisições recebidas de uma vez (pipelining)", () => {
     const stream = new RequestStream();
-    stream.append(Buffer.concat([HEALTH_REQUEST, rawRequest(["GET / HTTP/1.1"]), rawRequest(["GET /nada HTTP/1.1"])]));
+    const rootRequest = rawRequest(["GET / HTTP/1.1", "Host: localhost"]);
+    const notFoundRequest = rawRequest(["GET /nada HTTP/1.1", "Host: localhost"]);
+    stream.append(Buffer.concat([HEALTH_REQUEST, rootRequest, notFoundRequest]));
 
     expect(targetOf(stream.next())).toBe("/health");
     expect(targetOf(stream.next())).toBe("/");
@@ -50,7 +52,7 @@ describe("RequestStream", () => {
 
   it("monta o corpo partido no meio de um caractere UTF-8", () => {
     const stream = new RequestStream();
-    const raw = rawRequest(["POST / HTTP/1.1", "Content-Length: 5"], "olá!");
+    const raw = rawRequest(["POST / HTTP/1.1", "Host: localhost", "Content-Length: 5"], "olá!");
     // O "á" ocupa os dois penúltimos bytes; cortar antes do último deles parte o caractere ao meio.
     const insideAccentedCharacter = raw.length - 2;
 
@@ -72,6 +74,36 @@ describe("RequestStream", () => {
     }
 
     expect(statusOf(stream.next())).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
+  });
+
+  describe("informando se há uma requisição começada", () => {
+    it("não tem bytes pendentes antes de receber qualquer coisa", () => {
+      expect(new RequestStream().hasPendingBytes()).toBe(false);
+    });
+
+    it("tem bytes pendentes com uma requisição pela metade", () => {
+      const stream = new RequestStream();
+      stream.append(HEALTH_REQUEST.subarray(0, HEALTH_REQUEST.length - 1));
+
+      expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
+      expect(stream.hasPendingBytes()).toBe(true);
+    });
+
+    it("fica sem bytes pendentes depois de extrair a última requisição completa", () => {
+      const stream = new RequestStream();
+      stream.append(HEALTH_REQUEST);
+      stream.next();
+
+      expect(stream.hasPendingBytes()).toBe(false);
+    });
+
+    it("mantém bytes pendentes quando sobra o começo da próxima requisição", () => {
+      const stream = new RequestStream();
+      stream.append(Buffer.concat([HEALTH_REQUEST, HEALTH_REQUEST.subarray(0, 1)]));
+      stream.next();
+
+      expect(stream.hasPendingBytes()).toBe(true);
+    });
   });
 
   it("continua informando a requisição inválida em vez de descartá-la", () => {

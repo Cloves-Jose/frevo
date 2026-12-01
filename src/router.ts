@@ -1,6 +1,6 @@
 import { LF } from "./http/constants.js";
 import type { HttpRequest } from "./http/request.js";
-import { buildResponse } from "./http/response.js";
+import type { HttpResponse } from "./http/response.js";
 import { STATUS_CODE } from "./http/status.js";
 
 const ROUTE_PATH = {
@@ -11,13 +11,13 @@ const ROUTE_PATH = {
 const WELCOME_MESSAGE = "Olá, frevo" + LF;
 const HEALTHY_MESSAGE = "ok" + LF;
 
-export function route(request: HttpRequest): string {
+export function route(request: HttpRequest): HttpResponse {
     switch (request.target) {
         case ROUTE_PATH.ROOT:
-            return buildResponse(STATUS_CODE.OK, WELCOME_MESSAGE);
+            return { status: STATUS_CODE.OK, body: WELCOME_MESSAGE };
         case ROUTE_PATH.HEALTH:
-            return buildResponse(STATUS_CODE.OK, HEALTHY_MESSAGE);
+            return { status: STATUS_CODE.OK, body: HEALTHY_MESSAGE };
         default:
-            return buildResponse(STATUS_CODE.NOT_FOUND, `Rota não encontrada: ${request.target}${LF}`);
+            return { status: STATUS_CODE.NOT_FOUND, body: `Rota não encontrada: ${request.target}${LF}` };
     }
 }

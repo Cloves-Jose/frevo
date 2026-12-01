@@ -1,5 +1,5 @@
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
-import { CRLF, HEAD_TERMINATOR, HEADER, METHOD } from "./constants.js";
+import { CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, METHOD } from "./constants.js";
 import { STATUS_CODE, type StatusCode } from "./status.js";
 
 // latin1 mapeia cada byte em exatamente um caractere, então a decodificação nunca falha.
@@ -15,9 +15,7 @@ const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
 const HTTP_VERSION_PATTERN = /^HTTP\/(?<major>\d)\.\d$/;
 const DIGITS_PATTERN = /^\d+$/;
 const SUPPORTED_MAJOR_VERSION = "1";
-// HEAD é obrigatório (RFC 9110 §9.1), mas a resposta a ele não pode ter corpo (§9.3.2) e o servidor
-// ainda sempre envia corpo; responder 501 é mais seguro que quebrar o framing da conexão.
-const SUPPORTED_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.POST]);
+const SUPPORTED_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.HEAD, METHOD.POST]);
 // RFC 9112 §3 recomenda aceitar request lines de pelo menos 8000 octetos; 16 KiB é o padrão do Node.
 const MAX_HEAD_BYTES = 16 * 1024;
 const MAX_BODY_BYTES = 1024 * 1024;
@@ -114,7 +112,7 @@ function parseHead(headText: string): Result<RequestHead, ProtocolError> {
         return headers;
     }
 
-    return succeed({ ...requestLine.value, headers: headers.value });
+    return requireHost({ ...requestLine.value, headers: headers.value });
 }
 
 function parseRequestLine(line: string): Result<RequestLine, ProtocolError> {
@@ -157,6 +155,10 @@ function parseHeaders(lines: string[]): Result<Map<string, string>, ProtocolErro
         if (!field.ok) {
             return field;
         }
+        // RFC 9112 §3.2: dois Host tornam ambíguo a qual site a requisição se destina.
+        if (field.value.name === HEADER.HOST && headers.has(HEADER.HOST)) {
+            return failWith(STATUS_CODE.BAD_REQUEST, "Cabeçalho Host repetido");
+        }
         addHeader(headers, field.value);
     }
 
@@ -185,6 +187,15 @@ function addHeader(headers: Map<string, string>, field: HeaderField): void {
     const combinedValue = existingValue === undefined ? field.value : existingValue + HEADER_VALUE_JOINER + field.value;
 
     headers.set(field.name, combinedValue);
+}
+
+// RFC 9112 §3.2: o Host é obrigatório a partir do HTTP/1.1; é ele que permite vários sites no mesmo endereço IP.
+function requireHost(head: RequestHead): Result<RequestHead, ProtocolError> {
+    if (head.version !== HTTP_VERSION.V1_0 && !head.headers.has(HEADER.HOST)) {
+        return failWith(STATUS_CODE.BAD_REQUEST, "Cabeçalho Host ausente, obrigatório a partir do HTTP/1.1");
+    }
+
+    return succeed(head);
 }
 
 function readBody(buffer: Buffer, bodyStart: number, head: RequestHead): ParseResult {

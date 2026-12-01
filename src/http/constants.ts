@@ -2,13 +2,26 @@ export const CRLF = "\r\n";
 export const LF = "\n";
 export const HEAD_TERMINATOR = CRLF + CRLF;
 
+export const HTTP_VERSION = {
+    V1_0: "HTTP/1.0",
+    V1_1: "HTTP/1.1",
+} as const;
+
 export const HEADER = {
+    CONNECTION: "connection",
     CONTENT_LENGTH: "content-length",
     CONTENT_TYPE: "content-type",
+    HOST: "host",
     TRANSFER_ENCODING: "transfer-encoding",
+} as const;
+
+export const CONNECTION_OPTION = {
+    CLOSE: "close",
+    KEEP_ALIVE: "keep-alive",
 } as const;
 
 export const METHOD = {
     GET: "GET",
+    HEAD: "HEAD",
     POST: "POST",
 } as const;
