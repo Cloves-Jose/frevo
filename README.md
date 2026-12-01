@@ -66,6 +66,19 @@ Segurança integrada ao desenvolvimento local: a aplicação roda atrás do frev
 - [ ] Modo laboratório: aplicação vulnerável de exemplo com desafios guiados e a correção de cada falha no código
 - [ ] Escopo restrito: testes ativos apenas contra alvos declarados explicitamente pelo usuário (ex.: `localhost`)
 
+**Fase 6 — Paridade com produção**
+
+Reproduzir localmente os problemas que normalmente só aparecem em produção: HTTPS, proxy, múltiplas instâncias e rede instável.
+
+- [ ] HTTPS e domínios reais: TLS local com CA própria e domínios locais (`app.frevo.test`, `api.frevo.test`) para expor problemas de cookies, CORS e mixed content
+- [ ] Comportamento de proxy: cabeçalhos `X-Forwarded-For`/`-Proto`/`-Host`, reescrita de caminho e proxy de WebSocket e SSE
+- [ ] Limites e timeouts configuráveis (corpo, cabeçalhos, tempo de resposta), distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
+- [ ] Chaos local: latência, jitter, banda limitada, perda de pacotes e injeção de falhas (backend fora do ar, conexão resetada, resposta parcial, `500` intermitente)
+- [ ] Múltiplas instâncias do backend com load balancing e simulação de deploy (reinício com requisições em andamento)
+- [ ] Observabilidade: `X-Request-Id` propagado, logs estruturados correlacionados, exportação HAR e reprodução de requisições
+- [ ] Segurança: receptor de relatórios de CSP (`report-only`), autenticação no gateway (forward auth) e fuzzing de protocolo contra o backend
+- [ ] Configuração como código: `frevo.config.ts` com perfis (ex.: "igual a produção", "rede 3G instável")
+
 ## Licença
 
 MIT — veja [LICENSE](LICENSE).
