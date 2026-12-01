@@ -1,12 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { PARSE_STATUS, parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
+import {
+  PARSE_STATUS,
+  parseRequest,
+  type HttpRequest,
+  type ParseResult,
+  type ProtocolError,
+} from "../../src/http/request.js";
+import { STATUS_CODE } from "../../src/http/status.js";
 
 type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.
 const BODY_WITH_ACCENT_BYTES = 5;
+// Os mesmos limites de src/http/request.ts: os testes fixam o comportamento na fronteira exata.
+const MAX_HEAD_BYTES = 16 * 1024;
+const MAX_BODY_BYTES = 1024 * 1024;
+const PADDED_HEAD_PREFIX = "GET / HTTP/1.1" + CRLF + "X-Padding: ";
+const PADDING_CHARACTER = "a";
+const ONE_BYTE = 1;
 
 describe("parseRequest", () => {
   describe("com requisição completa", () => {
@@ -91,20 +104,28 @@ describe("parseRequest", () => {
     });
   });
 
-  describe("com requisição inválida", () => {
+  describe("com requisição malformada", () => {
     it.each([
-      { scenario: "request line vazia", raw: rawRequest([""]), error: "Request line" },
-      { scenario: "request line com duas partes", raw: rawRequest(["GET /"]), error: "Request line" },
-      { scenario: "request line com quatro partes", raw: rawRequest(["GET / x HTTP/1.1"]), error: "Request line" },
-      { scenario: "espaço duplo na request line", raw: rawRequest(["GET  / HTTP/1.1"]), error: "Request line" },
-      { scenario: "método com caractere proibido", raw: rawRequest(["GE(T / HTTP/1.1"]), error: "Método inválido" },
-      { scenario: "versão sem o prefixo HTTP/", raw: rawRequest(["GET / 1.1"]), error: "Versão HTTP inválida" },
-      { scenario: "versão em minúsculas", raw: rawRequest(["GET / http/1.1"]), error: "Versão HTTP inválida" },
-      { scenario: "cabeçalho sem dois-pontos", raw: rawRequest(["GET / HTTP/1.1", "Host localhost"]), error: "Cabeçalho sem" },
-      { scenario: "espaço antes dos dois-pontos", raw: rawRequest(["GET / HTTP/1.1", "Host : x"]), error: "Nome de cabeçalho inválido" },
-      { scenario: "nome de cabeçalho vazio", raw: rawRequest(["GET / HTTP/1.1", ": x"]), error: "Nome de cabeçalho inválido" },
-    ])("rejeita $scenario", ({ raw, error }) => {
-      expect(parseInvalid(raw)).toContain(error);
+      { scenario: "request line vazia", raw: rawRequest([""]), message: "Request line" },
+      { scenario: "request line com duas partes", raw: rawRequest(["GET /"]), message: "Request line" },
+      { scenario: "request line com quatro partes", raw: rawRequest(["GET / x HTTP/1.1"]), message: "Request line" },
+      { scenario: "espaço duplo na request line", raw: rawRequest(["GET  / HTTP/1.1"]), message: "Request line" },
+      { scenario: "método com caractere proibido", raw: rawRequest(["GE(T / HTTP/1.1"]), message: "Método inválido" },
+      { scenario: "versão sem o prefixo HTTP/", raw: rawRequest(["GET / 1.1"]), message: "Versão HTTP inválida" },
+      { scenario: "versão em minúsculas", raw: rawRequest(["GET / http/1.1"]), message: "Versão HTTP inválida" },
+      { scenario: "versão com dois dígitos", raw: rawRequest(["GET / HTTP/11.0"]), message: "Versão HTTP inválida" },
+      { scenario: "cabeçalho sem dois-pontos", raw: rawRequest(["GET / HTTP/1.1", "Host localhost"]), message: "Cabeçalho sem" },
+      {
+        scenario: "espaço antes dos dois-pontos",
+        raw: rawRequest(["GET / HTTP/1.1", "Host : x"]),
+        message: "Nome de cabeçalho inválido",
+      },
+      { scenario: "nome de cabeçalho vazio", raw: rawRequest(["GET / HTTP/1.1", ": x"]), message: "Nome de cabeçalho inválido" },
+    ])("responde 400 para $scenario", ({ raw, message }) => {
+      const error = parseInvalid(raw);
+
+      expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
+      expect(error.message).toContain(message);
     });
 
     it.each([
@@ -113,10 +134,11 @@ describe("parseRequest", () => {
       { scenario: "número negativo", contentLength: "-5" },
       { scenario: "valor vazio", contentLength: "" },
       { scenario: "lista de valores, como fica um Content-Length repetido", contentLength: "5, 5" },
-    ])("rejeita Content-Length em $scenario", ({ contentLength }) => {
-      const raw = rawRequest(["POST / HTTP/1.1", `Content-Length: ${contentLength}`]);
+    ])("responde 400 para Content-Length em $scenario", ({ contentLength }) => {
+      const error = parseInvalid(rawRequest(["POST / HTTP/1.1", `Content-Length: ${contentLength}`]));
 
-      expect(parseInvalid(raw)).toContain("Content-Length inválido");
+      expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
+      expect(error.message).toContain("Content-Length inválido");
     });
 
     it("rejeita a cabeça inválida sem esperar pelo corpo", () => {
@@ -125,10 +147,100 @@ describe("parseRequest", () => {
       expect(parseRequest(raw).kind).toBe(PARSE_STATUS.INVALID);
     });
   });
+
+  describe("com versão HTTP", () => {
+    it.each(["HTTP/1.0", "HTTP/1.1", "HTTP/1.9"])("aceita %s, pois a versão menor não muda a sintaxe", (version) => {
+      expect(parseValid(rawRequest([`GET / ${version}`])).version).toBe(version);
+    });
+
+    it.each(["HTTP/2.0", "HTTP/0.9", "HTTP/3.0"])("responde 505 para %s", (version) => {
+      const error = parseInvalid(rawRequest([`GET / ${version}`]));
+
+      expect(error.status).toBe(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED);
+      expect(error.message).toContain(version);
+    });
+  });
+
+  describe("com método", () => {
+    it.each(["GET", "POST"])("aceita %s", (method) => {
+      expect(parseValid(rawRequest([`${method} / HTTP/1.1`])).method).toBe(method);
+    });
+
+    it.each([
+      { scenario: "método que o servidor não implementa", method: "DELETE" },
+      { scenario: "HEAD, cuja resposta não pode ter corpo", method: "HEAD" },
+      { scenario: "método desconhecido", method: "BREW" },
+      { scenario: "método em minúsculas, pois o método diferencia maiúsculas", method: "get" },
+    ])("responde 501 para $scenario", ({ method }) => {
+      const error = parseInvalid(rawRequest([`${method} / HTTP/1.1`]));
+
+      expect(error.status).toBe(STATUS_CODE.NOT_IMPLEMENTED);
+      expect(error.message).toContain(method);
+    });
+  });
+
+  describe("com Transfer-Encoding", () => {
+    it.each([
+      { scenario: "sozinho", headLines: ["POST / HTTP/1.1", "Transfer-Encoding: chunked"] },
+      {
+        scenario: "junto com Content-Length, a combinação usada em request smuggling",
+        headLines: ["POST / HTTP/1.1", "Content-Length: 5", "Transfer-Encoding: chunked"],
+      },
+    ])("responde 501 $scenario", ({ headLines }) => {
+      expect(parseInvalid(rawRequest(headLines)).status).toBe(STATUS_CODE.NOT_IMPLEMENTED);
+    });
+  });
+
+  describe("com limite de tamanho da cabeça", () => {
+    it("aceita a cabeça com exatamente o tamanho máximo", () => {
+      expect(parseRequest(headOfSize(MAX_HEAD_BYTES)).kind).toBe(PARSE_STATUS.COMPLETE);
+    });
+
+    it("responde 431 para a cabeça com um byte além do máximo", () => {
+      const error = parseInvalid(headOfSize(MAX_HEAD_BYTES + ONE_BYTE));
+
+      expect(error.status).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
+    });
+
+    it("aguarda a cabeça sem terminador enquanto ela ainda pode caber no limite", () => {
+      const partialHead = headOfSize(MAX_HEAD_BYTES).subarray(0, MAX_HEAD_BYTES - ONE_BYTE);
+
+      expect(parseRequest(partialHead).kind).toBe(PARSE_STATUS.INCOMPLETE);
+    });
+
+    it("responde 431 sem esperar o terminador quando a cabeça já não pode caber no limite", () => {
+      const partialHead = headOfSize(MAX_HEAD_BYTES + ONE_BYTE).subarray(0, MAX_HEAD_BYTES);
+
+      expect(parseInvalid(partialHead).status).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
+    });
+  });
+
+  describe("com limite de tamanho do corpo", () => {
+    it("aguarda o corpo com exatamente o tamanho máximo", () => {
+      const raw = rawRequest(["POST / HTTP/1.1", `Content-Length: ${MAX_BODY_BYTES}`]);
+
+      expect(parseRequest(raw).kind).toBe(PARSE_STATUS.INCOMPLETE);
+    });
+
+    it.each([
+      { scenario: "um byte além do máximo", contentLength: String(MAX_BODY_BYTES + ONE_BYTE) },
+      { scenario: "valor além da precisão de um número em JavaScript", contentLength: "99999999999999999999999" },
+    ])("responde 413 antes de o corpo chegar, com $scenario", ({ contentLength }) => {
+      const error = parseInvalid(rawRequest(["POST / HTTP/1.1", `Content-Length: ${contentLength}`]));
+
+      expect(error.status).toBe(STATUS_CODE.CONTENT_TOO_LARGE);
+    });
+  });
 });
 
 function rawRequest(headLines: string[], body = ""): Buffer {
   return Buffer.from(headLines.join(CRLF) + HEAD_TERMINATOR + body);
+}
+
+// Monta uma cabeça válida com exatamente totalBytes, contando a linha vazia final.
+function headOfSize(totalBytes: number): Buffer {
+  const paddingLength = totalBytes - PADDED_HEAD_PREFIX.length - HEAD_TERMINATOR.length;
+  return Buffer.from(PADDED_HEAD_PREFIX + PADDING_CHARACTER.repeat(paddingLength) + HEAD_TERMINATOR);
 }
 
 function parseValid(raw: Buffer): HttpRequest {
@@ -143,7 +255,7 @@ function parseComplete(raw: Buffer): CompleteResult {
   return result;
 }
 
-function parseInvalid(raw: Buffer): string {
+function parseInvalid(raw: Buffer): ProtocolError {
   const result = parseRequest(raw);
   if (result.kind !== PARSE_STATUS.INVALID) {
     throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);

@@ -2,8 +2,13 @@ import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { PARSE_STATUS, type ParseResult } from "../../src/http/request.js";
 import { RequestStream } from "../../src/http/request-stream.js";
+import { STATUS_CODE } from "../../src/http/status.js";
 
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", "Host: localhost"]);
+// O mesmo limite de src/http/request.ts, alcançado em pedaços como chegaria de um cliente lento.
+const MAX_HEAD_BYTES = 16 * 1024;
+const HEAD_PIECE_PADDING_BYTES = 1000;
+const HEAD_PIECE = Buffer.from("X-Padding: " + "a".repeat(HEAD_PIECE_PADDING_BYTES) + CRLF);
 
 describe("RequestStream", () => {
   it("aguarda bytes enquanto nada foi recebido", () => {
@@ -55,6 +60,20 @@ describe("RequestStream", () => {
     expect(bodyOf(stream.next())).toBe("olá!");
   });
 
+  it("rejeita com 431 a cabeça que ultrapassa o limite ao longo de vários pedaços", () => {
+    const stream = new RequestStream();
+    stream.append(Buffer.from("GET / HTTP/1.1" + CRLF));
+
+    let receivedBytes = 0;
+    while (receivedBytes < MAX_HEAD_BYTES) {
+      expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
+      stream.append(HEAD_PIECE);
+      receivedBytes += HEAD_PIECE.length;
+    }
+
+    expect(statusOf(stream.next())).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
+  });
+
   it("continua informando a requisição inválida em vez de descartá-la", () => {
     const stream = new RequestStream();
     stream.append(rawRequest(["GET / HTTP/1.1", "Host : x"]));
@@ -80,4 +99,11 @@ function bodyOf(result: ParseResult): string {
     throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
   }
   return result.request.body.toString();
+}
+
+function statusOf(result: ParseResult): number {
+  if (result.kind !== PARSE_STATUS.INVALID) {
+    throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);
+  }
+  return result.error.status;
 }
