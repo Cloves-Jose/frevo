@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { shouldKeepAlive } from "../../src/http/keep-alive.js";
 import type { HttpRequest } from "../../src/http/request.js";
+import { buildRequest } from "../support/http-request.js";
 
 describe("shouldKeepAlive", () => {
   describe("em HTTP/1.1, persistente por padrão", () => {
@@ -34,10 +35,5 @@ describe("shouldKeepAlive", () => {
 });
 
 function requestWith(version: string, connection: string | undefined): HttpRequest {
-  const headers = new Map<string, string>();
-  if (connection !== undefined) {
-    headers.set("connection", connection);
-  }
-
-  return { method: "GET", target: "/", version, headers, body: Buffer.alloc(0) };
+  return buildRequest({ version, headers: connection === undefined ? {} : { connection } });
 }

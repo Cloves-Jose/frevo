@@ -77,6 +77,26 @@ describe("parseRequest", () => {
     });
   });
 
+  describe("com alvo da requisição", () => {
+    it("entrega os segmentos do caminho decodificados e a query", () => {
+      const request = parseValid(rawRequest(["GET /greet/Jos%C3%A9?lang=en HTTP/1.1", HOST]));
+
+      expect(request.target).toBe("/greet/Jos%C3%A9?lang=en");
+      expect(request.pathSegments).toEqual(["greet", "José"]);
+      expect(request.query.get("lang")).toBe("en");
+    });
+
+    it.each([
+      { scenario: "alvo fora da forma de origem", target: "http://exemplo.com/", message: "forma de origem" },
+      { scenario: "codificação percentual inválida", target: "/%zz", message: "Codificação percentual inválida" },
+    ])("responde 400 para $scenario", ({ target, message }) => {
+      const error = parseInvalid(rawRequest([`GET ${target} HTTP/1.1`, HOST]));
+
+      expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
+      expect(error.message).toContain(message);
+    });
+  });
+
   describe("com bytes de mais de uma requisição no buffer", () => {
     it("consome exatamente os bytes da requisição quando não há sobra", () => {
       const raw = rawRequest(["POST / HTTP/1.1", HOST, "Content-Length: 3"], "abc");

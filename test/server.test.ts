@@ -69,11 +69,25 @@ describe("servidor HTTP via socket TCP real", () => {
     expect(response.startsWith("HTTP/1.1 404 Not Found" + CRLF)).toBe(true);
   });
 
-  it("aceita requisição com corpo", async () => {
-    const head = ["POST / HTTP/1.1", HOST, "Content-Length: 5"];
+  it("lê o corpo da requisição e o entrega à rota", async () => {
+    const head = ["POST /echo HTTP/1.1", HOST, "Content-Length: 5"];
     const response = await sendRaw(rawRequest(head, "olá!"));
 
     expect(response.startsWith("HTTP/1.1 200 OK" + CRLF)).toBe(true);
+    expect(response.endsWith(HEAD_TERMINATOR + "olá!")).toBe(true);
+  });
+
+  it("entrega à rota o parâmetro do caminho e a query", async () => {
+    const response = await sendRaw(rawRequest(["GET /greet/Jos%C3%A9?lang=en HTTP/1.1", HOST]));
+
+    expect(response.endsWith(HEAD_TERMINATOR + "Hello, José\n")).toBe(true);
+  });
+
+  it("responde 405 com Allow e mantém a conexão, pois a requisição em si era válida", async () => {
+    const conversation = await converse([rawRequest(["POST /health HTTP/1.1", HOST]).toString() + HEALTH_REQUEST], 2);
+
+    expect(statusCodesOf(conversation)).toEqual(["405", "200"]);
+    expect(conversation.responses[0]).toContain("allow: GET, HEAD" + CRLF);
   });
 
   it("continua atendendo depois que um cliente desconecta abruptamente", async () => {
