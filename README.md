@@ -57,6 +57,15 @@ printf 'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n' | nc localhost 8080
 - [ ] Cache de respostas e compressão gzip
 - [ ] TLS (HTTPS)
 
+**Fase 5 — Laboratório de segurança**
+
+Segurança integrada ao desenvolvimento local: a aplicação roda atrás do frevo e recebe alertas e explicações enquanto é desenvolvida.
+
+- [ ] Análise passiva: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`), flags de cookies (`HttpOnly`, `Secure`, `SameSite`), CORS permissivo, vazamento de dados sensíveis e inspeção de JWT
+- [ ] Testes ativos disparados manualmente: IDOR (troca de IDs), payloads de injeção (SQL, XSS), rate limiting e autenticação
+- [ ] Modo laboratório: aplicação vulnerável de exemplo com desafios guiados e a correção de cada falha no código
+- [ ] Escopo restrito: testes ativos apenas contra alvos declarados explicitamente pelo usuário (ex.: `localhost`)
+
 ## Licença
 
 MIT — veja [LICENSE](LICENSE).
