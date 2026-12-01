@@ -26,11 +26,11 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 2:** parser da requisição (request line, cabeçalhos em `Map` com nomes em minúsculas, corpo pelo `Content-Length`), erros como valor (`Result`), `buildResponse(statusCode, body)` com status tipados, roteamento simples (`/`, `/health`, 404) e separação entre criar (`server.ts`) e iniciar (`index.ts`) o servidor.
 - [x] **Etapa 6 (adiantada):** testes com Vitest, unitários (parser, resposta, roteador) e de integração via socket real em porta livre. A partir daqui, cada etapa atualiza e amplia os testes.
 - [x] **Etapa 3:** parser incremental: requisições fragmentadas em vários eventos `data`, buffer acumulado por conexão (`RequestStream`), várias requisições no mesmo pacote (pipelining) e fechamento da conexão após requisição malformada.
+- [x] **Etapa 4:** validação e erros de protocolo: erros com status (`ProtocolError`, `Result` genérico no tipo do erro), limites de 16 KiB para a cabeça (431, inclusive enquanto ela ainda chega) e de 1 MiB para o corpo (413, antes de o corpo chegar), 501 para método não suportado e `Transfer-Encoding`, 505 para versão maior diferente de 1, e códigos de status em `src/http/status.ts`.
 
 ## Próximas etapas
 
-4. Validação e erros de protocolo: 413, 431, 501, 505 e limites de tamanho (inclusive do buffer acumulado, que hoje cresce sem limite enquanto a cabeça não termina).
-5. Keep-alive: `Connection: keep-alive`/`close`, diferenças entre HTTP/1.0 e 1.1, timeout de inatividade.
+5. Keep-alive: `Connection: keep-alive`/`close`, diferenças entre HTTP/1.0 e 1.1 (inclusive `Host` obrigatório no 1.1), suporte a HEAD (resposta sem corpo) e timeout de inatividade.
 7. `Transfer-Encoding: chunked`, roteador com parâmetros e arquivos estáticos com MIME types.
 8. Fase 2, reverse proxy: encaminhamento, load balancing (round-robin, least-connections), health checks e rate limiting (token bucket).
 9. Fase 3, dashboard em tempo real (React + WebSocket/SSE).
@@ -51,9 +51,10 @@ src/
 ├── shared/              utilitários genéricos, sem conhecimento de HTTP nem da aplicação
 │   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
-│   ├── constants.ts     constantes do protocolo (CRLF, terminador da cabeça, nomes de cabeçalho)
+│   ├── constants.ts     constantes do protocolo (CRLF, terminador da cabeça, nomes de cabeçalho e métodos)
 │   ├── request.ts       parser: bytes → requisição completa, incompleta ou inválida
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
+│   ├── status.ts        códigos de status e reason phrases, compartilhados por parser, serializer e roteador
 │   └── response.ts      serializer: status + corpo → resposta HTTP
 ├── router.ts            regras da aplicação: qual resposta cada rota devolve
 ├── server.ts            cria o servidor TCP e liga socket, RequestStream, roteador e resposta
