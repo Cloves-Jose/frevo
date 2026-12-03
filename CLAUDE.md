@@ -29,11 +29,11 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 4:** validação e erros de protocolo: erros com status (`ProtocolError`, `Result` genérico no tipo do erro), limites de 16 KiB para a cabeça (431, inclusive enquanto ela ainda chega) e de 1 MiB para o corpo (413, antes de o corpo chegar), 501 para método não suportado e `Transfer-Encoding`, 505 para versão maior diferente de 1, e códigos de status em `src/http/status.ts`.
 - [x] **Etapa 5:** conexões persistentes: regra de keep-alive da RFC 9112 §9.3 (`shouldKeepAlive`) e `Connection` explícito na resposta, HEAD (resposta sem corpo), `Host` obrigatório no HTTP/1.1 e único, resposta como modelo (`HttpResponse` + `serializeResponse`), ciclo de vida da conexão em `HttpConnection` e timeouts de ociosidade e de prazo da requisição (408, slowloris, half-open).
 - [x] **Etapa 7.1, roteador:** alvo da requisição dividido em segmentos decodificados um a um e query (`parseTarget`, só a forma de origem), roteamento genérico com parâmetros (`createRouter`), primeira rota declarada vence, 404 e 405 com `Allow`, HEAD atendido pela rota GET, cabeçalhos próprios na resposta sem permitir forjar `Content-Length` nem `Connection`, e tabela de rotas da aplicação em `src/router.ts`.
+- [x] **Etapa 7.2, arquivos estáticos:** corpo em três formas (texto, `Buffer` e stream com tamanho conhecido), escrita da resposta respeitando o *backpressure* (`write`/`drain`, `response-writer.ts`), MIME types pela extensão com `nosniff`, proteção contra *path traversal* por canonicalização (`realpath`) e checagem de que o caminho continua na pasta pública, rota curinga (`/static/*`), handlers assíncronos com respostas em ordem no pipelining (uma requisição por vez na `HttpConnection`), 500 para falha no handler e derrubada da conexão em falha no meio do corpo ou *slow read*.
 
 ## Próximas etapas
 
-7. Partes restantes, cada uma com branch e PR próprios, nesta ordem (a 7.1, roteador, já foi concluída):
-    - **7.2 Arquivos estáticos** (`etapa-7/arquivos-estaticos`): `Content-Type` pela extensão (MIME types), corpo binário (`Buffer`), proteção contra *path traversal* e envio de arquivos grandes em pedaços respeitando o *backpressure* (`write` devolvendo `false` e evento `drain`).
+7. Parte restante, com branch e PR próprios (a 7.1, roteador, e a 7.2, arquivos estáticos, já foram concluídas):
     - **7.3 Chunked** (`etapa-7/chunked`): decodificação incremental de `Transfer-Encoding: chunked` na requisição, limite do corpo descoberto durante a leitura, `Transfer-Encoding` junto com `Content-Length` (RFC 9112 §6.3) e resposta *chunked*, base do SSE da Fase 3.
 8. Fase 2, reverse proxy: encaminhamento, load balancing (round-robin, least-connections), health checks e rate limiting (token bucket).
 9. Fase 3, dashboard em tempo real (React + WebSocket/SSE).
@@ -70,19 +70,26 @@ src/
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
 │   ├── keep-alive.ts    regra de persistência: a conexão continua depois desta requisição?
 │   ├── status.ts        códigos de status e reason phrases, compartilhados por parser, serializer e roteador
-│   ├── routing.ts       roteamento genérico: padrões com parâmetros, 404, 405 com Allow, HEAD via GET
-│   └── response.ts      modelo da resposta (HttpResponse) e serializer, com Connection e corpo omitido no HEAD
+│   ├── routing.ts       roteamento genérico: padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
+│   ├── response.ts      modelo da resposta (corpo em texto, Buffer ou stream) e serialização da cabeça
+│   └── response-writer.ts  escreve cabeça e corpo no socket respeitando o backpressure (write/drain)
+├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
+│   ├── mime-types.ts    extensão → Content-Type
+│   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal
 ├── router.ts            tabela de rotas da aplicação e seus handlers
-├── connection.ts        ciclo de vida de uma conexão: buffer, respostas, keep-alive e timeouts
+├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez, keep-alive e timeouts
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection
 └── index.ts             ponto de entrada: inicia o servidor na porta configurada
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/ (ex.: buildRequest)
+├── connection.test.ts   conexão com as rotas substituídas por um mock: 500, ordem, corpo defeituoso, slow read
 └── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP
+
+public/                  arquivos servidos em /static/* (futuro build do dashboard)
 ```
 
-- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `router.ts` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `router.ts` → `static/` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts`).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
