@@ -6,6 +6,7 @@ export const STATUS_CODE = {
     REQUEST_TIMEOUT: 408,
     CONTENT_TOO_LARGE: 413,
     REQUEST_HEADER_FIELDS_TOO_LARGE: 431,
+    INTERNAL_SERVER_ERROR: 500,
     NOT_IMPLEMENTED: 501,
     HTTP_VERSION_NOT_SUPPORTED: 505,
 } as const;
@@ -20,6 +21,7 @@ export const REASON_PHRASES: Record<StatusCode, string> = {
     [STATUS_CODE.REQUEST_TIMEOUT]: "Request Timeout",
     [STATUS_CODE.CONTENT_TOO_LARGE]: "Content Too Large",
     [STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE]: "Request Header Fields Too Large",
+    [STATUS_CODE.INTERNAL_SERVER_ERROR]: "Internal Server Error",
     [STATUS_CODE.NOT_IMPLEMENTED]: "Not Implemented",
     [STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED]: "HTTP Version Not Supported",
 };

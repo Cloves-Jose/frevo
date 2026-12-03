@@ -3,7 +3,8 @@ import { LF, METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
 import { PARSE_STATUS, type HttpRequest, type ParseResult, type ProtocolError } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
-import { serializeResponse } from "./http/response.js";
+import type { HttpResponse } from "./http/response.js";
+import { writeResponse, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { route } from "./router.js";
 
@@ -24,9 +25,17 @@ const REQUEST_TIMEOUT: ProtocolError = {
     message: "A requisição não chegou completa dentro do prazo",
 };
 
+const INTERNAL_ERROR: HttpResponse = {
+    status: STATUS_CODE.INTERNAL_SERVER_ERROR,
+    body: "Erro interno ao atender a requisição" + LF,
+};
+
+const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true };
+
 export class HttpConnection {
     private readonly requestStream = new RequestStream();
     private requestTimer: NodeJS.Timeout | undefined;
+    private responding = false;
 
     constructor(
         private readonly socket: net.Socket,
@@ -43,12 +52,27 @@ export class HttpConnection {
     }
 
     private receive(chunk: Buffer): void {
-        if (this.socket.writableEnded) {
+        if (!this.socket.writable) {
             return;
         }
         this.requestStream.append(chunk);
+        this.processRequests().catch((error: unknown) => this.abort(error));
+    }
 
-        const result = this.respondToCompleteRequests();
+    // RFC 9112 §9.3.2: as respostas saem na ordem das requisições. Enquanto uma está sendo respondida,
+    // os bytes que chegam só se acumulam no buffer, e o laço em andamento os atende quando chegar a vez deles.
+    private async processRequests(): Promise<void> {
+        if (this.responding) {
+            return;
+        }
+        this.responding = true;
+        const result = await this.respondToCompleteRequests().finally(() => {
+            this.responding = false;
+        });
+
+        if (!this.socket.writable) {
+            return;
+        }
         if (result.kind === PARSE_STATUS.INVALID) {
             this.rejectAndClose(result.error);
             return;
@@ -56,12 +80,12 @@ export class HttpConnection {
         this.startRequestTimerIfWaiting();
     }
 
-    private respondToCompleteRequests(): ParseResult {
+    private async respondToCompleteRequests(): Promise<ParseResult> {
         let result = this.requestStream.next();
         while (result.kind === PARSE_STATUS.COMPLETE) {
             this.stopRequestTimer();
-            this.respond(result.request);
-            if (this.socket.writableEnded) {
+            await this.respond(result.request);
+            if (!this.socket.writable) {
                 return result;
             }
             result = this.requestStream.next();
@@ -70,17 +94,23 @@ export class HttpConnection {
         return result;
     }
 
-    private respond(request: HttpRequest): void {
+    private async respond(request: HttpRequest): Promise<void> {
         console.log(`${request.method} ${request.target}`);
-        const keepAlive = shouldKeepAlive(request);
         // RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
-        const includeBody = request.method !== METHOD.HEAD;
-        const response = serializeResponse(route(request), { keepAlive, includeBody });
+        const options = { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
+        const response = await this.routeSafely(request);
 
-        if (keepAlive) {
-            this.socket.write(response);
-        } else {
-            this.socket.end(response);
+        await writeResponse(this.socket, response, options);
+    }
+
+    // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
+    // da conexão continua íntegro e ela pode seguir aberta.
+    private async routeSafely(request: HttpRequest): Promise<HttpResponse> {
+        try {
+            return await route(request);
+        } catch (error) {
+            console.error("Erro ao atender a requisição:", error);
+            return INTERNAL_ERROR;
         }
     }
 
@@ -90,13 +120,20 @@ export class HttpConnection {
         console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
         this.stopRequestTimer();
         const response = { status: error.status, body: error.message + LF };
-        this.socket.end(serializeResponse(response, { keepAlive: false, includeBody: true }));
+        writeResponse(this.socket, response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
+    }
+
+    // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
+    // a conexão, e o cliente percebe pelo Content-Length que a resposta veio incompleta.
+    private abort(error: unknown): void {
+        console.error("Conexão abortada:", error instanceof Error ? error.message : error);
+        this.socket.destroy();
     }
 
     // RFC 9112 §9.5: a conexão ociosa pode ser fechada a qualquer momento; só quem já começou a enviar recebe 408.
-    // Se a escrita já foi encerrada, o cliente não fechou o lado dele a tempo e a conexão é destruída.
+    // Ociosa durante uma resposta, ou depois do nosso FIN, significa um cliente que parou de ler ou de fechar.
     private handleIdleTimeout(): void {
-        if (this.socket.writableEnded) {
+        if (this.responding || this.socket.writableEnded) {
             this.socket.destroy();
             return;
         }
@@ -109,7 +146,7 @@ export class HttpConnection {
 
     // O prazo só é iniciado, nunca renovado, a cada pedaço: renovar deixaria um cliente lento adiá-lo para sempre.
     private startRequestTimerIfWaiting(): void {
-        const waiting = !this.socket.writableEnded && this.requestStream.hasPendingBytes();
+        const waiting = this.socket.writable && this.requestStream.hasPendingBytes();
         if (!waiting || this.requestTimer !== undefined) {
             return;
         }

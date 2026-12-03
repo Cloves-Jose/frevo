@@ -1,8 +1,10 @@
-import { LF, METHOD } from "./http/constants.js";
+import { fileURLToPath } from "node:url";
+import { HEADER, LF, METHOD } from "./http/constants.js";
 import type { HttpRequest } from "./http/request.js";
-import type { HttpResponse } from "./http/response.js";
+import type { HttpResponse, ResponseBody } from "./http/response.js";
 import { createRouter, type RouteParams } from "./http/routing.js";
 import { STATUS_CODE } from "./http/status.js";
+import { serveStaticFiles } from "./static/static-files.js";
 
 const NAME_PARAM = "name";
 const LANGUAGE_QUERY = "lang";
@@ -12,12 +14,17 @@ const GREETINGS: ReadonlyMap<string, string> = new Map([
     ["en", "Hello"],
     ["es", "Hola"],
 ]);
+const OCTET_STREAM = "application/octet-stream";
+// Relativo a este arquivo, e não ao diretório de onde o processo foi iniciado: vale para src/ e para dist/.
+const PUBLIC_DIRECTORY = fileURLToPath(new URL("../public", import.meta.url));
+const STATIC_MOUNT_PATH = "/static";
 
 const ROUTE_PATH = {
     ROOT: "/",
     HEALTH: "/health",
     GREET: `/greet/:${NAME_PARAM}`,
     ECHO: "/echo",
+    STATIC: `${STATIC_MOUNT_PATH}/*`,
 } as const;
 
 const WELCOME_MESSAGE = "Olá, frevo" + LF;
@@ -28,9 +35,14 @@ export const route = createRouter([
     { method: METHOD.GET, path: ROUTE_PATH.HEALTH, handle: () => ok(HEALTHY_MESSAGE) },
     { method: METHOD.GET, path: ROUTE_PATH.GREET, handle: greet },
     { method: METHOD.POST, path: ROUTE_PATH.ECHO, handle: echo },
+    {
+        method: METHOD.GET,
+        path: ROUTE_PATH.STATIC,
+        handle: serveStaticFiles({ rootDirectory: PUBLIC_DIRECTORY, mountPath: STATIC_MOUNT_PATH }),
+    },
 ]);
 
-function ok(body: string): HttpResponse {
+function ok(body: ResponseBody): HttpResponse {
     return { status: STATUS_CODE.OK, body };
 }
 
@@ -42,6 +54,8 @@ function greet(request: HttpRequest, params: RouteParams): HttpResponse {
     return ok(`${greeting}, ${name}${LF}`);
 }
 
+// Devolve os bytes como chegaram, sem passar por string: um corpo binário sairia corrompido numa conversão para UTF-8.
 function echo(request: HttpRequest): HttpResponse {
-    return ok(request.body.toString());
+    const contentType = request.headers.get(HEADER.CONTENT_TYPE) ?? OCTET_STREAM;
+    return { ...ok(request.body), headers: new Map([[HEADER.CONTENT_TYPE, contentType]]) };
 }
