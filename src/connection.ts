@@ -1,7 +1,8 @@
 import type net from "node:net";
 import { LF, METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
-import { PARSE_STATUS, type HttpRequest, type ParseResult, type ProtocolError } from "./http/request.js";
+import { PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
+import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
 import type { HttpResponse } from "./http/response.js";
 import { writeResponse, type WriteOptions } from "./http/response-writer.js";

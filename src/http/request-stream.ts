@@ -1,4 +1,5 @@
-import { PARSE_STATUS, parseRequest, type ParseResult } from "./request.js";
+import { isComplete } from "./parse-result.js";
+import { parseRequest, type ParseResult } from "./request.js";
 
 const EMPTY_BUFFER = Buffer.alloc(0);
 
@@ -11,7 +12,7 @@ export class RequestStream {
 
     next(): ParseResult {
         const result = parseRequest(this.pending);
-        if (result.kind === PARSE_STATUS.COMPLETE) {
+        if (isComplete(result)) {
             this.pending = this.pending.subarray(result.consumedBytes);
         }
 

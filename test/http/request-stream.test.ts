@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
-import { PARSE_STATUS, type ParseResult } from "../../src/http/request.js";
+import { PARSE_STATUS } from "../../src/http/parse-result.js";
+import type { ParseResult } from "../../src/http/request.js";
 import { RequestStream } from "../../src/http/request-stream.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 

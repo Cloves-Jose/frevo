@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
-import {
-  PARSE_STATUS,
-  parseRequest,
-  type HttpRequest,
-  type ParseResult,
-  type ProtocolError,
-} from "../../src/http/request.js";
+import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
+import { parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 
 type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
