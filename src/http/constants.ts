@@ -14,6 +14,7 @@ export const HEADER = {
     CONTENT_TYPE: "content-type",
     HOST: "host",
     TRANSFER_ENCODING: "transfer-encoding",
+    X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
 } as const;
 
 export const CONNECTION_OPTION = {

@@ -5,13 +5,15 @@ import { STATUS_CODE } from "./status.js";
 import { splitPathSegments } from "./target.js";
 
 const PARAM_PREFIX = ":";
+const WILDCARD = "*";
+const LAST_INDEX = -1;
 const EMPTY_SEGMENT = "";
 const ALLOW_SEPARATOR = ", ";
 const NO_MATCHES = 0;
 
 export type RouteParams = ReadonlyMap<string, string>;
-export type RouteHandler = (request: HttpRequest, params: RouteParams) => HttpResponse;
-export type Router = (request: HttpRequest) => HttpResponse;
+export type RouteHandler = (request: HttpRequest, params: RouteParams) => HttpResponse | Promise<HttpResponse>;
+export type Router = (request: HttpRequest) => Promise<HttpResponse>;
 
 export interface Route {
     method: string;
@@ -31,14 +33,14 @@ interface RouteMatch {
 // As rotas são testadas na ordem em que foram declaradas: quando duas casam com o mesmo caminho, vence a primeira.
 export function createRouter(routes: readonly Route[]): Router {
     const compiledRoutes = routes.map(compileRoute);
-    return (request) => dispatch(compiledRoutes, request);
+    return async (request) => dispatch(compiledRoutes, request);
 }
 
 function compileRoute(route: Route): CompiledRoute {
     return { ...route, patternSegments: splitPathSegments(route.path) };
 }
 
-function dispatch(routes: CompiledRoute[], request: HttpRequest): HttpResponse {
+function dispatch(routes: CompiledRoute[], request: HttpRequest): HttpResponse | Promise<HttpResponse> {
     const matches = findMatches(routes, request.pathSegments);
     if (matches.length === NO_MATCHES) {
         return notFound(request);
@@ -60,13 +62,16 @@ function findMatches(routes: CompiledRoute[], pathSegments: string[]): RouteMatc
 }
 
 function matchSegments(patternSegments: string[], pathSegments: string[]): RouteParams | undefined {
-    if (patternSegments.length !== pathSegments.length) {
+    if (!lengthMatches(patternSegments, pathSegments)) {
         return undefined;
     }
 
     const params = new Map<string, string>();
     for (const [index, patternSegment] of patternSegments.entries()) {
         const pathSegment = pathSegments[index] ?? EMPTY_SEGMENT;
+        if (patternSegment === WILDCARD) {
+            return params;
+        }
         if (!segmentMatches(patternSegment, pathSegment)) {
             return undefined;
         }
@@ -76,6 +81,15 @@ function matchSegments(patternSegments: string[], pathSegments: string[]): Route
     }
 
     return params;
+}
+
+// Um "*" no fim do padrão casa com um ou mais segmentos restantes; sem ele, os tamanhos precisam ser iguais.
+function lengthMatches(patternSegments: string[], pathSegments: string[]): boolean {
+    if (patternSegments.at(LAST_INDEX) !== WILDCARD) {
+        return patternSegments.length === pathSegments.length;
+    }
+
+    return pathSegments.length >= patternSegments.length;
 }
 
 // Um parâmetro casa com qualquer segmento não vazio; um literal, só com ele mesmo.

@@ -1,0 +1,99 @@
+import fs from "node:fs";
+import { realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import { HEADER, LF } from "../http/constants.js";
+import type { HttpResponse } from "../http/response.js";
+import type { RouteHandler } from "../http/routing.js";
+import { STATUS_CODE } from "../http/status.js";
+import { splitPathSegments } from "../http/target.js";
+import { contentTypeFor } from "./mime-types.js";
+
+const NUL_CHARACTER = "\0";
+const EMPTY_SEGMENT = "";
+const PARENT_DIRECTORY = "..";
+const FIRST_RELATIVE_PART = 0;
+const LAST_BYTE_OFFSET = 1;
+const MISSING_PATH_ERRORS: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
+const NO_SNIFF = "nosniff";
+
+export interface StaticFilesOptions {
+    rootDirectory: string;
+    mountPath: string;
+}
+
+const FILE_NOT_FOUND: HttpResponse = { status: STATUS_CODE.NOT_FOUND, body: "Arquivo não encontrado" + LF };
+
+export function serveStaticFiles(options: StaticFilesOptions): RouteHandler {
+    const mountDepth = splitPathSegments(options.mountPath).length;
+    return (request) => serveFile(options.rootDirectory, request.pathSegments.slice(mountDepth));
+}
+
+async function serveFile(rootDirectory: string, segments: string[]): Promise<HttpResponse> {
+    const filePath = await resolveInsideRoot(rootDirectory, segments);
+    if (filePath === undefined) {
+        return FILE_NOT_FOUND;
+    }
+
+    const fileStats = await stat(filePath);
+    if (!fileStats.isFile()) {
+        return FILE_NOT_FOUND;
+    }
+
+    return fileResponse(filePath, fileStats.size);
+}
+
+// Path traversal: segmentos como ".." ou "a\b" podem apontar para fora da pasta pública. Em vez de prever
+// cada truque, resolve-se o caminho real (seguindo atalhos e links) e confere-se que ele continua dentro dela.
+async function resolveInsideRoot(rootDirectory: string, segments: string[]): Promise<string | undefined> {
+    if (segments.some(isUnservableSegment)) {
+        return undefined;
+    }
+
+    const realRoot = await realpath(rootDirectory);
+    const realFile = await realpathIfExists(path.resolve(realRoot, ...segments));
+    if (realFile === undefined || !isInside(realRoot, realFile)) {
+        return undefined;
+    }
+
+    return realFile;
+}
+
+// Um segmento vazio ("a//b" ou barra no fim) seria descartado pelo path.resolve, e o arquivo responderia por um
+// caminho que não é o dele; um NUL faria o sistema de arquivos lançar erro em vez de responder 404.
+function isUnservableSegment(segment: string): boolean {
+    return segment === EMPTY_SEGMENT || segment.includes(NUL_CHARACTER);
+}
+
+async function realpathIfExists(candidate: string): Promise<string | undefined> {
+    try {
+        return await realpath(candidate);
+    } catch (error) {
+        if (isMissingPathError(error)) {
+            return undefined;
+        }
+        throw error;
+    }
+}
+
+function isMissingPathError(error: unknown): boolean {
+    return error instanceof Error && "code" in error && MISSING_PATH_ERRORS.has(String(error.code));
+}
+
+// path.relative começa com ".." quando o alvo está fora da raiz, e é absoluto quando está em outro disco.
+function isInside(root: string, target: string): boolean {
+    const relative = path.relative(root, target);
+    return !path.isAbsolute(relative) && relative.split(path.sep)[FIRST_RELATIVE_PART] !== PARENT_DIRECTORY;
+}
+
+function fileResponse(filePath: string, size: number): HttpResponse {
+    return {
+        status: STATUS_CODE.OK,
+        headers: new Map([
+            [HEADER.CONTENT_TYPE, contentTypeFor(filePath)],
+            // Impede o navegador de "adivinhar" outro tipo pelo conteúdo, como executar um .txt como script.
+            [HEADER.X_CONTENT_TYPE_OPTIONS, NO_SNIFF],
+        ]),
+        // "end" limita a leitura ao tamanho medido, para não enviar mais bytes que o Content-Length anunciou.
+        body: { length: size, open: () => fs.createReadStream(filePath, { end: size - LAST_BYTE_OFFSET }) },
+    };
+}
