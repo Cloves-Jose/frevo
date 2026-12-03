@@ -23,6 +23,6 @@ const CONTENT_TYPES: ReadonlyMap<string, string> = new Map([
     [".mp4", "video/mp4"],
 ]);
 
-export function contentTypeFor(filePath: string): string {
+export function findContentType(filePath: string): string {
     return CONTENT_TYPES.get(path.extname(filePath).toLowerCase()) ?? DEFAULT_CONTENT_TYPE;
 }

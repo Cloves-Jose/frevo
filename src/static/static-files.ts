@@ -6,7 +6,8 @@ import type { HttpResponse } from "../http/response.js";
 import type { RouteHandler } from "../http/routing.js";
 import { STATUS_CODE } from "../http/status.js";
 import { EMPTY_SEGMENT, splitPathSegments } from "../http/target.js";
-import { contentTypeFor } from "./mime-types.js";
+import { fail, succeed, type Result } from "../shared/result.js";
+import { findContentType } from "./mime-types.js";
 
 const NUL_CHARACTER = "\0";
 const PARENT_DIRECTORY = "..";
@@ -15,11 +16,20 @@ const LAST_BYTE_OFFSET = 1;
 const MISSING_PATH_ERRORS: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR"]);
 const NO_SNIFF = "nosniff";
 
+const PATH_REFUSAL = {
+    UNSERVABLE_SEGMENT: "unservable-segment",
+    MISSING: "missing",
+    OUTSIDE_ROOT: "outside-root",
+} as const;
+
+type PathRefusal = (typeof PATH_REFUSAL)[keyof typeof PATH_REFUSAL];
+
 export interface StaticFilesOptions {
     rootDirectory: string;
     mountPath: string;
 }
 
+// Qualquer recusa vira o mesmo 404: dizer "existe, mas fora da pasta" ajudaria quem procura por brechas.
 const FILE_NOT_FOUND: HttpResponse = { status: STATUS_CODE.NOT_FOUND, body: "Arquivo não encontrado" + LF };
 
 export function serveStaticFiles(options: StaticFilesOptions): RouteHandler {
@@ -29,32 +39,35 @@ export function serveStaticFiles(options: StaticFilesOptions): RouteHandler {
 
 async function serveFile(rootDirectory: string, segments: string[]): Promise<HttpResponse> {
     const filePath = await resolveInsideRoot(rootDirectory, segments);
-    if (filePath === undefined) {
+    if (!filePath.ok) {
         return FILE_NOT_FOUND;
     }
 
-    const fileStats = await stat(filePath);
+    const fileStats = await stat(filePath.value);
     if (!fileStats.isFile()) {
         return FILE_NOT_FOUND;
     }
 
-    return fileResponse(filePath, fileStats.size);
+    return buildFileResponse(filePath.value, fileStats.size);
 }
 
 // Path traversal: segmentos como ".." ou "a\b" podem apontar para fora da pasta pública. Em vez de prever
 // cada truque, resolve-se o caminho real (seguindo atalhos e links) e confere-se que ele continua dentro dela.
-async function resolveInsideRoot(rootDirectory: string, segments: string[]): Promise<string | undefined> {
+async function resolveInsideRoot(rootDirectory: string, segments: string[]): Promise<Result<string, PathRefusal>> {
     if (segments.some(isUnservableSegment)) {
-        return undefined;
+        return fail(PATH_REFUSAL.UNSERVABLE_SEGMENT);
     }
 
     const realRoot = await realpath(rootDirectory);
     const realFile = await realpathIfExists(path.resolve(realRoot, ...segments));
-    if (realFile === undefined || !isInside(realRoot, realFile)) {
-        return undefined;
+    if (realFile === undefined) {
+        return fail(PATH_REFUSAL.MISSING);
+    }
+    if (!isInside(realRoot, realFile)) {
+        return fail(PATH_REFUSAL.OUTSIDE_ROOT);
     }
 
-    return realFile;
+    return succeed(realFile);
 }
 
 // Um segmento vazio ("a//b" ou barra no fim) seria descartado pelo path.resolve, e o arquivo responderia por um
@@ -89,11 +102,11 @@ function isInside(root: string, target: string): boolean {
     return !path.isAbsolute(relative) && relative.split(path.sep)[FIRST_RELATIVE_PART] !== PARENT_DIRECTORY;
 }
 
-function fileResponse(filePath: string, size: number): HttpResponse {
+function buildFileResponse(filePath: string, size: number): HttpResponse {
     return {
         status: STATUS_CODE.OK,
         headers: new Map([
-            [HEADER.CONTENT_TYPE, contentTypeFor(filePath)],
+            [HEADER.CONTENT_TYPE, findContentType(filePath)],
             // Impede o navegador de "adivinhar" outro tipo pelo conteúdo, como executar um .txt como script.
             [HEADER.X_CONTENT_TYPE_OPTIONS, NO_SNIFF],
         ]),
