@@ -1,10 +1,11 @@
 import type net from "node:net";
 import { LF, METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
-import { PARSE_STATUS, type HttpRequest, type ParseResult, type ProtocolError } from "./http/request.js";
+import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
+import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
 import type { HttpResponse } from "./http/response.js";
-import { writeResponse, type WriteOptions } from "./http/response-writer.js";
+import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { route } from "./router.js";
 
@@ -32,20 +33,25 @@ const INTERNAL_ERROR: HttpResponse = {
 
 const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true };
 
+type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
+
 export class HttpConnection {
     private readonly requestStream = new RequestStream();
+    private readonly responseWriter: ResponseWriter;
     private requestTimer: NodeJS.Timeout | undefined;
     private responding = false;
 
     constructor(
         private readonly socket: net.Socket,
         private readonly timeouts: ConnectionTimeouts,
-    ) {}
+    ) {
+        this.responseWriter = new ResponseWriter(socket);
+    }
 
     start(): void {
         this.socket.setTimeout(this.timeouts.idleMs);
         this.socket.on("data", (chunk: Buffer) => this.receive(chunk));
-        this.socket.on("timeout", () => this.handleIdleTimeout());
+        this.socket.on("timeout", () => this.closeIdleConnection());
         this.socket.on("close", () => this.stopRequestTimer());
         this.socket.on("error", (error) => console.error("Erro no socket:", error.message));
         this.socket.on("end", () => console.log("Cliente encerrou a conexão"));
@@ -60,58 +66,48 @@ export class HttpConnection {
     }
 
     // RFC 9112 §9.3.2: as respostas saem na ordem das requisições. Enquanto uma está sendo respondida,
-    // os bytes que chegam só se acumulam no buffer, e o laço em andamento os atende quando chegar a vez deles.
+    // os bytes que chegam só se acumulam no buffer, e a resposta em andamento os atende quando chegar a vez deles.
     private async processRequests(): Promise<void> {
         if (this.responding) {
             return;
         }
         this.responding = true;
-        const result = await this.respondToCompleteRequests().finally(() => {
+        await this.respondToNextRequest().finally(() => {
             this.responding = false;
         });
-
-        if (!this.socket.writable) {
-            return;
-        }
-        if (result.kind === PARSE_STATUS.INVALID) {
-            this.rejectAndClose(result.error);
-            return;
-        }
-        this.startRequestTimerIfWaiting();
     }
 
-    private async respondToCompleteRequests(): Promise<ParseResult> {
-        let result = this.requestStream.next();
-        while (result.kind === PARSE_STATUS.COMPLETE) {
-            this.stopRequestTimer();
-            await this.respond(result.request);
-            if (!this.socket.writable) {
-                return result;
-            }
-            result = this.requestStream.next();
+    private async respondToNextRequest(): Promise<void> {
+        const result = this.requestStream.next();
+        if (isComplete(result)) {
+            return this.respondAndContinue(result.request);
         }
+        this.handleUnansweredRequest(result);
+    }
 
-        return result;
+    private async respondAndContinue(request: HttpRequest): Promise<void> {
+        this.stopRequestTimer();
+        await this.respond(request);
+        if (this.socket.writable) {
+            await this.respondToNextRequest();
+        }
     }
 
     private async respond(request: HttpRequest): Promise<void> {
         console.log(`${request.method} ${request.target}`);
-        // RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
-        const options = { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
-        const response = await this.routeSafely(request);
-
-        await writeResponse(this.socket, response, options);
+        const response = await routeSafely(request);
+        await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
     }
 
-    // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
-    // da conexão continua íntegro e ela pode seguir aberta.
-    private async routeSafely(request: HttpRequest): Promise<HttpResponse> {
-        try {
-            return await route(request);
-        } catch (error) {
-            console.error("Erro ao atender a requisição:", error);
-            return INTERNAL_ERROR;
+    // Sem uma requisição completa para atender, resta recusar a inválida ou esperar o resto da que está pela metade.
+    private handleUnansweredRequest(result: UnansweredResult): void {
+        if (!this.socket.writable) {
+            return;
         }
+        if (result.kind === PARSE_STATUS.INVALID) {
+            return this.rejectAndClose(result.error);
+        }
+        this.startRequestTimerIfWaiting();
     }
 
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
@@ -120,7 +116,7 @@ export class HttpConnection {
         console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
         this.stopRequestTimer();
         const response = { status: error.status, body: error.message + LF };
-        writeResponse(this.socket, response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
+        this.responseWriter.writeResponse(response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
     }
 
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
@@ -131,30 +127,54 @@ export class HttpConnection {
     }
 
     // RFC 9112 §9.5: a conexão ociosa pode ser fechada a qualquer momento; só quem já começou a enviar recebe 408.
-    // Ociosa durante uma resposta, ou depois do nosso FIN, significa um cliente que parou de ler ou de fechar.
-    private handleIdleTimeout(): void {
-        if (this.responding || this.socket.writableEnded) {
+    private closeIdleConnection(): void {
+        if (this.isClientStalled()) {
             this.socket.destroy();
-            return;
-        }
-        if (this.requestStream.hasPendingBytes()) {
+        } else if (this.requestStream.hasPendingBytes()) {
             this.rejectAndClose(REQUEST_TIMEOUT);
-            return;
+        } else {
+            this.socket.end();
         }
-        this.socket.end();
+    }
+
+    // Ociosa durante uma resposta, ou depois do nosso FIN, significa um cliente que parou de ler ou de fechar.
+    private isClientStalled(): boolean {
+        return this.responding || this.socket.writableEnded;
     }
 
     // O prazo só é iniciado, nunca renovado, a cada pedaço: renovar deixaria um cliente lento adiá-lo para sempre.
     private startRequestTimerIfWaiting(): void {
-        const waiting = this.socket.writable && this.requestStream.hasPendingBytes();
-        if (!waiting || this.requestTimer !== undefined) {
-            return;
+        if (this.shouldStartRequestTimer()) {
+            this.requestTimer = setTimeout(() => this.rejectAndClose(REQUEST_TIMEOUT), this.timeouts.requestMs);
         }
-        this.requestTimer = setTimeout(() => this.rejectAndClose(REQUEST_TIMEOUT), this.timeouts.requestMs);
+    }
+
+    private shouldStartRequestTimer(): boolean {
+        return this.requestStream.hasPendingBytes() && this.requestTimer === undefined;
     }
 
     private stopRequestTimer(): void {
         clearTimeout(this.requestTimer);
         this.requestTimer = undefined;
     }
+}
+
+// RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
+function chooseWriteOptions(request: HttpRequest): WriteOptions {
+    return { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
+}
+
+// Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
+// da conexão continua íntegro e ela pode seguir aberta.
+async function routeSafely(request: HttpRequest): Promise<HttpResponse> {
+    try {
+        return await route(request);
+    } catch (error) {
+        return logAndBuildInternalError(error);
+    }
+}
+
+function logAndBuildInternalError(error: unknown): HttpResponse {
+    console.error("Erro ao atender a requisição:", error);
+    return INTERNAL_ERROR;
 }

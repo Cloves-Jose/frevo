@@ -3,19 +3,19 @@ import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
-import { HEAD_TERMINATOR } from "../src/http/constants.js";
 import type { HttpRequest } from "../src/http/request.js";
 import type { HttpResponse } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { createHttpServer } from "../src/server.js";
+import { bodyOf, splitResponses, statusOf } from "./support/http-response.js";
+import { receiveUntilClosed } from "./support/tcp-client.js";
+import { closeServer, LOCALHOST, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
 // Substitui as rotas da aplicação por handlers controlados pelo teste: falhar, demorar ou devolver
 // um corpo defeituoso de propósito, o que as rotas reais nunca fazem.
 const route = vi.hoisted(() => vi.fn<(request: HttpRequest) => Promise<HttpResponse>>());
 vi.mock("../src/router.js", () => ({ route }));
 
-const ANY_FREE_PORT = 0;
-const LOCALHOST = "127.0.0.1";
 const SLOW_HANDLER_MS = 50;
 const SECOND_WRITE_DELAY_MS = 10;
 const SHORT_TIMEOUTS: ConnectionTimeouts = { idleMs: 200, requestMs: 500 };
@@ -23,16 +23,12 @@ const HUGE_BODY_CHUNK_BYTES = 64 * 1024;
 // Bem maior que o que os buffers do kernel e do Node aguentam: o envio trava se o cliente não ler.
 const HUGE_BODY_CHUNK_COUNT = 1024;
 const STALLED_CONNECTION_DEADLINE_MS = 2_000;
-const RESPONSE_START_PATTERN = /(?=HTTP\/1\.1 \d{3})/;
-const STATUS_CODE_PATTERN = /^HTTP\/1\.1 (\d{3})/;
 
 let server: net.Server;
 let port: number;
 
 beforeAll(async () => {
-  vi.spyOn(console, "log").mockImplementation(() => undefined);
-  vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  vi.spyOn(console, "error").mockImplementation(() => undefined);
+  silenceServerLogs();
   server = createHttpServer();
   port = await listenOnFreePort(server);
 });
@@ -124,29 +120,9 @@ function requestTo(target: string, connection = "keep-alive"): string {
   return `GET ${target} HTTP/1.1\r\nHost: localhost\r\nConnection: ${connection}\r\n\r\n`;
 }
 
-// Envia cada pedaço com uma pausa entre eles e devolve as respostas recebidas até o servidor fechar.
-function exchange(pieces: string[], pauseMs = 0): Promise<string[]> {
-  return new Promise((resolve, reject) => {
-    let received = "";
-    const socket = net.connect(port, LOCALHOST, async () => {
-      for (const piece of pieces) {
-        socket.write(piece);
-        await delay(pauseMs);
-      }
-    });
-
-    socket.on("data", (chunk: Buffer) => (received += chunk.toString()));
-    socket.on("close", () => resolve(received.split(RESPONSE_START_PATTERN).filter(Boolean)));
-    socket.on("error", reject);
-  });
-}
-
-function statusOf(response: string): string {
-  return STATUS_CODE_PATTERN.exec(response)?.[1] ?? "";
-}
-
-function bodyOf(response: string): string {
-  return response.slice(response.indexOf(HEAD_TERMINATOR) + HEAD_TERMINATOR.length);
+// Envia os pedaços e devolve as respostas recebidas até o servidor fechar.
+async function exchange(pieces: string[], pauseMs = 0): Promise<string[]> {
+  return splitResponses(await receiveUntilClosed({ port, pieces, pauseMs }));
 }
 
 // Gera os pedaços sob demanda: o corpo inteiro nunca existe na memória do teste.
@@ -167,21 +143,4 @@ function nextConnectionClosed(target: net.Server): Promise<string> {
 
 async function withDeadline(promise: Promise<string>, deadlineMs: number): Promise<string> {
   return Promise.race([promise, delay(deadlineMs, "continua aberta")]);
-}
-
-function listenOnFreePort(target: net.Server): Promise<number> {
-  return new Promise((resolve, reject) => {
-    target.listen(ANY_FREE_PORT, LOCALHOST, () => {
-      const address = target.address();
-      if (address === null || typeof address === "string") {
-        reject(new Error("O servidor não informou uma porta TCP"));
-        return;
-      }
-      resolve(address.port);
-    });
-  });
-}
-
-function closeServer(target: net.Server): Promise<void> {
-  return new Promise((resolve) => target.close(() => resolve()));
 }

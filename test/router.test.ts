@@ -4,6 +4,7 @@ import type { HttpResponse } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { route } from "../src/router.js";
 import { buildRequest } from "./support/http-request.js";
+import { expectStreamedBody } from "./support/response-body.js";
 
 const PUBLIC_INDEX = new URL("../public/index.html", import.meta.url);
 
@@ -56,12 +57,15 @@ describe("rotas da aplicação", () => {
   });
 
   describe("em /static/*", () => {
-    it("serve os arquivos da pasta public/ com o Content-Type da extensão", async () => {
+    it("serve os arquivos da pasta public/", async () => {
       const response = await routeTo("/static/index.html");
 
       expect(response.status).toBe(STATUS_CODE.OK);
-      expect(response.headers?.get("content-type")).toBe("text/html; charset=utf-8");
-      expect(streamedLength(response)).toBe((await readFile(PUBLIC_INDEX)).length);
+      expect(expectStreamedBody(response.body).length).toBe((await readFile(PUBLIC_INDEX)).length);
+    });
+
+    it("informa o Content-Type pela extensão do arquivo", async () => {
+      expect((await routeTo("/static/index.html")).headers?.get("content-type")).toBe("text/html; charset=utf-8");
     });
 
     it("não sai da pasta public/", async () => {
@@ -100,11 +104,4 @@ describe("rotas da aplicação", () => {
 
 async function routeTo(target: string): Promise<HttpResponse> {
   return route(buildRequest({ target }));
-}
-
-function streamedLength(response: HttpResponse): number {
-  if (typeof response.body === "string" || Buffer.isBuffer(response.body)) {
-    throw new Error("Esperava um corpo em stream");
-  }
-  return response.body.length;
 }

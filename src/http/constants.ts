@@ -1,6 +1,10 @@
 export const CRLF = "\r\n";
 export const LF = "\n";
 export const HEAD_TERMINATOR = CRLF + CRLF;
+// RFC 9112 §5.1: field-line = field-name ":" OWS field-value OWS.
+export const FIELD_NAME_TERMINATOR = ":";
+// O que indexOf devolve quando não encontra o que procura.
+export const NOT_FOUND_INDEX = -1;
 
 export const HTTP_VERSION = {
     V1_0: "HTTP/1.0",

@@ -3,8 +3,9 @@ import { setImmediate as nextTurn } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { HEAD_TERMINATOR } from "../../src/http/constants.js";
 import type { HttpResponse } from "../../src/http/response.js";
-import { writeResponse, type WriteOptions } from "../../src/http/response-writer.js";
+import { ResponseWriter, type WriteOptions } from "../../src/http/response-writer.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { ALL_BYTE_VALUES } from "../support/bytes.js";
 
 const KEEP_ALIVE_WITH_BODY: WriteOptions = { keepAlive: true, includeBody: true };
 // Bem menor que um pedaço do corpo: qualquer escrita já enche a fila e faz write() devolver false.
@@ -47,29 +48,28 @@ class GatedWritable extends Writable {
   }
 }
 
-describe("writeResponse", () => {
+describe("ResponseWriter", () => {
   it("escreve a cabeça e o corpo de texto", async () => {
     const socket = openGate();
 
-    await writeResponse(socket, { status: STATUS_CODE.OK, body: "olá" }, KEEP_ALIVE_WITH_BODY);
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: "olá" }, KEEP_ALIVE_WITH_BODY);
 
     expect(socket.text().endsWith(HEAD_TERMINATOR + "olá")).toBe(true);
   });
 
   it("escreve um corpo binário sem alterar nenhum byte", async () => {
     const socket = openGate();
-    const body = Buffer.from(Array.from({ length: 256 }, (_, byte) => byte));
 
-    await writeResponse(socket, { status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY);
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: ALL_BYTE_VALUES }, KEEP_ALIVE_WITH_BODY);
 
-    expect(bodyOf(socket).equals(body)).toBe(true);
+    expect(bodyOf(socket).equals(ALL_BYTE_VALUES)).toBe(true);
   });
 
   it("omite o corpo e não abre o stream quando o corpo não é incluído", async () => {
     const socket = openGate();
     const open = vi.fn(() => Readable.from([Buffer.from("x")]));
 
-    await writeResponse(socket, { status: STATUS_CODE.OK, body: { length: 1, open } }, { keepAlive: true, includeBody: false });
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: { length: 1, open } }, { keepAlive: true, includeBody: false });
 
     expect(socket.text().endsWith(HEAD_TERMINATOR)).toBe(true);
     expect(open).not.toHaveBeenCalled();
@@ -78,7 +78,7 @@ describe("writeResponse", () => {
   it("encerra a escrita depois da resposta quando a conexão não continua", async () => {
     const socket = openGate();
 
-    await writeResponse(socket, { status: STATUS_CODE.OK, body: "ok" }, { keepAlive: false, includeBody: true });
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: "ok" }, { keepAlive: false, includeBody: true });
 
     expect(socket.writableEnded).toBe(true);
   });
@@ -86,7 +86,7 @@ describe("writeResponse", () => {
   it("mantém a escrita aberta quando a conexão continua", async () => {
     const socket = openGate();
 
-    await writeResponse(socket, { status: STATUS_CODE.OK, body: "ok" }, KEEP_ALIVE_WITH_BODY);
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: "ok" }, KEEP_ALIVE_WITH_BODY);
 
     expect(socket.writableEnded).toBe(false);
   });
@@ -97,7 +97,7 @@ describe("writeResponse", () => {
       const chunks = ["um ", "dois ", "três"].map((text) => Buffer.from(text));
       const body = { length: Buffer.concat(chunks).length, open: () => Readable.from(chunks) };
 
-      await writeResponse(socket, { status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY);
+      await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY);
 
       expect(bodyOf(socket).toString()).toBe("um dois três");
     });
@@ -105,7 +105,7 @@ describe("writeResponse", () => {
     it("não abre o stream de um corpo vazio", async () => {
       const open = vi.fn(() => Readable.from([]));
 
-      await writeResponse(openGate(), { status: STATUS_CODE.OK, body: { length: 0, open } }, KEEP_ALIVE_WITH_BODY);
+      await new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body: { length: 0, open } }, KEEP_ALIVE_WITH_BODY);
 
       expect(open).not.toHaveBeenCalled();
     });
@@ -115,7 +115,7 @@ describe("writeResponse", () => {
       const source = countingSource(CHUNK_COUNT, CHUNK_SIZE);
       const response: HttpResponse = { status: STATUS_CODE.OK, body: { length: CHUNK_COUNT * CHUNK_SIZE, open: () => source.stream } };
 
-      const writing = writeResponse(socket, response, KEEP_ALIVE_WITH_BODY);
+      const writing = new ResponseWriter(socket).writeResponse(response, KEEP_ALIVE_WITH_BODY);
       await spinEventLoop();
 
       expect(source.chunksRead()).toBeLessThanOrEqual(MAX_CHUNKS_READ_AHEAD);
@@ -129,7 +129,7 @@ describe("writeResponse", () => {
     it("falha quando o stream entrega menos bytes que o Content-Length anunciado", async () => {
       const body = { length: 10, open: () => Readable.from([Buffer.from("12345")]) };
 
-      await expect(writeResponse(openGate(), { status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY)).rejects.toThrow(
+      await expect(new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY)).rejects.toThrow(
         "anunciou 10",
       );
     });
@@ -139,7 +139,7 @@ describe("writeResponse", () => {
       const source = countingSource(CHUNK_COUNT, CHUNK_SIZE);
       const response: HttpResponse = { status: STATUS_CODE.OK, body: { length: CHUNK_COUNT * CHUNK_SIZE, open: () => source.stream } };
 
-      const writing = writeResponse(socket, response, KEEP_ALIVE_WITH_BODY);
+      const writing = new ResponseWriter(socket).writeResponse(response, KEEP_ALIVE_WITH_BODY);
       await spinEventLoop();
       socket.destroy();
 

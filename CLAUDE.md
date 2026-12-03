@@ -65,14 +65,18 @@ src/
 │   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
 │   ├── constants.ts     constantes do protocolo (CRLF, versões, nomes de cabeçalho, opções de Connection e métodos)
-│   ├── request.ts       parser: bytes → requisição completa, incompleta ou inválida
+│   ├── limits.ts        limites de tamanho da cabeça e do corpo, compartilhados pelo parser e pelos testes
+│   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
+│   ├── request.ts       orquestra cabeça e corpo: bytes → requisição completa, incompleta ou inválida
+│   ├── request-head.ts  cabeça: request line, cabeçalhos, Host obrigatório e único, limite de 16 KiB
+│   ├── request-body.ts  enquadramento do corpo: Content-Length, Transfer-Encoding recusado, limite de 1 MiB
 │   ├── target.ts        alvo da requisição → segmentos do caminho decodificados + query
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
 │   ├── keep-alive.ts    regra de persistência: a conexão continua depois desta requisição?
 │   ├── status.ts        códigos de status e reason phrases, compartilhados por parser, serializer e roteador
 │   ├── routing.ts       roteamento genérico: padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
 │   ├── response.ts      modelo da resposta (corpo em texto, Buffer ou stream) e serialização da cabeça
-│   └── response-writer.ts  escreve cabeça e corpo no socket respeitando o backpressure (write/drain)
+│   └── response-writer.ts  ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain)
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
 │   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal
@@ -82,9 +86,18 @@ src/
 └── index.ts             ponto de entrada: inicia o servidor na porta configurada
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
-├── support/             helpers compartilhados pelos testes, sem equivalente em src/ (ex.: buildRequest)
+├── support/             helpers compartilhados pelos testes, sem equivalente em src/
+│   ├── http-request.ts  requisições de teste: buildRequest, rawRequest e HOST
+│   ├── http-response.ts leitura de respostas cruas: splitResponses, statusOf e bodyOf
+│   ├── parse-result.ts  asserções do parse: expectComplete e expectInvalid
+│   ├── response-body.ts leitura do corpo em stream: expectStreamedBody e readStreamedBody
+│   ├── bytes.ts         ALL_BYTE_VALUES, para testar conteúdo binário
+│   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
+│   └── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
+├── shared/              espelha src/shared/ (ex.: combineResults)
 ├── connection.test.ts   conexão com as rotas substituídas por um mock: 500, ordem, corpo defeituoso, slow read
-└── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP
+├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
+└── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
 
 public/                  arquivos servidos em /static/* (futuro build do dashboard)
 ```

@@ -1,9 +1,10 @@
-import { fail, succeed, type Result } from "../shared/result.js";
+import { fail, succeed, type Failure, type Result } from "../shared/result.js";
+import { NOT_FOUND_INDEX } from "./constants.js";
 
 const PATH_SEPARATOR = "/";
 const QUERY_SEPARATOR = "?";
-const NOT_FOUND_INDEX = -1;
 const NO_QUERY = "";
+export const EMPTY_SEGMENT = "";
 // O caminho começa com "/", então o primeiro item da divisão é sempre vazio e é descartado.
 const FIRST_SEGMENT_INDEX = 1;
 
@@ -50,9 +51,14 @@ function decodeSegments(segments: string[]): Result<string[], URIError> {
     try {
         return succeed(segments.map((segment) => decodeURIComponent(segment)));
     } catch (error) {
-        if (error instanceof URIError) {
-            return fail(error);
-        }
-        throw error;
+        return failOnUriError(error);
     }
+}
+
+// Só o URIError é esperado (um "%" sem dois dígitos hexadecimais depois); qualquer outro erro é bug e continua subindo.
+function failOnUriError(error: unknown): Failure<URIError> {
+    if (error instanceof URIError) {
+        return fail(error);
+    }
+    throw error;
 }

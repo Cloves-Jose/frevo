@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { PARSE_STATUS, type ParseResult } from "../../src/http/request.js";
+import { CRLF } from "../../src/http/constants.js";
+import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
+import { PARSE_STATUS } from "../../src/http/parse-result.js";
 import { RequestStream } from "../../src/http/request-stream.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { HOST, rawRequest } from "../support/http-request.js";
+import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
-const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", "Host: localhost"]);
-// O mesmo limite de src/http/request.ts, alcançado em pedaços como chegaria de um cliente lento.
-const MAX_HEAD_BYTES = 16 * 1024;
+const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", HOST]);
 const HEAD_PIECE_PADDING_BYTES = 1000;
 const HEAD_PIECE = Buffer.from("X-Padding: " + "a".repeat(HEAD_PIECE_PADDING_BYTES) + CRLF);
 
@@ -23,18 +24,18 @@ describe("RequestStream", () => {
     expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
 
     stream.append(HEALTH_REQUEST.subarray(middle));
-    expect(targetOf(stream.next())).toBe("/health");
+    expect(expectComplete(stream.next()).request.target).toBe("/health");
   });
 
   it("extrai em ordem várias requisições recebidas de uma vez (pipelining)", () => {
     const stream = new RequestStream();
-    const rootRequest = rawRequest(["GET / HTTP/1.1", "Host: localhost"]);
-    const notFoundRequest = rawRequest(["GET /nada HTTP/1.1", "Host: localhost"]);
+    const rootRequest = rawRequest(["GET / HTTP/1.1", HOST]);
+    const notFoundRequest = rawRequest(["GET /nada HTTP/1.1", HOST]);
     stream.append(Buffer.concat([HEALTH_REQUEST, rootRequest, notFoundRequest]));
 
-    expect(targetOf(stream.next())).toBe("/health");
-    expect(targetOf(stream.next())).toBe("/");
-    expect(targetOf(stream.next())).toBe("/nada");
+    expect(expectComplete(stream.next()).request.target).toBe("/health");
+    expect(expectComplete(stream.next()).request.target).toBe("/");
+    expect(expectComplete(stream.next()).request.target).toBe("/nada");
     expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
   });
 
@@ -43,23 +44,23 @@ describe("RequestStream", () => {
     const split = HEALTH_REQUEST.length - 1;
 
     stream.append(Buffer.concat([HEALTH_REQUEST, HEALTH_REQUEST.subarray(0, split)]));
-    expect(targetOf(stream.next())).toBe("/health");
+    expect(expectComplete(stream.next()).request.target).toBe("/health");
     expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
 
     stream.append(HEALTH_REQUEST.subarray(split));
-    expect(targetOf(stream.next())).toBe("/health");
+    expect(expectComplete(stream.next()).request.target).toBe("/health");
   });
 
   it("monta o corpo partido no meio de um caractere UTF-8", () => {
     const stream = new RequestStream();
-    const raw = rawRequest(["POST / HTTP/1.1", "Host: localhost", "Content-Length: 5"], "olá!");
+    const raw = rawRequest(["POST / HTTP/1.1", HOST, "Content-Length: 5"], "olá!");
     // O "á" ocupa os dois penúltimos bytes; cortar antes do último deles parte o caractere ao meio.
     const insideAccentedCharacter = raw.length - 2;
 
     stream.append(raw.subarray(0, insideAccentedCharacter));
     stream.append(raw.subarray(insideAccentedCharacter));
 
-    expect(bodyOf(stream.next())).toBe("olá!");
+    expect(expectComplete(stream.next()).request.body.toString()).toBe("olá!");
   });
 
   it("rejeita com 431 a cabeça que ultrapassa o limite ao longo de vários pedaços", () => {
@@ -73,7 +74,7 @@ describe("RequestStream", () => {
       receivedBytes += HEAD_PIECE.length;
     }
 
-    expect(statusOf(stream.next())).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
+    expect(expectInvalid(stream.next()).status).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
   });
 
   describe("informando se há uma requisição começada", () => {
@@ -114,28 +115,3 @@ describe("RequestStream", () => {
     expect(stream.next().kind).toBe(PARSE_STATUS.INVALID);
   });
 });
-
-function rawRequest(headLines: string[], body = ""): Buffer {
-  return Buffer.from(headLines.join(CRLF) + HEAD_TERMINATOR + body);
-}
-
-function targetOf(result: ParseResult): string {
-  if (result.kind !== PARSE_STATUS.COMPLETE) {
-    throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
-  }
-  return result.request.target;
-}
-
-function bodyOf(result: ParseResult): string {
-  if (result.kind !== PARSE_STATUS.COMPLETE) {
-    throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
-  }
-  return result.request.body.toString();
-}
-
-function statusOf(result: ParseResult): number {
-  if (result.kind !== PARSE_STATUS.INVALID) {
-    throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);
-  }
-  return result.error.status;
-}
