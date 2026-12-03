@@ -42,53 +42,47 @@ function compileRoute(route: Route): CompiledRoute {
 function dispatch(routes: CompiledRoute[], request: HttpRequest): HttpResponse | Promise<HttpResponse> {
     const matches = findMatches(routes, request.pathSegments);
     if (matches.length === NO_MATCHES) {
-        return notFound(request);
+        return buildNotFound(request);
     }
 
-    const match = matches.find(({ route }) => acceptedMethods(route).includes(request.method));
+    const match = matches.find(({ route }) => acceptsMethod(route, request.method));
     if (match === undefined) {
-        return methodNotAllowed(request, matches);
+        return buildMethodNotAllowed(request, matches);
     }
 
     return match.route.handle(request, match.params);
 }
 
 function findMatches(routes: CompiledRoute[], pathSegments: string[]): RouteMatch[] {
-    return routes.flatMap((route) => {
-        const params = matchSegments(route.patternSegments, pathSegments);
-        return params === undefined ? [] : [{ route, params }];
-    });
+    return routes
+        .filter((route) => matchesPath(route.patternSegments, pathSegments))
+        .map((route) => ({ route, params: extractParams(route.patternSegments, pathSegments) }));
 }
 
-function matchSegments(patternSegments: string[], pathSegments: string[]): RouteParams | undefined {
-    if (!lengthMatches(patternSegments, pathSegments)) {
-        return undefined;
-    }
-
-    const params = new Map<string, string>();
-    for (const [index, patternSegment] of patternSegments.entries()) {
-        const pathSegment = pathSegments[index] ?? EMPTY_SEGMENT;
-        if (patternSegment === WILDCARD) {
-            return params;
-        }
-        if (!segmentMatches(patternSegment, pathSegment)) {
-            return undefined;
-        }
-        if (isParam(patternSegment)) {
-            params.set(patternSegment.slice(PARAM_PREFIX.length), pathSegment);
-        }
-    }
-
-    return params;
+function matchesPath(patternSegments: string[], pathSegments: string[]): boolean {
+    return lengthMatches(patternSegments, pathSegments) && fixedSegmentsMatch(patternSegments, pathSegments);
 }
 
 // Um "*" no fim do padrão casa com um ou mais segmentos restantes; sem ele, os tamanhos precisam ser iguais.
 function lengthMatches(patternSegments: string[], pathSegments: string[]): boolean {
-    if (patternSegments.at(LAST_INDEX) !== WILDCARD) {
-        return patternSegments.length === pathSegments.length;
+    if (endsWithWildcard(patternSegments)) {
+        return pathSegments.length >= patternSegments.length;
     }
 
-    return pathSegments.length >= patternSegments.length;
+    return patternSegments.length === pathSegments.length;
+}
+
+// O curinga já foi resolvido na comparação dos tamanhos; daí em diante, só os segmentos fixos do padrão contam.
+function fixedSegmentsMatch(patternSegments: string[], pathSegments: string[]): boolean {
+    return dropWildcard(patternSegments).every((patternSegment, index) => segmentMatches(patternSegment, pathSegments[index] ?? EMPTY_SEGMENT));
+}
+
+function dropWildcard(patternSegments: string[]): string[] {
+    return endsWithWildcard(patternSegments) ? patternSegments.slice(0, LAST_INDEX) : patternSegments;
+}
+
+function endsWithWildcard(patternSegments: string[]): boolean {
+    return patternSegments.at(LAST_INDEX) === WILDCARD;
 }
 
 // Um parâmetro casa com qualquer segmento não vazio; um literal, só com ele mesmo.
@@ -96,22 +90,34 @@ function segmentMatches(patternSegment: string, pathSegment: string): boolean {
     return isParam(patternSegment) ? pathSegment !== EMPTY_SEGMENT : patternSegment === pathSegment;
 }
 
+function extractParams(patternSegments: string[], pathSegments: string[]): RouteParams {
+    return new Map(patternSegments.flatMap((patternSegment, index) => (isParam(patternSegment) ? [buildParam(patternSegment, pathSegments[index])] : [])));
+}
+
+function buildParam(patternSegment: string, pathSegment = EMPTY_SEGMENT): [string, string] {
+    return [patternSegment.slice(PARAM_PREFIX.length), pathSegment];
+}
+
 function isParam(patternSegment: string): boolean {
     return patternSegment.startsWith(PARAM_PREFIX);
 }
 
+function acceptsMethod(route: Route, method: string): boolean {
+    return listAcceptedMethods(route).includes(method);
+}
+
 // RFC 9110 §9.3.2: toda rota GET também atende HEAD, com a mesma resposta sem o corpo.
-function acceptedMethods(route: Route): string[] {
+function listAcceptedMethods(route: Route): string[] {
     return route.method === METHOD.GET ? [METHOD.GET, METHOD.HEAD] : [route.method];
 }
 
-function notFound(request: HttpRequest): HttpResponse {
+function buildNotFound(request: HttpRequest): HttpResponse {
     return { status: STATUS_CODE.NOT_FOUND, body: `Rota não encontrada: ${request.target}${LF}` };
 }
 
 // RFC 9110 §15.5.6: o 405 precisa informar no Allow quais métodos o recurso aceita.
-function methodNotAllowed(request: HttpRequest, matches: RouteMatch[]): HttpResponse {
-    const allowedMethods = new Set(matches.flatMap(({ route }) => acceptedMethods(route)));
+function buildMethodNotAllowed(request: HttpRequest, matches: RouteMatch[]): HttpResponse {
+    const allowedMethods = new Set(matches.flatMap(({ route }) => listAcceptedMethods(route)));
     const allow = [...allowedMethods].join(ALLOW_SEPARATOR);
 
     return {

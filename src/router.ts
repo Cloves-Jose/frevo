@@ -31,8 +31,8 @@ const WELCOME_MESSAGE = "Olá, frevo" + LF;
 const HEALTHY_MESSAGE = "ok" + LF;
 
 export const route = createRouter([
-    { method: METHOD.GET, path: ROUTE_PATH.ROOT, handle: () => ok(WELCOME_MESSAGE) },
-    { method: METHOD.GET, path: ROUTE_PATH.HEALTH, handle: () => ok(HEALTHY_MESSAGE) },
+    { method: METHOD.GET, path: ROUTE_PATH.ROOT, handle: () => buildOkResponse(WELCOME_MESSAGE) },
+    { method: METHOD.GET, path: ROUTE_PATH.HEALTH, handle: () => buildOkResponse(HEALTHY_MESSAGE) },
     { method: METHOD.GET, path: ROUTE_PATH.GREET, handle: greet },
     { method: METHOD.POST, path: ROUTE_PATH.ECHO, handle: echo },
     {
@@ -42,7 +42,7 @@ export const route = createRouter([
     },
 ]);
 
-function ok(body: ResponseBody): HttpResponse {
+function buildOkResponse(body: ResponseBody): HttpResponse {
     return { status: STATUS_CODE.OK, body };
 }
 
@@ -51,11 +51,11 @@ function greet(request: HttpRequest, params: RouteParams): HttpResponse {
     const language = request.query.get(LANGUAGE_QUERY) ?? "";
     const greeting = GREETINGS.get(language) ?? DEFAULT_GREETING;
 
-    return ok(`${greeting}, ${name}${LF}`);
+    return buildOkResponse(`${greeting}, ${name}${LF}`);
 }
 
 // Devolve os bytes como chegaram, sem passar por string: um corpo binário sairia corrompido numa conversão para UTF-8.
 function echo(request: HttpRequest): HttpResponse {
     const contentType = request.headers.get(HEADER.CONTENT_TYPE) ?? OCTET_STREAM;
-    return { ...ok(request.body), headers: new Map([[HEADER.CONTENT_TYPE, contentType]]) };
+    return { ...buildOkResponse(request.body), headers: new Map([[HEADER.CONTENT_TYPE, contentType]]) };
 }
