@@ -6,11 +6,11 @@ import type { HttpResponse } from "../../src/http/response.js";
 import type { RouteHandler } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serveStaticFiles } from "../../src/static/static-files.js";
+import { ALL_BYTE_VALUES } from "../support/bytes.js";
 import { buildRequest } from "../support/http-request.js";
 import { expectStreamedBody, readStreamedBody } from "../support/response-body.js";
 
 const MOUNT_PATH = "/static";
-const BINARY_CONTENT = Buffer.from(Array.from({ length: 256 }, (_, byte) => byte));
 const NO_PARAMS = new Map<string, string>();
 
 // <temporário>/
@@ -36,13 +36,19 @@ afterAll(async () => {
 
 describe("serveStaticFiles", () => {
   describe("com arquivo existente dentro da pasta pública", () => {
-    it("serve o conteúdo com o Content-Type da extensão e nosniff", async () => {
+    it("serve o conteúdo do arquivo", async () => {
       const response = await fetchFile("/static/index.html");
 
       expect(response.status).toBe(STATUS_CODE.OK);
-      expect(response.headers?.get("content-type")).toBe("text/html; charset=utf-8");
-      expect(response.headers?.get("x-content-type-options")).toBe("nosniff");
       expect((await readStreamedBody(response.body)).toString()).toBe("<h1>oi</h1>");
+    });
+
+    it("informa o Content-Type pela extensão do arquivo", async () => {
+      expect((await fetchFile("/static/index.html")).headers?.get("content-type")).toBe("text/html; charset=utf-8");
+    });
+
+    it("proíbe o navegador de adivinhar outro tipo pelo conteúdo (nosniff)", async () => {
+      expect((await fetchFile("/static/index.html")).headers?.get("x-content-type-options")).toBe("nosniff");
     });
 
     it("serve arquivo em subpasta", async () => {
@@ -50,11 +56,11 @@ describe("serveStaticFiles", () => {
     });
 
     it("serve bytes binários sem alterá-los", async () => {
-      expect((await readStreamedBody((await fetchFile("/static/data.bin")).body)).equals(BINARY_CONTENT)).toBe(true);
+      expect((await readStreamedBody((await fetchFile("/static/data.bin")).body)).equals(ALL_BYTE_VALUES)).toBe(true);
     });
 
     it("anuncia o tamanho do arquivo sem precisar lê-lo", async () => {
-      expect(expectStreamedBody((await fetchFile("/static/data.bin")).body).length).toBe(BINARY_CONTENT.length);
+      expect(expectStreamedBody((await fetchFile("/static/data.bin")).body).length).toBe(ALL_BYTE_VALUES.length);
     });
 
     it("serve arquivo vazio com tamanho zero", async () => {
@@ -110,7 +116,7 @@ async function createFixtureTree(publicDirectory: string): Promise<void> {
   await writeFile(path.join(outsideDirectory, "secret.txt"), "segredo");
   await writeFile(path.join(publicDirectory, "index.html"), "<h1>oi</h1>");
   await writeFile(path.join(publicDirectory, "css", "site.css"), "h1 {}");
-  await writeFile(path.join(publicDirectory, "data.bin"), BINARY_CONTENT);
+  await writeFile(path.join(publicDirectory, "data.bin"), ALL_BYTE_VALUES);
   await writeFile(path.join(publicDirectory, "empty.txt"), "");
   await writeFile(path.join(publicDirectory, "..config"), "config");
   await symlink(outsideDirectory, path.join(publicDirectory, "escape"), "junction");

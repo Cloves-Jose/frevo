@@ -7,6 +7,8 @@ import { STATUS_CODE } from "../../src/http/status.js";
 const HEALTHY: HttpResponse = { status: STATUS_CODE.OK, body: "ok" };
 const KEEP_ALIVE: HeadOptions = { keepAlive: true };
 const CLOSE: HeadOptions = { keepAlive: false };
+// Um tamanho que nenhum corpo de teste teria em memória: só faz sentido num corpo em stream.
+const LARGE_STREAMED_BYTES = 1_000_000;
 
 describe("serializeHead", () => {
   it("monta status line, cabeçalhos e a linha vazia, sem o corpo", () => {
@@ -39,9 +41,9 @@ describe("serializeHead", () => {
     it("usa o tamanho anunciado de um corpo em stream, sem abri-lo", () => {
       const open = vi.fn(() => Readable.from([]));
 
-      const head = serializeHead({ status: STATUS_CODE.OK, body: { length: 1_000_000, open } }, KEEP_ALIVE);
+      const head = serializeHead({ status: STATUS_CODE.OK, body: { length: LARGE_STREAMED_BYTES, open } }, KEEP_ALIVE);
 
-      expect(head).toContain("content-length: 1000000");
+      expect(head).toContain(`content-length: ${LARGE_STREAMED_BYTES}`);
       expect(open).not.toHaveBeenCalled();
     });
 

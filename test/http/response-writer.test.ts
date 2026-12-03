@@ -5,6 +5,7 @@ import { HEAD_TERMINATOR } from "../../src/http/constants.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { ResponseWriter, type WriteOptions } from "../../src/http/response-writer.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { ALL_BYTE_VALUES } from "../support/bytes.js";
 
 const KEEP_ALIVE_WITH_BODY: WriteOptions = { keepAlive: true, includeBody: true };
 // Bem menor que um pedaço do corpo: qualquer escrita já enche a fila e faz write() devolver false.
@@ -58,11 +59,10 @@ describe("ResponseWriter", () => {
 
   it("escreve um corpo binário sem alterar nenhum byte", async () => {
     const socket = openGate();
-    const body = Buffer.from(Array.from({ length: 256 }, (_, byte) => byte));
 
-    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY);
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: ALL_BYTE_VALUES }, KEEP_ALIVE_WITH_BODY);
 
-    expect(bodyOf(socket).equals(body)).toBe(true);
+    expect(bodyOf(socket).equals(ALL_BYTE_VALUES)).toBe(true);
   });
 
   it("omite o corpo e não abre o stream quando o corpo não é incluído", async () => {

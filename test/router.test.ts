@@ -57,12 +57,15 @@ describe("rotas da aplicação", () => {
   });
 
   describe("em /static/*", () => {
-    it("serve os arquivos da pasta public/ com o Content-Type da extensão", async () => {
+    it("serve os arquivos da pasta public/", async () => {
       const response = await routeTo("/static/index.html");
 
       expect(response.status).toBe(STATUS_CODE.OK);
-      expect(response.headers?.get("content-type")).toBe("text/html; charset=utf-8");
       expect(expectStreamedBody(response.body).length).toBe((await readFile(PUBLIC_INDEX)).length);
+    });
+
+    it("informa o Content-Type pela extensão do arquivo", async () => {
+      expect((await routeTo("/static/index.html")).headers?.get("content-type")).toBe("text/html; charset=utf-8");
     });
 
     it("não sai da pasta public/", async () => {

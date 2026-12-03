@@ -10,6 +10,7 @@ import { expectComplete, expectInvalid } from "../support/parse-result.js";
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.
 const BODY_WITH_ACCENT_BYTES = 5;
+const GREET_REQUEST = rawRequest(["GET /greet/Jos%C3%A9?lang=en HTTP/1.1", HOST]);
 const PADDED_HEAD_PREFIX = "GET / HTTP/1.1" + CRLF + HOST + CRLF + "X-Padding: ";
 const PADDING_CHARACTER = "a";
 const ONE_BYTE = 1;
@@ -69,12 +70,16 @@ describe("parseRequest", () => {
   });
 
   describe("com alvo da requisição", () => {
-    it("entrega os segmentos do caminho decodificados e a query", () => {
-      const request = parseValid(rawRequest(["GET /greet/Jos%C3%A9?lang=en HTTP/1.1", HOST]));
+    it("guarda o alvo como chegou, sem decodificar", () => {
+      expect(parseValid(GREET_REQUEST).target).toBe("/greet/Jos%C3%A9?lang=en");
+    });
 
-      expect(request.target).toBe("/greet/Jos%C3%A9?lang=en");
-      expect(request.pathSegments).toEqual(["greet", "José"]);
-      expect(request.query.get("lang")).toBe("en");
+    it("entrega os segmentos do caminho decodificados", () => {
+      expect(parseValid(GREET_REQUEST).pathSegments).toEqual(["greet", "José"]);
+    });
+
+    it("entrega a query separada do caminho", () => {
+      expect(parseValid(GREET_REQUEST).query.get("lang")).toBe("en");
     });
 
     it.each([
