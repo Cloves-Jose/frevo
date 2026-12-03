@@ -13,7 +13,8 @@ export interface StreamedBody {
     open: () => Readable;
 }
 
-export type ResponseBody = string | Buffer | StreamedBody;
+export type InMemoryBody = string | Buffer;
+export type ResponseBody = InMemoryBody | StreamedBody;
 
 export interface HttpResponse {
     status: StatusCode;
@@ -21,26 +22,34 @@ export interface HttpResponse {
     headers?: ReadonlyMap<string, string>;
 }
 
-export function serializeHead(response: HttpResponse, keepAlive: boolean): string {
+export interface HeadOptions {
+    keepAlive: boolean;
+}
+
+export function serializeHead(response: HttpResponse, options: HeadOptions): string {
     const statusLine = `${HTTP_VERSION.V1_1} ${response.status} ${REASON_PHRASES[response.status]}`;
-    const headerLines = [...buildHeaders(response, keepAlive)].map(([name, value]) => name + SERIALIZED_FIELD_SEPARATOR + value);
+    const headerLines = [...buildHeaders(response, options)].map(([name, value]) => name + SERIALIZED_FIELD_SEPARATOR + value);
 
     return [statusLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
 }
 
+export function isInMemoryBody(body: ResponseBody): body is InMemoryBody {
+    return typeof body === "string" || Buffer.isBuffer(body);
+}
+
 // Content-Length e Connection descrevem o enquadramento da mensagem, então são sempre calculados aqui e
 // sobrescrevem os da aplicação: um valor errado vindo de fora dessincronizaria a conexão.
-function buildHeaders(response: HttpResponse, keepAlive: boolean): Map<string, string> {
+function buildHeaders(response: HttpResponse, options: HeadOptions): Map<string, string> {
     const headers = new Map<string, string>([[HEADER.CONTENT_TYPE, TEXT_PLAIN_UTF8], ...(response.headers ?? [])]);
     // RFC 9110 §8.6: a resposta a HEAD informa o tamanho que o corpo teria, mesmo sem enviá-lo.
-    headers.set(HEADER.CONTENT_LENGTH, String(bodyLength(response.body)));
+    headers.set(HEADER.CONTENT_LENGTH, String(countBodyBytes(response.body)));
     // Explícito até no HTTP/1.1, onde keep-alive é o padrão: um cliente HTTP/1.0 só mantém a conexão se ler "keep-alive".
-    headers.set(HEADER.CONNECTION, keepAlive ? CONNECTION_OPTION.KEEP_ALIVE : CONNECTION_OPTION.CLOSE);
+    headers.set(HEADER.CONNECTION, options.keepAlive ? CONNECTION_OPTION.KEEP_ALIVE : CONNECTION_OPTION.CLOSE);
 
     return headers;
 }
 
 // Content-Length conta bytes: numa string, um caractere acentuado ocupa mais de um byte em UTF-8.
-function bodyLength(body: ResponseBody): number {
+function countBodyBytes(body: ResponseBody): number {
     return typeof body === "string" ? Buffer.byteLength(body) : body.length;
 }

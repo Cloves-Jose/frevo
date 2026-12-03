@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
-import type { HttpResponse } from "../src/http/response.js";
+import { isInMemoryBody, type HttpResponse } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { route } from "../src/router.js";
 import { buildRequest } from "./support/http-request.js";
@@ -103,7 +103,7 @@ async function routeTo(target: string): Promise<HttpResponse> {
 }
 
 function streamedLength(response: HttpResponse): number {
-  if (typeof response.body === "string" || Buffer.isBuffer(response.body)) {
+  if (isInMemoryBody(response.body)) {
     throw new Error("Esperava um corpo em stream");
   }
   return response.body.length;

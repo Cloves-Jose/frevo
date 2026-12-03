@@ -1,11 +1,12 @@
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { serializeHead, type HttpResponse } from "../../src/http/response.js";
+import { isInMemoryBody, serializeHead, type HeadOptions, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 
 const HEALTHY: HttpResponse = { status: STATUS_CODE.OK, body: "ok" };
-const KEEP_ALIVE = true;
+const KEEP_ALIVE: HeadOptions = { keepAlive: true };
+const CLOSE: HeadOptions = { keepAlive: false };
 
 describe("serializeHead", () => {
   it("monta status line, cabeçalhos e a linha vazia, sem o corpo", () => {
@@ -20,7 +21,7 @@ describe("serializeHead", () => {
   });
 
   it("anuncia o fechamento com Connection: close", () => {
-    expect(serializeHead(HEALTHY, false)).toContain("connection: close");
+    expect(serializeHead(HEALTHY, CLOSE)).toContain("connection: close");
   });
 
   describe("calculando o Content-Length", () => {
@@ -92,5 +93,18 @@ describe("serializeHead", () => {
     { status: STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, statusLine: "HTTP/1.1 505 HTTP Version Not Supported" },
   ])("usa a reason phrase correta para $status", ({ status, statusLine }) => {
     expect(serializeHead({ status, body: "" }, KEEP_ALIVE).startsWith(statusLine + CRLF)).toBe(true);
+  });
+});
+
+describe("isInMemoryBody", () => {
+  it.each([
+    { scenario: "texto", body: "ok" },
+    { scenario: "Buffer", body: Buffer.from("ok") },
+  ])("reconhece o corpo em $scenario como já carregado na memória", ({ body }) => {
+    expect(isInMemoryBody(body)).toBe(true);
+  });
+
+  it("reconhece o corpo em stream como fora da memória", () => {
+    expect(isInMemoryBody({ length: 0, open: () => Readable.from([]) })).toBe(false);
   });
 });

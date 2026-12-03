@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { HttpResponse, ResponseBody } from "../../src/http/response.js";
+import { isInMemoryBody, type HttpResponse, type ResponseBody } from "../../src/http/response.js";
 import type { RouteHandler } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serveStaticFiles } from "../../src/static/static-files.js";
@@ -120,14 +120,14 @@ async function fetchFile(target: string): Promise<HttpResponse> {
 }
 
 function streamedLength(body: ResponseBody): number {
-  if (typeof body === "string" || Buffer.isBuffer(body)) {
+  if (isInMemoryBody(body)) {
     throw new Error("Esperava um corpo em stream");
   }
   return body.length;
 }
 
 async function readBody(body: ResponseBody): Promise<Buffer> {
-  if (typeof body === "string" || Buffer.isBuffer(body)) {
+  if (isInMemoryBody(body)) {
     throw new Error("Esperava um corpo em stream");
   }
 

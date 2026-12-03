@@ -5,7 +5,7 @@ import { PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
 import type { HttpResponse } from "./http/response.js";
-import { writeResponse, type WriteOptions } from "./http/response-writer.js";
+import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { route } from "./router.js";
 
@@ -35,13 +35,16 @@ const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true
 
 export class HttpConnection {
     private readonly requestStream = new RequestStream();
+    private readonly responseWriter: ResponseWriter;
     private requestTimer: NodeJS.Timeout | undefined;
     private responding = false;
 
     constructor(
         private readonly socket: net.Socket,
         private readonly timeouts: ConnectionTimeouts,
-    ) {}
+    ) {
+        this.responseWriter = new ResponseWriter(socket);
+    }
 
     start(): void {
         this.socket.setTimeout(this.timeouts.idleMs);
@@ -101,7 +104,7 @@ export class HttpConnection {
         const options = { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
         const response = await routeSafely(request);
 
-        await writeResponse(this.socket, response, options);
+        await this.responseWriter.writeResponse(response, options);
     }
 
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
@@ -110,7 +113,7 @@ export class HttpConnection {
         console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
         this.stopRequestTimer();
         const response = { status: error.status, body: error.message + LF };
-        writeResponse(this.socket, response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
+        this.responseWriter.writeResponse(response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
     }
 
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
