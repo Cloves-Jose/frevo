@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -31,6 +32,8 @@ const SHORT_TIMEOUTS: ConnectionTimeouts = { idleMs: 200, requestMs: 500 };
 // Abaixo do idleMs: cada byte reinicia o relógio de ociosidade, e só o prazo da requisição pode barrar o cliente.
 const SLOWLORIS_PAUSE_MS = 50;
 const NO_CONNECTIONS = 0;
+const PUBLIC_INDEX = new URL("../public/index.html", import.meta.url);
+const PUBLIC_STYLE = new URL("../public/style.css", import.meta.url);
 
 interface Conversation {
   responses: string[];
@@ -159,6 +162,39 @@ describe("servidor HTTP via socket TCP real", () => {
 
       expect(connectionHeadersOf(conversation)).toEqual(["keep-alive", "keep-alive"]);
       expect(conversation.closedByServer).toBe(false);
+    });
+  });
+
+  describe("com arquivos estáticos", () => {
+    it("serve o arquivo da pasta public/ inteiro, com o Content-Type da extensão", async () => {
+      const received = await receiveUntilClosed(rawRequest(["GET /static/index.html HTTP/1.1", HOST, "Connection: close"]));
+
+      expect(received).toContain("content-type: text/html; charset=utf-8" + CRLF);
+      expect(received.endsWith(HEAD_TERMINATOR + (await readFile(PUBLIC_INDEX, "utf8")))).toBe(true);
+    });
+
+    it("responde a HEAD de um arquivo sem enviar o conteúdo", async () => {
+      const received = await receiveUntilClosed(rawRequest(["HEAD /static/style.css HTTP/1.1", HOST, "Connection: close"]));
+
+      expect(received).toContain(`content-length: ${(await readFile(PUBLIC_STYLE)).length}` + CRLF);
+      expect(received.endsWith(HEAD_TERMINATOR)).toBe(true);
+    });
+
+    it("serve vários arquivos em sequência na mesma conexão, como um navegador carregando uma página", async () => {
+      const pipelined = ["/static/index.html", "/static/style.css", "/health"]
+        .map((target) => rawRequest([`GET ${target} HTTP/1.1`, HOST]).toString())
+        .join("");
+
+      const conversation = await converse([pipelined], 3);
+
+      expect(statusCodesOf(conversation)).toEqual(["200", "200", "200"]);
+      expect(conversation.closedByServer).toBe(false);
+    });
+
+    it("não serve nada de fora da pasta public/", async () => {
+      const response = await sendRaw(rawRequest(["GET /static/..%2F..%2Fpackage.json HTTP/1.1", HOST]));
+
+      expect(response.startsWith("HTTP/1.1 404 Not Found" + CRLF)).toBe(true);
     });
   });
 
