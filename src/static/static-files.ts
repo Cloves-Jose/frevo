@@ -5,11 +5,10 @@ import { HEADER, LF } from "../http/constants.js";
 import type { HttpResponse } from "../http/response.js";
 import type { RouteHandler } from "../http/routing.js";
 import { STATUS_CODE } from "../http/status.js";
-import { splitPathSegments } from "../http/target.js";
+import { EMPTY_SEGMENT, splitPathSegments } from "../http/target.js";
 import { contentTypeFor } from "./mime-types.js";
 
 const NUL_CHARACTER = "\0";
-const EMPTY_SEGMENT = "";
 const PARENT_DIRECTORY = "..";
 const FIRST_RELATIVE_PART = 0;
 const LAST_BYTE_OFFSET = 1;

@@ -1,9 +1,10 @@
 import { fail, succeed, type Result } from "../shared/result.js";
+import { NOT_FOUND_INDEX } from "./constants.js";
 
 const PATH_SEPARATOR = "/";
 const QUERY_SEPARATOR = "?";
-const NOT_FOUND_INDEX = -1;
 const NO_QUERY = "";
+export const EMPTY_SEGMENT = "";
 // O caminho começa com "/", então o primeiro item da divisão é sempre vazio e é descartado.
 const FIRST_SEGMENT_INDEX = 1;
 

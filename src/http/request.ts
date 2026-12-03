@@ -1,15 +1,14 @@
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
-import { CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, METHOD } from "./constants.js";
+import { CRLF, FIELD_NAME_TERMINATOR, HEAD_TERMINATOR, HEADER, HTTP_VERSION, METHOD, NOT_FOUND_INDEX } from "./constants.js";
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "./limits.js";
 import { STATUS_CODE, type StatusCode } from "./status.js";
 import { parseTarget, type RequestTarget } from "./target.js";
 
 // latin1 mapeia cada byte em exatamente um caractere, então a decodificação nunca falha.
 const HEAD_ENCODING = "latin1";
 const HEAD_TERMINATOR_BYTES = Buffer.from(HEAD_TERMINATOR);
-const NOT_FOUND_INDEX = -1;
 const REQUEST_LINE_SEPARATOR = " ";
 const REQUEST_LINE_PART_COUNT = 3;
-const HEADER_NAME_SEPARATOR = ":";
 const HEADER_VALUE_JOINER = ", ";
 const NO_BODY_LENGTH = 0;
 const TOKEN_PATTERN = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
@@ -17,9 +16,6 @@ const HTTP_VERSION_PATTERN = /^HTTP\/(?<major>\d)\.\d$/;
 const DIGITS_PATTERN = /^\d+$/;
 const SUPPORTED_MAJOR_VERSION = "1";
 const SUPPORTED_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.HEAD, METHOD.POST]);
-// RFC 9112 §3 recomenda aceitar request lines de pelo menos 8000 octetos; 16 KiB é o padrão do Node.
-const MAX_HEAD_BYTES = 16 * 1024;
-const MAX_BODY_BYTES = 1024 * 1024;
 
 export const PARSE_STATUS = {
     COMPLETE: "complete",
@@ -172,9 +168,9 @@ function parseHeaders(lines: string[]): Result<Map<string, string>, ProtocolErro
 }
 
 function parseHeaderLine(line: string): Result<HeaderField, ProtocolError> {
-    const separatorIndex = line.indexOf(HEADER_NAME_SEPARATOR);
+    const separatorIndex = line.indexOf(FIELD_NAME_TERMINATOR);
     if (separatorIndex === NOT_FOUND_INDEX) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Cabeçalho sem "${HEADER_NAME_SEPARATOR}": "${line}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Cabeçalho sem "${FIELD_NAME_TERMINATOR}": "${line}"`);
     }
 
     const name = line.slice(0, separatorIndex);
@@ -183,7 +179,7 @@ function parseHeaderLine(line: string): Result<HeaderField, ProtocolError> {
         return failWith(STATUS_CODE.BAD_REQUEST, `Nome de cabeçalho inválido: "${name}"`);
     }
 
-    const value = line.slice(separatorIndex + HEADER_NAME_SEPARATOR.length).trim();
+    const value = line.slice(separatorIndex + FIELD_NAME_TERMINATOR.length).trim();
     return succeed({ name: name.toLowerCase(), value });
 }
 

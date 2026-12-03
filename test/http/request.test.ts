@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import {
   PARSE_STATUS,
   parseRequest,
@@ -14,9 +15,6 @@ type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE 
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.
 const BODY_WITH_ACCENT_BYTES = 5;
-// Os mesmos limites de src/http/request.ts: os testes fixam o comportamento na fronteira exata.
-const MAX_HEAD_BYTES = 16 * 1024;
-const MAX_BODY_BYTES = 1024 * 1024;
 // Obrigatório no HTTP/1.1 (RFC 9112 §3.2): sem ele, toda requisição 1.1 completa seria recusada com 400.
 const HOST = "Host: localhost";
 const PADDED_HEAD_PREFIX = "GET / HTTP/1.1" + CRLF + HOST + CRLF + "X-Padding: ";

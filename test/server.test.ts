@@ -3,13 +3,13 @@ import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
-import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
+import { CRLF, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "../src/http/constants.js";
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../src/http/limits.js";
 import { createHttpServer } from "../src/server.js";
 
 // Porta 0 pede ao sistema operacional qualquer porta livre, evitando conflito com o servidor de desenvolvimento.
 const ANY_FREE_PORT = 0;
 const LOCALHOST = "127.0.0.1";
-const NOT_FOUND_INDEX = -1;
 // Pausa entre escritas para que cada pedaço tenda a chegar ao servidor em um evento "data" separado.
 const DELAY_BETWEEN_WRITES_MS = 5;
 const CONTENT_LENGTH_PATTERN = /content-length: (\d+)/i;
@@ -18,9 +18,6 @@ const STATUS_CODE_PATTERN = /^HTTP\/1\.1 (\d{3})/;
 const RESPONSE_START_PATTERN = /(?=HTTP\/1\.1 \d{3})/;
 const HOST = "Host: localhost";
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", HOST]);
-// Os mesmos limites de src/http/request.ts.
-const MAX_HEAD_BYTES = 16 * 1024;
-const MAX_BODY_BYTES = 1024 * 1024;
 const ONE_BYTE = 1;
 const OVERSIZED_CONTENT_LENGTH = `Content-Length: ${MAX_BODY_BYTES + ONE_BYTE}`;
 // Uma cabeça que ainda não terminou, mas já tem o tamanho máximo: não há como ela caber no limite.

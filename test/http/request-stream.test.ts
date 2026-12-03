@@ -1,12 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
+import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ParseResult } from "../../src/http/request.js";
 import { RequestStream } from "../../src/http/request-stream.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", "Host: localhost"]);
-// O mesmo limite de src/http/request.ts, alcançado em pedaços como chegaria de um cliente lento.
-const MAX_HEAD_BYTES = 16 * 1024;
 const HEAD_PIECE_PADDING_BYTES = 1000;
 const HEAD_PIECE = Buffer.from("X-Padding: " + "a".repeat(HEAD_PIECE_PADDING_BYTES) + CRLF);
 

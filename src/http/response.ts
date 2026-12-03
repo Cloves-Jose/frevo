@@ -1,9 +1,10 @@
 import type { Readable } from "node:stream";
-import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION } from "./constants.js";
+import { CONNECTION_OPTION, CRLF, FIELD_NAME_TERMINATOR, HEAD_TERMINATOR, HEADER, HTTP_VERSION } from "./constants.js";
 import { REASON_PHRASES, type StatusCode } from "./status.js";
 
 const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
-const HEADER_NAME_SEPARATOR = ": ";
+// O espaço depois dos dois-pontos é opcional para quem lê (OWS), mas é a forma que todo cliente espera ver.
+const SERIALIZED_FIELD_SEPARATOR = FIELD_NAME_TERMINATOR + " ";
 
 // Corpo grande demais para a memória: o tamanho é conhecido de antemão (Content-Length), e os bytes
 // só são lidos quando chega a hora de enviá-los.
@@ -22,7 +23,7 @@ export interface HttpResponse {
 
 export function serializeHead(response: HttpResponse, keepAlive: boolean): string {
     const statusLine = `${HTTP_VERSION.V1_1} ${response.status} ${REASON_PHRASES[response.status]}`;
-    const headerLines = [...buildHeaders(response, keepAlive)].map(([name, value]) => name + HEADER_NAME_SEPARATOR + value);
+    const headerLines = [...buildHeaders(response, keepAlive)].map(([name, value]) => name + SERIALIZED_FIELD_SEPARATOR + value);
 
     return [statusLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
 }

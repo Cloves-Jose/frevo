@@ -2,12 +2,11 @@ import { HEADER, LF, METHOD } from "./constants.js";
 import type { HttpRequest } from "./request.js";
 import type { HttpResponse } from "./response.js";
 import { STATUS_CODE } from "./status.js";
-import { splitPathSegments } from "./target.js";
+import { EMPTY_SEGMENT, splitPathSegments } from "./target.js";
 
 const PARAM_PREFIX = ":";
 const WILDCARD = "*";
 const LAST_INDEX = -1;
-const EMPTY_SEGMENT = "";
 const ALLOW_SEPARATOR = ", ";
 const NO_MATCHES = 0;
 
