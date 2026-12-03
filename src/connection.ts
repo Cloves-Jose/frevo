@@ -98,20 +98,9 @@ export class HttpConnection {
         console.log(`${request.method} ${request.target}`);
         // RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
         const options = { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
-        const response = await this.routeSafely(request);
+        const response = await routeSafely(request);
 
         await writeResponse(this.socket, response, options);
-    }
-
-    // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
-    // da conexão continua íntegro e ela pode seguir aberta.
-    private async routeSafely(request: HttpRequest): Promise<HttpResponse> {
-        try {
-            return await route(request);
-        } catch (error) {
-            console.error("Erro ao atender a requisição:", error);
-            return INTERNAL_ERROR;
-        }
     }
 
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
@@ -157,4 +146,19 @@ export class HttpConnection {
         clearTimeout(this.requestTimer);
         this.requestTimer = undefined;
     }
+}
+
+// Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
+// da conexão continua íntegro e ela pode seguir aberta.
+async function routeSafely(request: HttpRequest): Promise<HttpResponse> {
+    try {
+        return await route(request);
+    } catch (error) {
+        return logAndBuildInternalError(error);
+    }
+}
+
+function logAndBuildInternalError(error: unknown): HttpResponse {
+    console.error("Erro ao atender a requisição:", error);
+    return INTERNAL_ERROR;
 }

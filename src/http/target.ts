@@ -1,4 +1,4 @@
-import { fail, succeed, type Result } from "../shared/result.js";
+import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import { NOT_FOUND_INDEX } from "./constants.js";
 
 const PATH_SEPARATOR = "/";
@@ -51,9 +51,14 @@ function decodeSegments(segments: string[]): Result<string[], URIError> {
     try {
         return succeed(segments.map((segment) => decodeURIComponent(segment)));
     } catch (error) {
-        if (error instanceof URIError) {
-            return fail(error);
-        }
-        throw error;
+        return failOnUriError(error);
     }
+}
+
+// Só o URIError é esperado (um "%" sem dois dígitos hexadecimais depois); qualquer outro erro é bug e continua subindo.
+function failOnUriError(error: unknown): Failure<URIError> {
+    if (error instanceof URIError) {
+        return fail(error);
+    }
+    throw error;
 }

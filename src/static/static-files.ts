@@ -67,11 +67,16 @@ async function realpathIfExists(candidate: string): Promise<string | undefined> 
     try {
         return await realpath(candidate);
     } catch (error) {
-        if (isMissingPathError(error)) {
-            return undefined;
-        }
-        throw error;
+        return absentIfMissing(error);
     }
+}
+
+// Caminho inexistente é ausência, não falha; permissão negada ou disco com defeito continuam subindo.
+function absentIfMissing(error: unknown): undefined {
+    if (isMissingPathError(error)) {
+        return undefined;
+    }
+    throw error;
 }
 
 function isMissingPathError(error: unknown): boolean {
