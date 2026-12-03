@@ -2,16 +2,14 @@ import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
-import { parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
+import { parseRequest, type HttpRequest } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-
-type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
+import { HOST, rawRequest } from "../support/http-request.js";
+import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.
 const BODY_WITH_ACCENT_BYTES = 5;
-// Obrigatório no HTTP/1.1 (RFC 9112 §3.2): sem ele, toda requisição 1.1 completa seria recusada com 400.
-const HOST = "Host: localhost";
 const PADDED_HEAD_PREFIX = "GET / HTTP/1.1" + CRLF + HOST + CRLF + "X-Padding: ";
 const PADDING_CHARACTER = "a";
 const ONE_BYTE = 1;
@@ -94,13 +92,13 @@ describe("parseRequest", () => {
     it("consome exatamente os bytes da requisição quando não há sobra", () => {
       const raw = rawRequest(["POST / HTTP/1.1", HOST, "Content-Length: 3"], "abc");
 
-      expect(parseComplete(raw).consumedBytes).toBe(raw.length);
+      expect(expectComplete(parseRequest(raw)).consumedBytes).toBe(raw.length);
     });
 
     it("deixa a requisição seguinte fora do corpo e dos bytes consumidos", () => {
       const first = rawRequest(["POST / HTTP/1.1", HOST, "Content-Length: 3"], "abc");
       const second = rawRequest(["GET /health HTTP/1.1"]);
-      const result = parseComplete(Buffer.concat([first, second]));
+      const result = expectComplete(parseRequest(Buffer.concat([first, second])));
 
       expect(result.request.body.toString()).toBe("abc");
       expect(result.consumedBytes).toBe(first.length);
@@ -278,10 +276,6 @@ describe("parseRequest", () => {
   });
 });
 
-function rawRequest(headLines: string[], body = ""): Buffer {
-  return Buffer.from(headLines.join(CRLF) + HEAD_TERMINATOR + body);
-}
-
 // Monta uma cabeça válida com exatamente totalBytes, contando a linha vazia final.
 function headOfSize(totalBytes: number): Buffer {
   const paddingLength = totalBytes - PADDED_HEAD_PREFIX.length - HEAD_TERMINATOR.length;
@@ -289,21 +283,9 @@ function headOfSize(totalBytes: number): Buffer {
 }
 
 function parseValid(raw: Buffer): HttpRequest {
-  return parseComplete(raw).request;
-}
-
-function parseComplete(raw: Buffer): CompleteResult {
-  const result = parseRequest(raw);
-  if (result.kind !== PARSE_STATUS.COMPLETE) {
-    throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
-  }
-  return result;
+  return expectComplete(parseRequest(raw)).request;
 }
 
 function parseInvalid(raw: Buffer): ProtocolError {
-  const result = parseRequest(raw);
-  if (result.kind !== PARSE_STATUS.INVALID) {
-    throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);
-  }
-  return result.error;
+  return expectInvalid(parseRequest(raw));
 }
