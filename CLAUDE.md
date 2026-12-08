@@ -31,6 +31,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 7.1, roteador:** alvo da requisição dividido em segmentos decodificados um a um e query (`parseTarget`, só a forma de origem), roteamento genérico com parâmetros (`createRouter`), primeira rota declarada vence, 404 e 405 com `Allow`, HEAD atendido pela rota GET, cabeçalhos próprios na resposta sem permitir forjar `Content-Length` nem `Connection`, e tabela de rotas da aplicação em `src/router.ts`.
 - [x] **Etapa 7.2, arquivos estáticos:** corpo em três formas (texto, `Buffer` e stream com tamanho conhecido), escrita da resposta respeitando o *backpressure* (`write`/`drain`, `response-writer.ts`), MIME types pela extensão com `nosniff`, proteção contra *path traversal* por canonicalização (`realpath`) e checagem de que o caminho continua na pasta pública, rota curinga (`/static/*`), handlers assíncronos com respostas em ordem no pipelining (uma requisição por vez na `HttpConnection`), 500 para falha no handler e derrubada da conexão em falha no meio do corpo ou *slow read*.
 - [x] **Etapa 7.3, chunked:** decodificação incremental do corpo `chunked` na requisição (tamanho em hexadecimal, extensões ignoradas, trailers descartados), limite de 1 MiB descoberto durante a leitura e contado com a moldura, escolha do leitor do corpo num lugar só (`chooseBodyReader`), 400 para `Transfer-Encoding` com `Content-Length`, em HTTP/1.0 ou sem `chunked` como última codificação, 501 para outra codificação antes do `chunked`, corpo de resposta sem tamanho conhecido (`OpenEndedBody`) e enquadramento da resposta polimórfico (`chooseBodyFraming`: `Content-Length`, `chunked` ou fechamento da conexão para HTTP/1.0), sem chunk para pedaços vazios e sem o último chunk quando o stream falha.
+- [ ] **Etapa 8.1, encaminhamento** (em andamento):
+  - [x] **Parte 1, leitura da resposta do backend:** moldura da cabeça, sintaxe de campos e leitores de corpo compartilhados entre requisição e resposta (`message-head.ts`, `fields.ts`, `message-body.ts`), status line, corpo pelas regras da RFC 9112 §6.3 (sem corpo para HEAD, 204 e 304; `chunked`; `Content-Length`; até o fechamento da conexão), limite do corpo como parâmetro do decodificador `chunked` (64 MiB para a resposta), recusa de 1xx, de `Transfer-Encoding` com `Content-Length` e de codificações além do `chunked`, e 502 para resposta truncada.
+  - [ ] **Parte 2, encaminhamento:** serialização da requisição sem cabeçalhos *hop-by-hop*, uma conexão com o backend por requisição, 502 e 504, `--target` na linha de comando e teste de integração com um backend falso.
 
 ## Escopo da v1
 
@@ -63,7 +66,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados.
 
-Atualize esta seção quando uma etapa for concluída, **somente se o autor pedir**.
+Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado.
 
 ## Ideias futuras (fora do escopo da v1)
 
@@ -90,12 +93,16 @@ src/
 │   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
 │   ├── constants.ts     constantes do protocolo (CRLF, versões, nomes de cabeçalho, opções de Connection e métodos)
-│   ├── limits.ts        limites de tamanho da cabeça e do corpo, compartilhados pelo parser e pelos testes
+│   ├── limits.ts        limites de tamanho da cabeça, do corpo da requisição e do corpo da resposta do backend
 │   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
 │   ├── request.ts       orquestra cabeça e corpo: bytes → requisição completa, incompleta ou inválida
-│   ├── request-head.ts  cabeça: request line, cabeçalhos, Host obrigatório e único, limite de 16 KiB
+│   ├── message-head.ts  moldura da cabeça comum a requisição e resposta: linha vazia, limite de 16 KiB e parser da primeira linha
+│   ├── fields.ts        sintaxe de campos comum a requisição e resposta: token, linhas de cabeçalho e campos repetidos
+│   ├── message-body.ts  leitores de corpo compartilhados: tamanho fixo, Content-Length e lista de Transfer-Encoding
+│   ├── request-head.ts  cabeça da requisição: request line, alvo e regras do Host
 │   ├── request-body.ts  escolhe o leitor do corpo: Content-Length ou chunked (recusa os dois juntos), limite de 1 MiB
-│   ├── chunked.ts       formato chunked: decodifica o corpo da requisição e codifica os chunks da resposta
+│   ├── chunked.ts       formato chunked: decodifica um corpo com o limite recebido e codifica os chunks da resposta
+│   ├── incoming-response.ts  resposta recebida do backend: status line, cabeçalhos e corpo pelas regras da RFC 9112 §6.3
 │   ├── target.ts        alvo da requisição → segmentos do caminho decodificados + query
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
 │   ├── keep-alive.ts    regra de persistência: a conexão continua depois desta requisição?
@@ -115,7 +122,7 @@ src/
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/
 │   ├── http-request.ts  requisições de teste: buildRequest, rawRequest e HOST
-│   ├── http-response.ts leitura de respostas cruas: splitResponses, statusOf e bodyOf
+│   ├── http-response.ts respostas cruas: rawResponse para montá-las; splitResponses, statusOf e bodyOf para lê-las
 │   ├── parse-result.ts  asserções do parse: expectComplete e expectInvalid
 │   ├── response-body.ts leitura do corpo em stream: expectStreamedBody e readStreamedBody
 │   ├── bytes.ts         ALL_BYTE_VALUES, para testar conteúdo binário

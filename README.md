@@ -53,7 +53,9 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Arquivos estáticos com MIME types
 
 **Fase 2 — Reverse proxy**
-- [ ] Encaminhamento de requisições para backends
+- [ ] Encaminhamento de requisições para backends (em andamento)
+  - [x] Leitura da resposta do backend: status line, cabeçalhos e corpo por `Content-Length`, `chunked` ou fechamento da conexão, com `502` para resposta truncada
+  - [ ] Envio da requisição ao backend, sem cabeçalhos *hop-by-hop*, e `npx frevo --target localhost:3000`
 - [ ] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho
 - [ ] Load balancing (round-robin e least-connections)
 - [ ] Health checks
