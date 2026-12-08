@@ -34,6 +34,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 8.1, encaminhamento:**
   - [x] **Parte 1, leitura da resposta do backend:** moldura da cabeça, sintaxe de campos e leitores de corpo compartilhados entre requisição e resposta (`message-head.ts`, `fields.ts`, `message-body.ts`), status line, corpo pelas regras da RFC 9112 §6.3 (sem corpo para HEAD, 204 e 304; `chunked`; `Content-Length`; até o fechamento da conexão), limite do corpo como parâmetro do decodificador `chunked` (64 MiB para a resposta), recusa de 1xx, de `Transfer-Encoding` com `Content-Length` e de codificações além do `chunked`, e 502 para resposta truncada.
   - [x] **Parte 2, encaminhamento:** handler injetado na conexão (`RequestHandler`), sem contar como ociosidade a espera pelo handler; serialização da requisição de saída (`outgoing-request.ts`, `Content-Length` calculado pelo corpo) sem campos *hop-by-hop* nem `Expect` e com `Connection: close` e o `Host` do cliente; uma conexão com o backend por requisição; resposta repassada com status e reason livres, `Set-Cookie` numa linha por valor, cabeça em latin1, 204 e 304 sem `Content-Length` e sem `Content-Type` presumido para bytes; PUT, DELETE, PATCH e OPTIONS aceitos; 502 (backend fora do ar, conexão derrubada, resposta inválida) e 504 (30 s sem resposta) com mensagens educativas; `--target` na linha de comando, com mensagem de uso (e não *stack trace*) para argumento solto, opção desconhecida ou `--target` sem valor (`src/cli.ts`); texto recebido citado nas mensagens de erro com os acentos legíveis (`decodeForMessage`); e testes com um backend falso sobre TCP real. Limitações que ficam para a próxima etapa: HEAD repassado sai com `Content-Length: 0`, resposta inteira na memória (sem *streaming*) e sem pool de conexões.
+- [x] **Etapa 8.2, `X-Forwarded-*` e reescrita de caminho:**
+  - [x] **Parte 1, `X-Forwarded-*`:** o handler recebe, além da requisição, o endereço de onde veio a conexão (`ConnectionInfo`, "unknown" se o socket já fechou); `X-Forwarded-For` acrescido ao fim da lista recebida, com o IPv4 mapeado em IPv6 (`::ffff:127.0.0.1`) desfeito; `X-Forwarded-Proto` (sempre `http`) e `X-Forwarded-Host` (o `Host` pedido, omitido sem ele) substituídos, com os valores enviados pelo cliente descartados.
+  - [x] **Parte 2, reescrita de caminho:** `--strip-prefix /api` remove o prefixo antes de encaminhar (`/api/users` → `/users`), só em limite de segmento (`/apis` segue igual), com `X-Forwarded-Prefix` contando ao backend o que foi removido; reescrita escolhida uma vez na partida (`PathRewrite`, `KEEP_PATH` como padrão); a CLI recusa `--strip-prefix` sem `--target`, sem valor ou inválido. O `Location` de um redirecionamento do backend não é reescrito: montar links com o prefixo cabe ao backend, a partir do `X-Forwarded-Prefix`.
 
 ## Escopo da v1
 
@@ -54,7 +57,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
 9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
-10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis.
+10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
@@ -110,8 +113,8 @@ src/
 │   ├── hop-by-hop.ts    separa os campos de ponta a ponta dos que só valem para uma conexão (RFC 9110 §7.6.1)
 │   ├── outgoing-request.ts  requisição que o frevo envia como cliente: serialização com Content-Length calculado pelo corpo
 │   ├── status.ts        códigos de status, reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
-│   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy)
-│   ├── routing.ts       roteamento genérico: padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
+│   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o endereço da conexão (ConnectionInfo)
+│   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
 │   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream) e serialização da cabeça
 │   ├── response-framing.ts  enquadramento da resposta: sem corpo (204, 304), Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
 │   └── response-writer.ts  ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain)
@@ -120,11 +123,13 @@ src/
 │   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal
 ├── proxy/               reverse proxy: decisões de encaminhamento e conexão com o backend, sobre o protocolo de http/
 │   ├── backend-address.ts  endereço do --target ("3000", "localhost:3000" ou "http://...") → host e porta
-│   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto nem Expect, Connection: close, Host
-│   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend: envia, lê a resposta e traduz falhas em 502 ou 504
-│   └── proxy-handler.ts  RequestHandler do proxy: encaminha, repassa a resposta de ponta a ponta e loga os erros do gateway
+│   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close, Host
+│   ├── forwarding-fields.ts  X-Forwarded-For (acrescido), -Proto e -Host (substituídos): o que a conexão própria do proxy esconde do backend
+│   ├── path-rewrite.ts  reescrita do caminho escolhida na partida: manter (padrão) ou remover um prefixo, com X-Forwarded-Prefix
+│   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend (ExchangeSettings): envia, lê a resposta e traduz falhas em 502 ou 504
+│   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): encaminha com o caminho reescrito, repassa a resposta de ponta a ponta e loga os erros do gateway
 ├── router.ts            tabela de rotas da aplicação e seus handlers
-├── cli.ts               argumentos da linha de comando (--target) → backend escolhido ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target, --strip-prefix) → opções do proxy ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive e timeouts
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
 └── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação e inicia o servidor
@@ -139,6 +144,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── chunked.ts       corpos chunked como texto, para requisições de teste: serializeChunk e serializeChunkedBody
 │   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
 │   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
+│   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults)
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso

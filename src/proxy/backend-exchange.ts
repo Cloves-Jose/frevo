@@ -13,7 +13,8 @@ const CONNECTION_ERROR_HINTS: ReadonlyMap<string, string> = new Map([
 ]);
 const NO_ERROR_CODE = "";
 
-export interface ProxySettings {
+// O que a troca com o backend precisa saber: a quem se conectar e quanto esperar.
+export interface ExchangeSettings {
     backend: BackendAddress;
     // Quanto tempo o backend pode ficar sem enviar nada, da conexão até o último byte da resposta.
     timeoutMs: number;
@@ -32,7 +33,7 @@ type SettleExchange = (result: ExchangeResult) => void;
 type DecidedResult = Exclude<ResponseParseResult, IncompleteResult>;
 
 // Uma conexão nova por requisição, encerrada assim que há um desfecho (o reuso de conexões fica para depois).
-export function exchangeWithBackend(settings: ProxySettings, request: BackendRequest): Promise<ExchangeResult> {
+export function exchangeWithBackend(settings: ExchangeSettings, request: BackendRequest): Promise<ExchangeResult> {
     return new Promise((settle) => new BackendExchange(settings, settle).send(request));
 }
 
@@ -41,7 +42,7 @@ class BackendExchange {
     private received = Buffer.alloc(0);
 
     constructor(
-        private readonly settings: ProxySettings,
+        private readonly settings: ExchangeSettings,
         private readonly settle: SettleExchange,
     ) {
         this.socket = net.connect(settings.backend.port, settings.backend.host);
@@ -113,7 +114,7 @@ function describeFailure(backend: BackendAddress, problem: string): ProtocolErro
 }
 
 // O 504 diz de quem foi a demora: o proxy desistiu de esperar, e o problema está no backend, não no cliente.
-function describeTimeout(settings: ProxySettings): ProtocolError {
+function describeTimeout(settings: ExchangeSettings): ProtocolError {
     const backend = serializeAuthority(settings.backend);
     return { status: STATUS_CODE.GATEWAY_TIMEOUT, message: `O backend em ${backend} ficou ${settings.timeoutMs} ms sem responder` };
 }

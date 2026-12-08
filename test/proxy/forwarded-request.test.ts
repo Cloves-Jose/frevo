@@ -1,35 +1,71 @@
 import { describe, expect, it } from "vitest";
-import { buildForwardedRequest } from "../../src/proxy/forwarded-request.js";
+import { buildForwardedRequest, type Hops } from "../../src/proxy/forwarded-request.js";
 import { buildRequest } from "../support/http-request.js";
 
-const BACKEND = { host: "localhost", port: 3000 };
+// 192.0.2.0/24 é reservado para documentação e testes (RFC 5737): nunca é o endereço de alguém de verdade.
+const HOPS: Hops = { client: { remoteAddress: "192.0.2.10" }, backend: { host: "localhost", port: 3000 } };
 
 describe("buildForwardedRequest", () => {
   it("mantém método, alvo e corpo", () => {
     const request = buildRequest({ method: "POST", target: "/api/itens?pagina=2", body: "{}", headers: { host: "app.test" } });
 
-    expect(buildForwardedRequest(request, BACKEND)).toMatchObject({ method: "POST", target: "/api/itens?pagina=2", body: Buffer.from("{}") });
+    expect(buildForwardedRequest(request, HOPS)).toMatchObject({ method: "POST", target: "/api/itens?pagina=2", body: Buffer.from("{}") });
   });
 
   it("mantém o Host do cliente", () => {
     const request = buildRequest({ headers: { host: "localhost:8080" } });
 
-    expect(buildForwardedRequest(request, BACKEND).headers.get("host")).toBe("localhost:8080");
+    expect(buildForwardedRequest(request, HOPS).headers.get("host")).toBe("localhost:8080");
   });
 
   it("usa o endereço do backend como Host quando o cliente HTTP/1.0 não enviou um", () => {
-    expect(buildForwardedRequest(buildRequest({ version: "HTTP/1.0" }), BACKEND).headers.get("host")).toBe("localhost:3000");
+    expect(buildForwardedRequest(buildRequest({ version: "HTTP/1.0" }), HOPS).headers.get("host")).toBe("localhost:3000");
   });
 
   it("pede ao backend que feche a conexão depois de responder", () => {
     const request = buildRequest({ headers: { host: "localhost", connection: "keep-alive" } });
 
-    expect(buildForwardedRequest(request, BACKEND).headers.get("connection")).toBe("close");
+    expect(buildForwardedRequest(request, HOPS).headers.get("connection")).toBe("close");
   });
 
   it("não repassa os campos de salto nem o Expect", () => {
     const headers = { host: "localhost", connection: "x-salto", "x-salto": "1", "keep-alive": "timeout=5", expect: "100-continue", accept: "*/*" };
 
-    expect([...buildForwardedRequest(buildRequest({ headers }), BACKEND).headers.keys()].sort()).toEqual(["accept", "connection", "host"]);
+    expect([...buildForwardedRequest(buildRequest({ headers }), HOPS).headers.keys()].sort()).toEqual([
+      "accept",
+      "connection",
+      "host",
+      "x-forwarded-for",
+      "x-forwarded-host",
+      "x-forwarded-proto",
+    ]);
+  });
+
+  it("conta ao backend quem é o cliente, por qual protocolo e por qual host ele chegou", () => {
+    const forwarded = buildForwardedRequest(buildRequest({ headers: { host: "localhost:8080" } }), HOPS);
+
+    expect(Object.fromEntries(forwarded.headers)).toMatchObject({
+      "x-forwarded-for": "192.0.2.10",
+      "x-forwarded-proto": "http",
+      "x-forwarded-host": "localhost:8080",
+    });
+  });
+
+  it("descarta o X-Forwarded-Host enviado pelo cliente quando não há Host para descrever", () => {
+    const request = buildRequest({ version: "HTTP/1.0", headers: { "x-forwarded-host": "forjado.example" } });
+
+    expect(buildForwardedRequest(request, HOPS).headers.has("x-forwarded-host")).toBe(false);
+  });
+
+  it("descarta o X-Forwarded-Prefix enviado pelo cliente, pois só o proxy sabe se removeu um prefixo", () => {
+    const request = buildRequest({ headers: { host: "localhost", "x-forwarded-prefix": "/forjado" } });
+
+    expect(buildForwardedRequest(request, HOPS).headers.has("x-forwarded-prefix")).toBe(false);
+  });
+
+  it("substitui o X-Forwarded-Proto enviado pelo cliente", () => {
+    const request = buildRequest({ headers: { host: "localhost", "x-forwarded-proto": "https" } });
+
+    expect(buildForwardedRequest(request, HOPS).headers.get("x-forwarded-proto")).toBe("http");
   });
 });

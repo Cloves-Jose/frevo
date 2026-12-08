@@ -1,9 +1,11 @@
 import type net from "node:net";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { createProxyHandler } from "../../src/proxy/proxy-handler.js";
+import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
+import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import {
@@ -18,12 +20,15 @@ import {
 } from "../support/fake-backend.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
+import { stripperOf } from "../support/path-rewrite.js";
 import { sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
 // Curto para que o teste de timeout não espere os 30 s de produção.
 const SHORT_BACKEND_TIMEOUT_MS = 100;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
+// 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
+const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
 
 let backend: FakeBackend | undefined;
@@ -52,7 +57,24 @@ describe("createProxyHandler", () => {
 
       await proxyTo(replyWith(CREATED), buildRequest({ headers }));
 
-      expect([...receivedByBackend().headers.keys()].sort()).toEqual(["accept", "connection", "host"]);
+      expect([...receivedByBackend().headers.keys()].sort()).toEqual([
+        "accept",
+        "connection",
+        "host",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+      ]);
+    });
+
+    it("conta ao backend quem é o cliente e por onde ele chegou", async () => {
+      await proxyTo(replyWith(CREATED));
+
+      expect(Object.fromEntries(receivedByBackend().headers)).toMatchObject({
+        "x-forwarded-for": "192.0.2.10",
+        "x-forwarded-proto": "http",
+        "x-forwarded-host": "localhost:8080",
+      });
     });
   });
 
@@ -92,8 +114,8 @@ describe("createProxyHandler", () => {
 
   describe("quando o backend falha", () => {
     it("responde 502 explicando que o backend recusou a conexão", async () => {
-      const handle = createProxyHandler({ backend: { host: LOCALHOST, port: await findUnusedPort() }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS });
-      const response = await handle(GET_FROM_BROWSER);
+      const handle = createProxyHandler(settingsFor(await findUnusedPort()));
+      const response = await handle(GET_FROM_BROWSER, BROWSER);
 
       expect(response.status).toBe(STATUS_CODE.BAD_GATEWAY);
       expect(String(response.body)).toContain("recusou a conexão");
@@ -126,7 +148,7 @@ describe("frevo como reverse proxy", () => {
   it("entrega ao cliente a resposta do backend, com o enquadramento refeito para a conexão dele", async () => {
     const chunked = rawResponse(["HTTP/1.1 200 OK", "Content-Type: text/html", "Transfer-Encoding: chunked"], serializeChunkedBody(["<p>", "frevo</p>"]));
     backend = await startFakeBackend(replyWith(chunked));
-    const proxy = createHttpServer(createProxyHandler({ backend: { host: LOCALHOST, port: backend.port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS }));
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
 
     const response = await sendThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
 
@@ -135,13 +157,35 @@ describe("frevo como reverse proxy", () => {
     expect(response).toContain("content-length: 12");
     expect(bodyOf(response)).toBe("<p>frevo</p>");
   });
+
+  it("conta ao backend o endereço de onde veio a conexão TCP do cliente", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+
+    await sendThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
+
+    expect(receivedByBackend().headers.get("x-forwarded-for")).toBe(LOCALHOST);
+  });
+
+  it("entrega ao backend o caminho sem o prefixo removido", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port, stripperOf("/api"))));
+
+    await sendThrough(proxy, rawRequest(["GET /api/users?page=2 HTTP/1.1", HOST, "Connection: close"]));
+
+    expect(receivedByBackend()).toMatchObject({ target: "/users?page=2" });
+  });
 });
 
 async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_BROWSER): Promise<HttpResponse> {
   backend = await startFakeBackend(behave);
-  const handle = createProxyHandler({ backend: { host: LOCALHOST, port: backend.port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS });
+  const handle = createProxyHandler(settingsFor(backend.port));
 
-  return handle(request);
+  return handle(request, BROWSER);
+}
+
+function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
+  return { backend: { host: LOCALHOST, port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
 }
 
 function receivedByBackend(): HttpRequest {

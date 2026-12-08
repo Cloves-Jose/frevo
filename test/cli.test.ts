@@ -1,13 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { parseCommandLine } from "../src/cli.js";
+import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
+import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 
 describe("parseCommandLine", () => {
-  it("sem argumentos, não escolhe backend", () => {
+  it("sem argumentos, atende as rotas da aplicação", () => {
     expect(parseCommandLine([])).toEqual({ ok: true, value: {} });
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
-    expect(parseCommandLine(args)).toEqual({ ok: true, value: { backend: { host: "localhost", port: 3000 } } });
+    expect(proxyOptionsOf(args).backend).toEqual({ host: "localhost", port: 3000 });
+  });
+
+  it("sem --strip-prefix, mantém o caminho", () => {
+    expect(proxyOptionsOf(["--target", "localhost:3000"]).rewritePath).toBe(KEEP_PATH);
+  });
+
+  it("com --strip-prefix, remove o prefixo do caminho", () => {
+    const { rewritePath } = proxyOptionsOf(["--target", "localhost:3000", "--strip-prefix", "/api"]);
+
+    expect(rewritePath({ method: "GET", target: "/api/users", headers: new Map(), body: Buffer.alloc(0) }).target).toBe("/users");
   });
 
   it("sugere o --target quando o endereço vem sem ele", () => {
@@ -21,11 +32,24 @@ describe("parseCommandLine", () => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringMatching(/^Opção desconhecida: ".+"\. Uso: frevo/) });
   });
 
-  it("recusa um --target sem endereço", () => {
-    expect(parseCommandLine(["--target"])).toMatchObject({ ok: false, error: expect.stringContaining("Falta o endereço do backend") });
+  it.each([
+    { scenario: "um --target sem endereço", args: ["--target"], message: "Falta o valor depois de --target" },
+    { scenario: "um --strip-prefix sem prefixo", args: ["--target", "3000", "--strip-prefix"], message: "Falta o valor depois de --strip-prefix" },
+    { scenario: "um --strip-prefix sem --target", args: ["--strip-prefix", "/api"], message: "só vale para um backend" },
+    { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
+  ])("recusa $scenario", ({ args, message }) => {
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
   });
 
   it("repassa a recusa de um endereço inválido", () => {
     expect(parseCommandLine(["--target", "https://localhost:3000"]).ok).toBe(false);
   });
 });
+
+function proxyOptionsOf(args: string[]): ProxyOptions {
+  const commandLine = parseCommandLine(args);
+  if (!commandLine.ok || commandLine.value.proxy === undefined) {
+    throw new Error(`Esperava as opções do proxy para ${args.join(" ")}`);
+  }
+  return commandLine.value.proxy;
+}

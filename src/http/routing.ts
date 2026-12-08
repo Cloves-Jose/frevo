@@ -1,5 +1,4 @@
 import { HEADER, LF, METHOD } from "./constants.js";
-import type { RequestHandler } from "./handler.js";
 import { decodeForMessage } from "./received-text.js";
 import type { HttpRequest } from "./request.js";
 import type { HttpResponse } from "./response.js";
@@ -14,6 +13,9 @@ const NO_MATCHES = 0;
 
 export type RouteParams = ReadonlyMap<string, string>;
 export type RouteHandler = (request: HttpRequest, params: RouteParams) => HttpResponse | Promise<HttpResponse>;
+// As rotas da aplicação não usam os dados da conexão: o roteador ignora esse argumento e continua servindo
+// onde se espera um RequestHandler.
+export type Router = (request: HttpRequest) => Promise<HttpResponse>;
 
 export interface Route {
     method: string;
@@ -31,7 +33,7 @@ interface RouteMatch {
 }
 
 // As rotas são testadas na ordem em que foram declaradas: quando duas casam com o mesmo caminho, vence a primeira.
-export function createRouter(routes: readonly Route[]): RequestHandler {
+export function createRouter(routes: readonly Route[]): Router {
     const compiledRoutes = routes.map(compileRoute);
     return async (request) => dispatch(compiledRoutes, request);
 }
