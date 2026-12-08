@@ -24,6 +24,8 @@ const HUGE_BODY_CHUNK_BYTES = 64 * 1024;
 // Bem maior que o que os buffers do kernel e do Node aguentam: o envio trava se o cliente não ler.
 const HUGE_BODY_CHUNK_COUNT = 1024;
 const STALLED_CONNECTION_DEADLINE_MS = 2_000;
+// O dobro do idleMs de SHORT_TIMEOUTS.
+const HANDLER_SLOWER_THAN_IDLE_MS = 400;
 
 let server: net.Server;
 let port: number;
@@ -119,6 +121,17 @@ describe("HttpConnection com timeouts", () => {
     await closeServer(timeoutServer);
   });
 
+  it("espera um handler mais lento que o timeout de ociosidade, pois o cliente não está ocioso", async () => {
+    handle.mockImplementation(async () => {
+      await delay(HANDLER_SLOWER_THAN_IDLE_MS);
+      return ok("demorou");
+    });
+
+    const responses = await exchangeWith(timeoutPort, [requestTo("/lenta", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual(["demorou"]);
+  });
+
   it("derruba a conexão do cliente que para de ler no meio de um download (slow read)", async () => {
     handle.mockResolvedValue({ status: STATUS_CODE.OK, body: hugeStreamedBody() });
     const serverSideClosed = nextConnectionClosed(timeoutServer);
@@ -160,6 +173,10 @@ function requestTo(target: string, connection = "keep-alive"): string {
 // Envia os pedaços e devolve as respostas recebidas até o servidor fechar.
 async function exchange(pieces: string[], pauseMs = 0): Promise<string[]> {
   return splitResponses(await receiveUntilClosed({ port, pieces, pauseMs }));
+}
+
+async function exchangeWith(targetPort: number, pieces: string[]): Promise<string[]> {
+  return splitResponses(await receiveUntilClosed({ port: targetPort, pieces }));
 }
 
 // Gera os pedaços sob demanda: o corpo inteiro nunca existe na memória do teste.

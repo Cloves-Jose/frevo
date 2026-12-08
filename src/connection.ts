@@ -28,6 +28,9 @@ export interface ConnectionSettings {
     timeouts: ConnectionTimeouts;
 }
 
+// Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
+const NO_IDLE_TIMEOUT = 0;
+
 const REQUEST_TIMEOUT: ProtocolError = {
     status: STATUS_CODE.REQUEST_TIMEOUT,
     message: "A requisição não chegou completa dentro do prazo",
@@ -102,8 +105,22 @@ export class HttpConnection {
 
     private async respond(request: HttpRequest): Promise<void> {
         console.log(`${request.method} ${request.target}`);
-        const response = await handleSafely(this.settings.handle, request);
+        const response = await this.handleWithoutIdleTimeout(request);
+        // O cliente pode ter desistido enquanto o handler trabalhava; não há mais a quem responder.
+        if (!this.socket.writable) {
+            return;
+        }
         await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
+    }
+
+    // Esperar o handler (um backend lento, por exemplo) não é ociosidade do cliente. O relógio volta a contar
+    // na escrita da resposta, onde um cliente que parou de ler ainda precisa ser detectado.
+    private async handleWithoutIdleTimeout(request: HttpRequest): Promise<HttpResponse> {
+        this.socket.setTimeout(NO_IDLE_TIMEOUT);
+        const response = await handleSafely(this.settings.handle, request);
+        this.socket.setTimeout(this.settings.timeouts.idleMs);
+
+        return response;
     }
 
     // Sem uma requisição completa para atender, resta recusar a inválida ou esperar o resto da que está pela metade.
