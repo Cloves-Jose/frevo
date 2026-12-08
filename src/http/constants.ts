@@ -20,8 +20,13 @@ export const HEADER = {
     CONNECTION: "connection",
     CONTENT_LENGTH: "content-length",
     CONTENT_TYPE: "content-type",
+    EXPECT: "expect",
     HOST: "host",
+    KEEP_ALIVE: "keep-alive",
+    PROXY_CONNECTION: "proxy-connection",
+    TE: "te",
     TRANSFER_ENCODING: "transfer-encoding",
+    UPGRADE: "upgrade",
     X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
 } as const;
 
