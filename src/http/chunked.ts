@@ -22,11 +22,25 @@ const SIZE_LINE_ENCODING = "latin1";
 const SIZE_LINE_PATTERN = /^(?<size>[0-9A-Fa-f]+)(?:[ \t]*;.*)?$/;
 const HEXADECIMAL_RADIX = 16;
 const LAST_CHUNK_SIZE = 0;
+const EMPTY_BUFFER = Buffer.alloc(0);
+
+// RFC 9112 §7.1: o último chunk, de tamanho 0, seguido da seção de trailers vazia.
+export const LAST_CHUNK = LAST_CHUNK_SIZE + CRLF + CRLF;
 
 const MISSING_DATA_TERMINATOR: ProtocolError = {
     status: STATUS_CODE.BAD_REQUEST,
     message: "Os dados do chunk não terminam com CRLF no tamanho anunciado",
 };
+
+// Um pedaço vazio não vira chunk: com tamanho 0, ele seria lido como o último e encerraria o corpo antes da hora.
+export function encodeChunk(data: Buffer): Buffer {
+    if (data.length === LAST_CHUNK_SIZE) {
+        return EMPTY_BUFFER;
+    }
+
+    const sizeLine = Buffer.from(data.length.toString(HEXADECIMAL_RADIX) + CRLF);
+    return Buffer.concat([sizeLine, data, CRLF_BYTES]);
+}
 
 // "received" começa logo depois da cabeça. O tamanho devolvido é o do corpo codificado, como chegou pela
 // conexão: é ele que separa esta requisição da próxima (pipelining).

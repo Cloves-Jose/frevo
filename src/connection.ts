@@ -5,6 +5,7 @@ import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-resul
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
 import type { HttpResponse } from "./http/response.js";
+import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { route } from "./router.js";
@@ -31,7 +32,7 @@ const INTERNAL_ERROR: HttpResponse = {
     body: "Erro interno ao atender a requisição" + LF,
 };
 
-const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true };
+const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true, acceptsChunked: false };
 
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
@@ -161,7 +162,11 @@ export class HttpConnection {
 
 // RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
 function chooseWriteOptions(request: HttpRequest): WriteOptions {
-    return { keepAlive: shouldKeepAlive(request), includeBody: request.method !== METHOD.HEAD };
+    return {
+        keepAlive: shouldKeepAlive(request),
+        includeBody: request.method !== METHOD.HEAD,
+        acceptsChunked: acceptsChunkedResponse(request),
+    };
 }
 
 // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
