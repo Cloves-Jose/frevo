@@ -31,3 +31,7 @@ export const METHOD = {
     HEAD: "HEAD",
     POST: "POST",
 } as const;
+
+export const TRANSFER_CODING = {
+    CHUNKED: "chunked",
+} as const;

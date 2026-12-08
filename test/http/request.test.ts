@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
+import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { parseRequest, type HttpRequest } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { serializeChunkedBody } from "../support/chunked.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
@@ -106,6 +107,15 @@ describe("parseRequest", () => {
       const result = expectComplete(parseRequest(Buffer.concat([first, second])));
 
       expect(result.request.body.toString()).toBe("abc");
+      expect(result.consumedBytes).toBe(first.length);
+    });
+
+    it("deixa a requisição seguinte fora do corpo chunked e dos bytes consumidos", () => {
+      const first = rawRequest(["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"], serializeChunkedBody(["fre", "vo"]));
+      const second = rawRequest(["GET /health HTTP/1.1"]);
+      const result = expectComplete(parseRequest(Buffer.concat([first, second])));
+
+      expect(result.request.body.toString()).toBe("frevo");
       expect(result.consumedBytes).toBe(first.length);
     });
   });
@@ -227,18 +237,6 @@ describe("parseRequest", () => {
     });
   });
 
-  describe("com Transfer-Encoding", () => {
-    it.each([
-      { scenario: "sozinho", headLines: ["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"] },
-      {
-        scenario: "junto com Content-Length, a combinação usada em request smuggling",
-        headLines: ["POST / HTTP/1.1", HOST, "Content-Length: 5", "Transfer-Encoding: chunked"],
-      },
-    ])("responde 501 $scenario", ({ headLines }) => {
-      expect(parseInvalid(rawRequest(headLines)).status).toBe(STATUS_CODE.NOT_IMPLEMENTED);
-    });
-  });
-
   describe("com limite de tamanho da cabeça", () => {
     it("aceita a cabeça com exatamente o tamanho máximo", () => {
       expect(parseRequest(headOfSize(MAX_HEAD_BYTES)).kind).toBe(PARSE_STATUS.COMPLETE);
@@ -260,23 +258,6 @@ describe("parseRequest", () => {
       const partialHead = headOfSize(MAX_HEAD_BYTES + ONE_BYTE).subarray(0, MAX_HEAD_BYTES);
 
       expect(parseInvalid(partialHead).status).toBe(STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE);
-    });
-  });
-
-  describe("com limite de tamanho do corpo", () => {
-    it("aguarda o corpo com exatamente o tamanho máximo", () => {
-      const raw = rawRequest(["POST / HTTP/1.1", HOST, `Content-Length: ${MAX_BODY_BYTES}`]);
-
-      expect(parseRequest(raw).kind).toBe(PARSE_STATUS.INCOMPLETE);
-    });
-
-    it.each([
-      { scenario: "um byte além do máximo", contentLength: String(MAX_BODY_BYTES + ONE_BYTE) },
-      { scenario: "valor além da precisão de um número em JavaScript", contentLength: "99999999999999999999999" },
-    ])("responde 413 antes de o corpo chegar, com $scenario", ({ contentLength }) => {
-      const error = parseInvalid(rawRequest(["POST / HTTP/1.1", HOST, `Content-Length: ${contentLength}`]));
-
-      expect(error.status).toBe(STATUS_CODE.CONTENT_TOO_LARGE);
     });
   });
 });

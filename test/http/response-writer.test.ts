@@ -7,7 +7,7 @@ import { ResponseWriter, type WriteOptions } from "../../src/http/response-write
 import { STATUS_CODE } from "../../src/http/status.js";
 import { ALL_BYTE_VALUES } from "../support/bytes.js";
 
-const KEEP_ALIVE_WITH_BODY: WriteOptions = { keepAlive: true, includeBody: true };
+const KEEP_ALIVE_WITH_BODY: WriteOptions = { keepAlive: true, includeBody: true, acceptsChunked: true };
 // Bem menor que um pedaço do corpo: qualquer escrita já enche a fila e faz write() devolver false.
 const TINY_HIGH_WATER_MARK = 8;
 const CHUNK_SIZE = 1024;
@@ -69,7 +69,7 @@ describe("ResponseWriter", () => {
     const socket = openGate();
     const open = vi.fn(() => Readable.from([Buffer.from("x")]));
 
-    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: { length: 1, open } }, { keepAlive: true, includeBody: false });
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: { length: 1, open } }, { ...KEEP_ALIVE_WITH_BODY, includeBody: false });
 
     expect(socket.text().endsWith(HEAD_TERMINATOR)).toBe(true);
     expect(open).not.toHaveBeenCalled();
@@ -78,8 +78,18 @@ describe("ResponseWriter", () => {
   it("encerra a escrita depois da resposta quando a conexão não continua", async () => {
     const socket = openGate();
 
-    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: "ok" }, { keepAlive: false, includeBody: true });
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body: "ok" }, { ...KEEP_ALIVE_WITH_BODY, keepAlive: false });
 
+    expect(socket.writableEnded).toBe(true);
+  });
+
+  it("encerra a escrita quando o fim do corpo é marcado pelo fechamento, mesmo com keep-alive", async () => {
+    const socket = openGate();
+    const body = { open: () => Readable.from([Buffer.from("frevo")]) };
+
+    await new ResponseWriter(socket).writeResponse({ status: STATUS_CODE.OK, body }, { ...KEEP_ALIVE_WITH_BODY, acceptsChunked: false });
+
+    expect(socket.text()).toContain("connection: close");
     expect(socket.writableEnded).toBe(true);
   });
 

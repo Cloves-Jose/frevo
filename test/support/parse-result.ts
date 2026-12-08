@@ -1,18 +1,26 @@
-import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
-import type { ParseResult } from "../../src/http/request.js";
+import {
+  isComplete,
+  PARSE_STATUS,
+  type IncompleteResult,
+  type InvalidResult,
+  type ProtocolError,
+} from "../../src/http/parse-result.js";
 
-type CompleteResult = Extract<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
+// Serve tanto para a requisição inteira (ParseResult) quanto para uma parte dela (PartResult).
+interface CompleteResult {
+  kind: typeof PARSE_STATUS.COMPLETE;
+}
 
-export function expectComplete(result: ParseResult): CompleteResult {
-  if (result.kind !== PARSE_STATUS.COMPLETE) {
-    throw new Error(`Esperava requisição completa, mas o resultado foi: ${result.kind}`);
+export function expectComplete<Complete extends CompleteResult>(result: Complete | IncompleteResult | InvalidResult): Complete {
+  if (!isComplete(result)) {
+    throw new Error(`Esperava resultado completo, mas foi: ${result.kind}`);
   }
   return result;
 }
 
-export function expectInvalid(result: ParseResult): ProtocolError {
+export function expectInvalid(result: CompleteResult | IncompleteResult | InvalidResult): ProtocolError {
   if (result.kind !== PARSE_STATUS.INVALID) {
-    throw new Error(`Esperava requisição inválida, mas o resultado foi: ${result.kind}`);
+    throw new Error(`Esperava resultado inválido, mas foi: ${result.kind}`);
   }
   return result.error;
 }

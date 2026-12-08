@@ -68,9 +68,9 @@ describe("servidor HTTP recusando requisições", () => {
       { scenario: "cabeça acima do limite", status: "431", raw: Buffer.from(OVERSIZED_HEAD_START) },
       { scenario: "método não implementado", status: "501", raw: rawRequest(["DELETE / HTTP/1.1", HOST]) },
       {
-        scenario: "Transfer-Encoding",
+        scenario: "codificação de transferência não suportada",
         status: "501",
-        raw: rawRequest(["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"]),
+        raw: rawRequest(["POST / HTTP/1.1", HOST, "Transfer-Encoding: gzip, chunked"]),
       },
       { scenario: "versão não suportada", status: "505", raw: rawRequest(["GET / HTTP/2.0"]) },
     ])("responde $status para $scenario e fecha a conexão", async ({ status, raw }) => {

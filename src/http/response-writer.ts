@@ -1,9 +1,9 @@
 import type { Writable } from "node:stream";
-import { isInMemoryBody, serializeHead, type HeadOptions, type HttpResponse, type ResponseBody, type StreamedBody } from "./response.js";
+import { serializeHead, type HttpResponse } from "./response.js";
+import { chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
 
-const EMPTY_LENGTH = 0;
-
-export interface WriteOptions extends HeadOptions {
+export interface WriteOptions extends FramingOptions {
+    keepAlive: boolean;
     includeBody: boolean;
 }
 
@@ -12,37 +12,15 @@ export class ResponseWriter {
     constructor(private readonly socket: Writable) {}
 
     async writeResponse(response: HttpResponse, options: WriteOptions): Promise<void> {
-        await this.write(serializeHead(response, options));
+        const framing = chooseBodyFraming(response.body, options);
+        const keepAlive = canKeepConnection(options, framing);
+
+        await this.write(serializeHead(response, { keepAlive, framingFields: framing.fields }));
         if (options.includeBody) {
-            await this.writeBody(response.body);
+            await framing.writeBody((data) => this.write(data));
         }
-        if (!options.keepAlive) {
+        if (!keepAlive) {
             this.socket.end();
-        }
-    }
-
-    private async writeBody(body: ResponseBody): Promise<void> {
-        if (isInMemoryBody(body)) {
-            return this.write(body);
-        }
-        await this.streamBody(body);
-    }
-
-    // O arquivo é lido em pedaços, e cada pedaço só é pedido depois que o anterior coube no socket:
-    // a memória usada fica limitada ao tamanho de um pedaço, seja qual for o tamanho do arquivo.
-    private async streamBody(body: StreamedBody): Promise<void> {
-        if (body.length === EMPTY_LENGTH) {
-            return;
-        }
-
-        let sentBytes = 0;
-        for await (const chunk of body.open() as AsyncIterable<Buffer>) {
-            await this.write(chunk);
-            sentBytes += chunk.length;
-        }
-        // Se o arquivo encolheu depois de medido, o cliente ficaria esperando os bytes que faltam do Content-Length.
-        if (sentBytes !== body.length) {
-            throw new Error(`Corpo com ${sentBytes} bytes, mas o Content-Length anunciou ${body.length}`);
         }
     }
 
@@ -69,4 +47,9 @@ export class ResponseWriter {
             this.socket.once("close", onClose);
         });
     }
+}
+
+// Um corpo delimitado pelo fechamento obriga a encerrar a conexão, mesmo que o cliente tenha pedido keep-alive.
+function canKeepConnection(options: WriteOptions, framing: BodyFraming): boolean {
+    return options.keepAlive && !framing.closesConnection;
 }
