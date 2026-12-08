@@ -41,6 +41,17 @@ npm run dev -- --target localhost:3000
 curl -v http://localhost:8080/qualquer/rota   # chega ao backend como /qualquer/rota
 ```
 
+O backend recebe também os cabeçalhos `X-Forwarded-For`, `X-Forwarded-Proto` e `X-Forwarded-Host`, com o endereço do cliente, o protocolo e o host que ele pediu, como num proxy de produção.
+
+Se o front chama `/api/...` e o backend não conhece esse prefixo, o `--strip-prefix` o remove antes de encaminhar (e conta ao backend o que removeu, em `X-Forwarded-Prefix`):
+
+```bash
+npm run dev -- --target localhost:3000 --strip-prefix /api
+curl http://localhost:8080/api/users   # chega ao backend como /users
+```
+
+No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
+
 O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
 
 ## Roadmap — v1
@@ -66,7 +77,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Encaminhamento de requisições para backends
   - [x] Leitura da resposta do backend: status line, cabeçalhos e corpo por `Content-Length`, `chunked` ou fechamento da conexão, com `502` para resposta truncada
   - [x] Envio da requisição ao backend, sem cabeçalhos *hop-by-hop*, com `--target localhost:3000` e erros `502`/`504` que explicam o que conferir
-- [ ] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho
+- [x] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho (`--strip-prefix`)
 - [ ] Load balancing (round-robin e least-connections)
 - [ ] Health checks
 - [ ] Rate limiting por IP (token bucket)
