@@ -31,31 +31,57 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 7.1, roteador:** alvo da requisição dividido em segmentos decodificados um a um e query (`parseTarget`, só a forma de origem), roteamento genérico com parâmetros (`createRouter`), primeira rota declarada vence, 404 e 405 com `Allow`, HEAD atendido pela rota GET, cabeçalhos próprios na resposta sem permitir forjar `Content-Length` nem `Connection`, e tabela de rotas da aplicação em `src/router.ts`.
 - [x] **Etapa 7.2, arquivos estáticos:** corpo em três formas (texto, `Buffer` e stream com tamanho conhecido), escrita da resposta respeitando o *backpressure* (`write`/`drain`, `response-writer.ts`), MIME types pela extensão com `nosniff`, proteção contra *path traversal* por canonicalização (`realpath`) e checagem de que o caminho continua na pasta pública, rota curinga (`/static/*`), handlers assíncronos com respostas em ordem no pipelining (uma requisição por vez na `HttpConnection`), 500 para falha no handler e derrubada da conexão em falha no meio do corpo ou *slow read*.
 
-## Próximas etapas
+## Escopo da v1
 
-7. Parte restante, com branch e PR próprios (a 7.1, roteador, e a 7.2, arquivos estáticos, já foram concluídas):
+A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de produção**. Tudo o que não serve a esse escopo fica em "Ideias futuras".
+
+- Ao propor ou avaliar uma funcionalidade nova, verifique se ela serve ao escopo da v1. Se não servir, sugira registrá-la em "Ideias futuras" em vez de implementá-la.
+- Não puxe itens de "Ideias futuras" antes de a v1 estar pronta, a menos que o autor peça.
+
+### Público e princípios de produto
+
+O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Considere estes princípios ao projetar qualquer etapa:
+
+1. **Zero configuração para começar:** `npx frevo --target localhost:3000` precisa funcionar sem ler documentação. Todo recurso novo tem um padrão sensato. O `frevo.config.ts` continua existindo como opção para desenvolvedores experientes configurarem rotas, backends, limites, timeouts e perfis de chaos; quando presente, ele sobrescreve os padrões. Todo recurso configurável deve funcionar nos dois caminhos: padrão sem configuração e personalizado pelo arquivo.
+2. **Mensagens educativas:** cada erro exibido no dashboard tem uma explicação curta e um link para aprofundar. Os eventos de tráfego (Fase 3) devem carregar informação suficiente para gerar essas explicações, como qual salto falhou e se o erro veio do proxy ou do backend.
+3. **Cenários prontos de chaos:** perfis nomeados ("rede 3G", "backend instável", "backend fora do ar") sobre os parâmetros de baixo nível (latência, jitter, perda de pacotes).
+
+## Próximas etapas (v1)
+
+7. Parte restante da Fase 1, com branch e PR próprios (a 7.1, roteador, e a 7.2, arquivos estáticos, já foram concluídas):
     - **7.3 Chunked** (`etapa-7/chunked`): decodificação incremental de `Transfer-Encoding: chunked` na requisição, limite do corpo descoberto durante a leitura, `Transfer-Encoding` junto com `Content-Length` (RFC 9112 §6.3) e resposta *chunked*, base do SSE da Fase 3.
-8. Fase 2, reverse proxy: encaminhamento, load balancing (round-robin, least-connections), health checks e rate limiting (token bucket).
-9. Fase 3, dashboard em tempo real (React + WebSocket/SSE).
-10. Fase 4: benchmarks contra o Nginx, cache, gzip e TLS.
-11. Fase 5, laboratório de segurança integrado ao desenvolvimento local:
-    - análise passiva do tráfego: cabeçalhos de segurança, flags de cookies, CORS, vazamento de dados sensíveis, inspeção de JWT;
-    - testes ativos disparados manualmente: IDOR, payloads de injeção (SQL, XSS), rate limiting, autenticação;
-    - modo laboratório: aplicação vulnerável de exemplo com desafios guiados e correções;
-    - testes ativos só contra alvos declarados explicitamente pelo usuário (ex.: `localhost`).
-    Começa somente depois do proxy (Fase 2) e do dashboard (Fase 3) funcionando.
-12. Fase 6, paridade com produção (reproduzir localmente bugs que só aparecem em produção):
-    - HTTPS e domínios reais: TLS local com CA própria, domínios como `app.frevo.test` e `api.frevo.test` (cookies, CORS, mixed content);
-    - comportamento de proxy: `X-Forwarded-For`/`-Proto`/`-Host`, reescrita de caminho, proxy de WebSocket e SSE;
-    - limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) dos erros do backend;
-    - chaos local: latência, jitter, banda limitada, perda de pacotes e injeção de falhas;
-    - múltiplas instâncias com load balancing e simulação de deploy (graceful shutdown);
-    - observabilidade: `X-Request-Id`, logs estruturados correlacionados, exportação HAR e reprodução de requisições;
-    - segurança: receptor de relatórios de CSP, forward auth e fuzzing de protocolo contra o backend;
-    - configuração como código: `frevo.config.ts` com perfis.
-    Prioridade interna: HTTPS/domínios, comportamento de proxy e limites/timeouts primeiro (boa parte nasce da Fase 2); chaos e múltiplas instâncias são o maior diferencial.
+8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
+9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
+10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis.
+11. Fase 5, entrega da v1:
+    - benchmarks contra o Nginx e artigo técnico;
+    - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
+    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo;
+    - README bilíngue (inglês e português) com GIF de demonstração do dashboard;
+    - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta;
+    - versionamento semântico e `CHANGELOG.md`; a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
+    A imagem Docker só é publicada na v1 (ou em prévia claramente marcada); o código-fonte pode ser público desde já.
+
+Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados.
 
 Atualize esta seção quando uma etapa for concluída, **somente se o autor pedir**.
+
+## Ideias futuras (fora do escopo da v1)
+
+Registradas para reavaliação depois da v1; não fazem parte do roadmap.
+
+- HTTPS local com `node:tls`, CA própria e domínios `.test`; cache de respostas e gzip.
+- Laboratório de segurança: análise passiva, testes ativos só contra alvos declarados pelo usuário, aplicação vulnerável de exemplo, receptor de CSP, forward auth e fuzzing de protocolo.
+- Ferramentas de construção no proxy: mocks, gravação e reprodução, exportação HAR, shadow traffic, mascaramento de dados pessoais e túnel para webhooks.
+- Ferramentas de construção no analisador: validação contra OpenAPI, inferência de tipos TypeScript/Zod, breaking changes, geração de testes, lint de HTTP e detecção de dados pessoais (LGPD).
+
+## Decisão de arquitetura: proxy e analisador separados
+
+- Critério: funcionalidade que precisa **alterar ou desviar** a requisição fica no proxy; funcionalidade que só **observa** o tráfego fica no analisador.
+- Motivos: manter análises pesadas fora do caminho crítico (latência), dependências diferentes (OpenAPI, Zod, Playwright não entram no proxy), menor superfície de ataque no proxy, testabilidade isolada e reaproveitamento do analisador com HAR de outras fontes.
+- A fronteira entre os dois é o fluxo de eventos de tráfego em formato aberto, criado na Fase 3 da v1 para o dashboard. Projete esse formato pensando em consumidores futuros.
+- Separação no código (monorepo com pacotes de proxy, analisador e dashboard), integração na experiência do usuário (uma instalação, um dashboard). O monorepo só é criado quando o analisador sair das ideias futuras.
+- O mesmo critério vale para o laboratório de segurança: análise passiva vai para o analisador; testes ativos e filtros em trânsito ficam no proxy.
 
 ## Arquitetura
 

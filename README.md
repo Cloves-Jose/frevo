@@ -33,51 +33,69 @@ Ou fale HTTP "na mão", direto pelo TCP:
 printf 'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n' | nc localhost 8080
 ```
 
-## Roadmap
+## Roadmap — v1
+
+O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de produção**: tudo feito sobre sockets TCP, com foco em entender o protocolo e reproduzir na máquina do desenvolvedor os problemas que normalmente só aparecem em produção.
+
+### Público e princípios de produto
+
+O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênior, é uma ferramenta de diagnóstico; para quem é júnior ou pleno, torna visível o que acontece entre o front-end, o proxy e o back-end. Por isso, três princípios orientam a v1:
+
+1. **Zero configuração para começar:** `npx frevo --target localhost:3000` funciona sem ler documentação. O `frevo.config.ts` continua existindo como opção para quem quer controle total: rotas, backends, limites, timeouts e perfis de chaos próprios. Quando presente, ele sobrescreve os padrões.
+2. **Mensagens educativas:** cada erro exibido no dashboard vem com uma explicação curta (ex.: "o backend não respondeu em 30 s; este é um timeout do proxy, não do seu código") e um link para aprofundar.
+3. **Cenários prontos de chaos:** perfis como "rede 3G" e "backend instável" podem ser usados sem entender jitter ou perda de pacotes.
 
 **Fase 1 — Servidor HTTP**
-- [ ] Parser de requisições e serializer de respostas
-- [ ] Keep-alive, pipelining e timeouts
+- [x] Parser de requisições e serializer de respostas
+- [x] Keep-alive, pipelining e timeouts
 - [ ] `Transfer-Encoding: chunked`
-- [ ] Roteador com parâmetros de rota
-- [ ] Arquivos estáticos com MIME types
+- [x] Roteador com parâmetros de rota
+- [x] Arquivos estáticos com MIME types
 
 **Fase 2 — Reverse proxy**
 - [ ] Encaminhamento de requisições para backends
+- [ ] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho
 - [ ] Load balancing (round-robin e least-connections)
 - [ ] Health checks
 - [ ] Rate limiting por IP (token bucket)
+- [ ] Limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
+- [ ] Proxy de WebSocket e SSE
 
 **Fase 3 — Dashboard em tempo real**
+- [ ] Fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines)
+- [ ] `X-Request-Id` propagado ao backend e logs estruturados correlacionados
 - [ ] Métricas: conexões ativas, req/s, latência, estado dos backends
 - [ ] Painel web com atualização via WebSocket/SSE
+- [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
-**Fase 4 — Além do básico**
-- [ ] Benchmarks comparando com o Nginx
-- [ ] Cache de respostas e compressão gzip
-- [ ] TLS (HTTPS)
-
-**Fase 5 — Laboratório de segurança**
-
-Segurança integrada ao desenvolvimento local: a aplicação roda atrás do frevo e recebe alertas e explicações enquanto é desenvolvida.
-
-- [ ] Análise passiva: cabeçalhos de segurança (CSP, HSTS, `X-Content-Type-Options`), flags de cookies (`HttpOnly`, `Secure`, `SameSite`), CORS permissivo, vazamento de dados sensíveis e inspeção de JWT
-- [ ] Testes ativos disparados manualmente: IDOR (troca de IDs), payloads de injeção (SQL, XSS), rate limiting e autenticação
-- [ ] Modo laboratório: aplicação vulnerável de exemplo com desafios guiados e a correção de cada falha no código
-- [ ] Escopo restrito: testes ativos apenas contra alvos declarados explicitamente pelo usuário (ex.: `localhost`)
-
-**Fase 6 — Paridade com produção**
-
-Reproduzir localmente os problemas que normalmente só aparecem em produção: HTTPS, proxy, múltiplas instâncias e rede instável.
-
-- [ ] HTTPS e domínios reais: TLS local com CA própria e domínios locais (`app.frevo.test`, `api.frevo.test`) para expor problemas de cookies, CORS e mixed content
-- [ ] Comportamento de proxy: cabeçalhos `X-Forwarded-For`/`-Proto`/`-Host`, reescrita de caminho e proxy de WebSocket e SSE
-- [ ] Limites e timeouts configuráveis (corpo, cabeçalhos, tempo de resposta), distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
+**Fase 4 — Paridade com produção**
 - [ ] Chaos local: latência, jitter, banda limitada, perda de pacotes e injeção de falhas (backend fora do ar, conexão resetada, resposta parcial, `500` intermitente)
-- [ ] Múltiplas instâncias do backend com load balancing e simulação de deploy (reinício com requisições em andamento)
-- [ ] Observabilidade: `X-Request-Id` propagado, logs estruturados correlacionados, exportação HAR e reprodução de requisições
-- [ ] Segurança: receptor de relatórios de CSP (`report-only`), autenticação no gateway (forward auth) e fuzzing de protocolo contra o backend
-- [ ] Configuração como código: `frevo.config.ts` com perfis (ex.: "igual a produção", "rede 3G instável")
+- [ ] Múltiplas instâncias do backend e simulação de deploy (reinício com requisições em andamento)
+- [ ] Cenários prontos de chaos (ex.: "rede 3G", "backend instável", "backend fora do ar"), sem exigir conhecimento de jitter ou perda de pacotes
+- [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "rede 3G instável")
+
+**Fase 5 — Entrega da v1**
+- [ ] Benchmarks comparando com o Nginx, publicados neste README
+- [ ] CLI no npm com zero configuração: `npx frevo --target localhost:3000` funciona sem arquivo de configuração
+- [ ] Imagem Docker multiarquitetura (amd64 e arm64) publicada no GitHub Container Registry, com um `docker-compose.yml` de exemplo
+- [ ] README bilíngue (inglês e português) com um GIF de demonstração do dashboard e um comando que funciona de primeira
+- [ ] `SECURITY.md` com canal privado para relato de vulnerabilidades (*private vulnerability reporting* do GitHub)
+- [ ] `CONTRIBUTING.md` definindo o que é aceito em contribuições e o ritmo de resposta
+- [ ] Versionamento semântico e `CHANGELOG.md`, para que mudanças na CLI e no `frevo.config.ts` não quebrem quem já usa
+- [ ] Artigo técnico sobre as decisões e o que foi aprendido
+
+A v1 está pronta quando todas as fases acima estiverem concluídas, com testes, guia de uso e benchmarks publicados.
+
+## Ideias futuras
+
+Fora do roadmap e sem compromisso de implementação. Serão reavaliadas depois da v1, a partir do uso real.
+
+- **HTTPS local:** TLS (via `node:tls`) com CA própria e domínios locais (`app.frevo.test`, `api.frevo.test`) para expor problemas de cookies, CORS e mixed content; cache de respostas e compressão gzip.
+- **Laboratório de segurança:** análise passiva (cabeçalhos de segurança, cookies, CORS, vazamento de dados, JWT); testes ativos disparados manualmente (IDOR, injeção, autenticação) apenas contra alvos declarados pelo usuário; aplicação vulnerável de exemplo com desafios guiados; receptor de relatórios de CSP, forward auth e fuzzing de protocolo.
+- **Ferramentas de construção, no proxy:** mocks de rotas, gravação e reprodução, exportação HAR, espelhamento de tráfego (shadow traffic), mascaramento de dados pessoais em trânsito e túnel para webhooks.
+- **Ferramentas de construção, no analisador:** validação contra OpenAPI, inferência de tipos TypeScript e Zod, detecção de breaking changes, geração de testes a partir de sessões, lint de HTTP (N+1, cascatas, payloads, compressão, cache) e detecção de dados pessoais (LGPD).
+
+Arquitetura prevista para essas ideias: o que **altera ou desvia** a requisição fica no proxy; o que só **observa** o tráfego fica num analisador separado, que consome o fluxo de eventos da Fase 3. Proxy, analisador e dashboard ficariam em pacotes separados de um monorepo.
 
 ## Licença
 
