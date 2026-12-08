@@ -67,7 +67,7 @@ describe("servidor HTTP recusando requisições", () => {
     it.each([
       { scenario: "corpo acima do limite", status: "413", raw: rawRequest(["POST / HTTP/1.1", HOST, OVERSIZED_CONTENT_LENGTH]) },
       { scenario: "cabeça acima do limite", status: "431", raw: Buffer.from(OVERSIZED_HEAD_START) },
-      { scenario: "método não implementado", status: "501", raw: rawRequest(["DELETE / HTTP/1.1", HOST]) },
+      { scenario: "método não implementado", status: "501", raw: rawRequest(["TRACE / HTTP/1.1", HOST]) },
       {
         scenario: "codificação de transferência não suportada",
         status: "501",

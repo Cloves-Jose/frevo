@@ -190,12 +190,12 @@ describe("parseRequest", () => {
   });
 
   describe("com método", () => {
-    it.each(["GET", "HEAD", "POST"])("aceita %s", (method) => {
+    it.each(["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"])("aceita %s", (method) => {
       expect(parseValid(rawRequest([`${method} / HTTP/1.1`, HOST])).method).toBe(method);
     });
 
     it.each([
-      { scenario: "método que o servidor não implementa", method: "DELETE" },
+      { scenario: "método que o servidor não implementa", method: "TRACE" },
       { scenario: "método desconhecido", method: "BREW" },
       { scenario: "método em minúsculas, pois o método diferencia maiúsculas", method: "get" },
     ])("responde 501 para $scenario", ({ method }) => {

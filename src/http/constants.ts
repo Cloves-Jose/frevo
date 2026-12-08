@@ -34,6 +34,10 @@ export const METHOD = {
     GET: "GET",
     HEAD: "HEAD",
     POST: "POST",
+    PUT: "PUT",
+    DELETE: "DELETE",
+    PATCH: "PATCH",
+    OPTIONS: "OPTIONS",
 } as const;
 
 export const TRANSFER_CODING = {

@@ -12,7 +12,8 @@ const EMPTY_REQUEST_LINE_PART = "";
 const MAX_HOST_FIELDS = 1;
 const HTTP_VERSION_PATTERN = /^HTTP\/(?<major>\d)\.\d$/;
 const SUPPORTED_MAJOR_VERSION = "1";
-const SUPPORTED_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.HEAD, METHOD.POST]);
+// Os métodos que um backend comum espera receber pelo proxy; CONNECT e TRACE continuam recusados com 501.
+const SUPPORTED_METHODS: ReadonlySet<string> = new Set(Object.values(METHOD));
 
 interface RequestLine {
     method: string;
