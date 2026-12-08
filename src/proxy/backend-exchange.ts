@@ -45,16 +45,22 @@ class BackendExchange {
         private readonly settle: SettleExchange,
     ) {
         this.socket = net.connect(settings.backend.port, settings.backend.host);
+        this.finishOnFailure();
     }
 
     // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre.
     send(request: BackendRequest): void {
-        this.socket.setTimeout(this.settings.timeoutMs, () => this.finish(fail(describeTimeout(this.settings))));
         this.socket.on("data", (chunk: Buffer) => this.finishIfDecided(this.appendAndParse(chunk, request.method)));
         this.socket.on("end", () => this.finishIfDecided(this.parseAfterClose(request.method)));
+        this.socket.write(request.bytes);
+    }
+
+    // Registrado junto com a conexão, e não no send: desde o connect, toda troca tem um desfecho garantido, e um
+    // erro de conexão nunca fica sem ouvinte (o que derrubaria o processo).
+    private finishOnFailure(): void {
+        this.socket.setTimeout(this.settings.timeoutMs, () => this.finish(fail(describeTimeout(this.settings))));
         this.socket.on("error", (error) => this.finish(fail(describeConnectionError(error, this.settings.backend))));
         this.socket.on("close", () => this.finish(fail(describeUnexpectedClose(this.settings.backend))));
-        this.socket.write(request.bytes);
     }
 
     private appendAndParse(chunk: Buffer, requestMethod: string): ResponseParseResult {
