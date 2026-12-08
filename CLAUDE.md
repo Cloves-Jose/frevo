@@ -95,13 +95,15 @@ src/
 │   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
 │   ├── request.ts       orquestra cabeça e corpo: bytes → requisição completa, incompleta ou inválida
 │   ├── request-head.ts  cabeça: request line, cabeçalhos, Host obrigatório e único, limite de 16 KiB
-│   ├── request-body.ts  enquadramento do corpo: Content-Length, Transfer-Encoding recusado, limite de 1 MiB
+│   ├── request-body.ts  escolhe o leitor do corpo: Content-Length ou chunked (recusa os dois juntos), limite de 1 MiB
+│   ├── chunked.ts       formato chunked: decodifica o corpo da requisição e codifica os chunks da resposta
 │   ├── target.ts        alvo da requisição → segmentos do caminho decodificados + query
 │   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
 │   ├── keep-alive.ts    regra de persistência: a conexão continua depois desta requisição?
 │   ├── status.ts        códigos de status e reason phrases, compartilhados por parser, serializer e roteador
 │   ├── routing.ts       roteamento genérico: padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
-│   ├── response.ts      modelo da resposta (corpo em texto, Buffer ou stream) e serialização da cabeça
+│   ├── response.ts      modelo da resposta (corpo em memória, stream com tamanho ou stream aberto) e serialização da cabeça
+│   ├── response-framing.ts  enquadramento da resposta: Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
 │   └── response-writer.ts  ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain)
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
@@ -118,6 +120,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── parse-result.ts  asserções do parse: expectComplete e expectInvalid
 │   ├── response-body.ts leitura do corpo em stream: expectStreamedBody e readStreamedBody
 │   ├── bytes.ts         ALL_BYTE_VALUES, para testar conteúdo binário
+│   ├── chunked.ts       corpos chunked como texto, para requisições de teste: serializeChunk e serializeChunkedBody
 │   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
 │   └── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
 ├── shared/              espelha src/shared/ (ex.: combineResults)
