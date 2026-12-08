@@ -2,6 +2,7 @@ import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { CRLF } from "../../src/http/constants.js";
 import type { OpenEndedBody, ResponseBody } from "../../src/http/response.js";
+import { STATUS_CODE } from "../../src/http/status.js";
 import { acceptsChunkedResponse, chooseBodyFraming, type BodyFraming, type FramingOptions } from "../../src/http/response-framing.js";
 import { buildRequest } from "../support/http-request.js";
 
@@ -33,7 +34,7 @@ describe("chooseBodyFraming", () => {
     });
 
     it("mantém a conexão disponível", () => {
-      expect(chooseBodyFraming("ok", CHUNKED_REFUSED).closesConnection).toBe(false);
+      expect(frameBody("ok", CHUNKED_REFUSED).closesConnection).toBe(false);
     });
   });
 
@@ -43,29 +44,39 @@ describe("chooseBodyFraming", () => {
     });
 
     it("envia cada pedaço como um chunk e termina com o último chunk", async () => {
-      const framing = chooseBodyFraming(openEndedBody(["fre", "vo"]), CHUNKED_ALLOWED);
+      const framing = frameBody(openEndedBody(["fre", "vo"]), CHUNKED_ALLOWED);
 
       expect(await writtenBy(framing)).toBe(`3${CRLF}fre${CRLF}2${CRLF}vo${CRLF}0${CRLF}${CRLF}`);
     });
 
     it("pula os pedaços vazios, que encerrariam o corpo antes da hora", async () => {
-      const framing = chooseBodyFraming(openEndedBody(["fre", "", "vo"]), CHUNKED_ALLOWED);
+      const framing = frameBody(openEndedBody(["fre", "", "vo"]), CHUNKED_ALLOWED);
 
       expect(await writtenBy(framing)).toBe(`3${CRLF}fre${CRLF}2${CRLF}vo${CRLF}0${CRLF}${CRLF}`);
     });
   });
 
+  describe("com status que nunca tem corpo", () => {
+    it.each([STATUS_CODE.NO_CONTENT, STATUS_CODE.NOT_MODIFIED])("não anuncia tamanho nem codificação para %s", (status) => {
+      expect(chooseBodyFraming({ status, body: "" }, CHUNKED_ALLOWED).fields.size).toBe(0);
+    });
+
+    it("não escreve corpo", async () => {
+      expect(await writtenBy(chooseBodyFraming({ status: STATUS_CODE.NO_CONTENT, body: "ignorado" }, CHUNKED_ALLOWED))).toBe("");
+    });
+  });
+
   describe("com corpo de tamanho desconhecido para quem não aceita chunked", () => {
     it("não anuncia tamanho nem codificação", () => {
-      expect(chooseBodyFraming(openEndedBody(["frevo"]), CHUNKED_REFUSED).fields.size).toBe(0);
+      expect(frameBody(openEndedBody(["frevo"]), CHUNKED_REFUSED).fields.size).toBe(0);
     });
 
     it("marca o fim do corpo com o fechamento da conexão", () => {
-      expect(chooseBodyFraming(openEndedBody(["frevo"]), CHUNKED_REFUSED).closesConnection).toBe(true);
+      expect(frameBody(openEndedBody(["frevo"]), CHUNKED_REFUSED).closesConnection).toBe(true);
     });
 
     it("envia os pedaços sem moldura", async () => {
-      expect(await writtenBy(chooseBodyFraming(openEndedBody(["fre", "vo"]), CHUNKED_REFUSED))).toBe("frevo");
+      expect(await writtenBy(frameBody(openEndedBody(["fre", "vo"]), CHUNKED_REFUSED))).toBe("frevo");
     });
   });
 });
@@ -79,8 +90,12 @@ describe("acceptsChunkedResponse", () => {
   });
 });
 
+function frameBody(body: ResponseBody, options: FramingOptions): BodyFraming {
+  return chooseBodyFraming({ status: STATUS_CODE.OK, body }, options);
+}
+
 function fieldsOf(body: ResponseBody): Record<string, string> {
-  return Object.fromEntries(chooseBodyFraming(body, CHUNKED_ALLOWED).fields);
+  return Object.fromEntries(frameBody(body, CHUNKED_ALLOWED).fields);
 }
 
 function openEndedBody(pieces: string[]): OpenEndedBody {

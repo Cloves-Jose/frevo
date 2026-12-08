@@ -1,4 +1,5 @@
 import type { Writable } from "node:stream";
+import { HEAD_ENCODING } from "./constants.js";
 import { serializeHead, type HttpResponse } from "./response.js";
 import { chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
 
@@ -12,10 +13,11 @@ export class ResponseWriter {
     constructor(private readonly socket: Writable) {}
 
     async writeResponse(response: HttpResponse, options: WriteOptions): Promise<void> {
-        const framing = chooseBodyFraming(response.body, options);
+        const framing = chooseBodyFraming(response, options);
         const keepAlive = canKeepConnection(options, framing);
 
-        await this.write(serializeHead(response, { keepAlive, framingFields: framing.fields }));
+        // Na mesma codificação da leitura: um valor repassado do backend sai com os mesmos bytes com que chegou.
+        await this.write(Buffer.from(serializeHead(response, { keepAlive, framingFields: framing.fields }), HEAD_ENCODING));
         if (options.includeBody) {
             await framing.writeBody((data) => this.write(data));
         }

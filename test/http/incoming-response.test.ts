@@ -57,6 +57,12 @@ describe("parseResponse", () => {
       expect(response.headers.get("vary")).toBe("Accept, Origin");
     });
 
+    it("guarda cada linha de cabeçalho como chegou, para ser repassada", () => {
+      const response = parseValid(rawResponse(["HTTP/1.1 200 OK", "Set-Cookie: a=1", "Set-Cookie: b=2", "Content-Length: 0"]));
+
+      expect(response.fields.filter((field) => field.name === "set-cookie").map((field) => field.value)).toEqual(["a=1", "b=2"]);
+    });
+
     it("recusa uma linha de cabeçalho malformada", () => {
       expectRefused(rawResponse(["HTTP/1.1 200 OK", "Sem dois pontos"]));
     });

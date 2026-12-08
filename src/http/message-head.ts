@@ -1,11 +1,9 @@
 import type { Result } from "../shared/result.js";
-import { HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
+import { HEAD_ENCODING, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
 import { MAX_HEAD_BYTES } from "./limits.js";
 import { completePart, INCOMPLETE, invalid, type PartResult, type ProtocolError } from "./parse-result.js";
 import { STATUS_CODE } from "./status.js";
 
-// latin1 mapeia cada byte em exatamente um caractere, então a decodificação nunca falha.
-const HEAD_ENCODING = "latin1";
 const HEAD_TERMINATOR_BYTES = Buffer.from(HEAD_TERMINATOR);
 
 const HEAD_TOO_LARGE: ProtocolError = {

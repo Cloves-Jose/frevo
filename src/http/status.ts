@@ -11,10 +11,15 @@ export const STATUS_CODE = {
     INTERNAL_SERVER_ERROR: 500,
     NOT_IMPLEMENTED: 501,
     BAD_GATEWAY: 502,
+    GATEWAY_TIMEOUT: 504,
     HTTP_VERSION_NOT_SUPPORTED: 505,
 } as const;
 
 export type StatusCode = (typeof STATUS_CODE)[keyof typeof STATUS_CODE];
+
+const UNKNOWN_REASON_PHRASE = "";
+// RFC 9110 §15.3.5 e §15.4.5: 204 e 304 nunca têm corpo.
+const BODILESS_STATUSES: ReadonlySet<number> = new Set([STATUS_CODE.NO_CONTENT, STATUS_CODE.NOT_MODIFIED]);
 
 export const REASON_PHRASES: Record<StatusCode, string> = {
     [STATUS_CODE.OK]: "OK",
@@ -29,5 +34,20 @@ export const REASON_PHRASES: Record<StatusCode, string> = {
     [STATUS_CODE.INTERNAL_SERVER_ERROR]: "Internal Server Error",
     [STATUS_CODE.NOT_IMPLEMENTED]: "Not Implemented",
     [STATUS_CODE.BAD_GATEWAY]: "Bad Gateway",
+    [STATUS_CODE.GATEWAY_TIMEOUT]: "Gateway Timeout",
     [STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED]: "HTTP Version Not Supported",
 };
+
+// RFC 9112 §4: a reason phrase é opcional e só informativa; um status que o frevo não conhece (ex.: 418, vindo
+// do backend) sai sem ela, e o cliente se guia pelo número.
+export function reasonPhraseOf(status: number): string {
+    return isKnownStatus(status) ? REASON_PHRASES[status] : UNKNOWN_REASON_PHRASE;
+}
+
+export function isBodilessStatus(status: number): boolean {
+    return BODILESS_STATUSES.has(status);
+}
+
+function isKnownStatus(status: number): status is StatusCode {
+    return status in REASON_PHRASES;
+}

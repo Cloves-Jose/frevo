@@ -12,6 +12,9 @@ export interface HeaderField {
     value: string;
 }
 
+// Um valor por linha de cabeçalho, quando o campo não pode ser combinado numa lista (ex.: Set-Cookie).
+export type FieldValue = string | readonly string[];
+
 export function isToken(text: string): boolean {
     return TOKEN_PATTERN.test(text);
 }
@@ -28,6 +31,17 @@ export function combineFields(fields: HeaderField[]): Map<string, string> {
     }
 
     return headers;
+}
+
+// Sem combinar os valores: quem repassa uma mensagem precisa que cada linha saia como chegou. O Set-Cookie,
+// por exemplo, não sobrevive à combinação por vírgula (RFC 9110 §5.3), pois a própria data de expiração tem vírgula.
+export function groupFields(fields: HeaderField[]): Map<string, string[]> {
+    const groups = new Map<string, string[]>();
+    for (const field of fields) {
+        groups.set(field.name, [...(groups.get(field.name) ?? []), field.value]);
+    }
+
+    return groups;
 }
 
 function parseHeaderLine(line: string): Result<HeaderField, ProtocolError> {

@@ -1,7 +1,7 @@
 import { fail, succeed, type Result } from "../shared/result.js";
 import { decodeChunkedBody } from "./chunked.js";
 import { CRLF, HEADER, METHOD, TRANSFER_CODING } from "./constants.js";
-import { combineFields, parseHeaderLines } from "./fields.js";
+import { combineFields, parseHeaderLines, type HeaderField } from "./fields.js";
 import { describeBodyTooLarge, MAX_RESPONSE_BODY_BYTES } from "./limits.js";
 import { createFixedLengthReader, parseContentLength, parseTransferCodings, type BodyReader } from "./message-body.js";
 import { readMessageHead } from "./message-head.js";
@@ -18,7 +18,7 @@ import {
     type PartResult,
     type ProtocolError,
 } from "./parse-result.js";
-import { STATUS_CODE } from "./status.js";
+import { isBodilessStatus, STATUS_CODE } from "./status.js";
 
 // RFC 9112 §4: status-line = HTTP-version SP status-code SP [ reason-phrase ]. Aceita-se também a falta do
 // espaço final quando não há reason phrase, como faz a maioria dos clientes.
@@ -26,8 +26,6 @@ const STATUS_LINE_PATTERN = /^(?<version>HTTP\/1\.\d) (?<status>[1-5]\d\d)(?: (?
 const NO_REASON_PHRASE = "";
 const INFORMATIONAL_CLASS = 1;
 const STATUS_CLASS_DIVISOR = 100;
-// RFC 9110 §15.3.5 e §15.4.5: 204 e 304 nunca têm corpo.
-const BODILESS_STATUSES: ReadonlySet<number> = new Set([STATUS_CODE.NO_CONTENT, STATUS_CODE.NOT_MODIFIED]);
 const EMPTY_BODY_READER = createFixedLengthReader(0);
 const RESPONSE_BODY_TOO_LARGE = describeBodyTooLarge(MAX_RESPONSE_BODY_BYTES);
 
@@ -42,8 +40,10 @@ interface StatusLine {
     reason: string;
 }
 
+// headers combina os campos repetidos, para decidir o enquadramento; fields guarda cada linha como chegou, para repassá-la.
 interface ResponseHead extends StatusLine {
     headers: Map<string, string>;
+    fields: HeaderField[];
 }
 
 export interface IncomingResponse extends ResponseHead {
@@ -109,7 +109,7 @@ function parseResponseHead(headText: string): Result<ResponseHead, ProtocolError
         return fields;
     }
 
-    return succeed({ ...statusLine.value, headers: combineFields(fields.value) });
+    return succeed({ ...statusLine.value, headers: combineFields(fields.value), fields: fields.value });
 }
 
 function parseStatusLine(line: string): Result<StatusLine, ProtocolError> {
@@ -149,7 +149,7 @@ function isInformational(status: number): boolean {
 
 // RFC 9110 §9.3.2: a resposta a HEAD traz os campos do GET, mas nunca o corpo, mesmo com Content-Length.
 function hasNoBody(head: ResponseHead, context: ResponseContext): boolean {
-    return context.requestMethod === METHOD.HEAD || BODILESS_STATUSES.has(head.status);
+    return context.requestMethod === METHOD.HEAD || isBodilessStatus(head.status);
 }
 
 // RFC 9112 §6.3: com os dois cabeçalhos, a resposta pode ser uma tentativa de response splitting; é tratada como erro.
