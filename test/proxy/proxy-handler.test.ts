@@ -110,6 +110,15 @@ describe("createProxyHandler", () => {
     ])("responde 502 para $scenario", async ({ behave }) => {
       expect((await proxyTo(behave)).status).toBe(STATUS_CODE.BAD_GATEWAY);
     });
+
+    it("explica por que a resposta do backend não pôde ser lida", async () => {
+      const truncated = replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto"));
+
+      expect(String((await proxyTo(truncated)).body)).toBe(
+        `O backend em ${LOCALHOST}:${backend?.port} enviou uma resposta que o frevo não conseguiu ler. O servidor fechou a conexão antes de terminar a resposta
+`,
+      );
+    });
   });
 });
 

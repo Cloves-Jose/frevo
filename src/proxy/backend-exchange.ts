@@ -95,7 +95,8 @@ function toExchangeResult(result: DecidedResult, backend: BackendAddress): Excha
         return succeed(result.response);
     }
 
-    return fail(describeFailure(backend, `enviou uma resposta inválida: ${result.error.message}`));
+    // O motivo vem do parser como uma frase própria, e cobre tanto a resposta malformada quanto a cortada.
+    return fail(describeFailure(backend, `enviou uma resposta que o frevo não conseguiu ler. ${result.error.message}`));
 }
 
 function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): ProtocolError {
