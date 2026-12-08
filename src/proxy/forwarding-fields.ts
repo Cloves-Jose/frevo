@@ -10,8 +10,14 @@ const CLIENT_PROTOCOL = "http";
 const IPV4_MAPPED_PREFIX = "::ffff:";
 
 // Campos de fato, fora das RFCs, que todo framework sabe ler. Contam ao backend o que a conexão própria do proxy
-// esconde: quem é o cliente, por qual protocolo e por qual host ele chegou.
-export const FORWARDING_FIELDS: readonly string[] = [HEADER.X_FORWARDED_FOR, HEADER.X_FORWARDED_HOST, HEADER.X_FORWARDED_PROTO];
+// esconde: quem é o cliente, por qual protocolo e por qual host ele chegou e, quando o caminho é reescrito, qual
+// prefixo foi removido. Só o proxy os escreve: os que vierem do cliente são descartados.
+export const FORWARDING_FIELDS: readonly string[] = [
+    HEADER.X_FORWARDED_FOR,
+    HEADER.X_FORWARDED_HOST,
+    HEADER.X_FORWARDED_PREFIX,
+    HEADER.X_FORWARDED_PROTO,
+];
 
 export function describeForwarding(request: HttpRequest, client: ConnectionInfo): Map<string, string> {
     return new Map([

@@ -30,6 +30,7 @@ export const HEADER = {
     X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
     X_FORWARDED_FOR: "x-forwarded-for",
     X_FORWARDED_HOST: "x-forwarded-host",
+    X_FORWARDED_PREFIX: "x-forwarded-prefix",
     X_FORWARDED_PROTO: "x-forwarded-proto",
 } as const;
 

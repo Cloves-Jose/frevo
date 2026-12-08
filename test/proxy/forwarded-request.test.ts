@@ -57,6 +57,12 @@ describe("buildForwardedRequest", () => {
     expect(buildForwardedRequest(request, HOPS).headers.has("x-forwarded-host")).toBe(false);
   });
 
+  it("descarta o X-Forwarded-Prefix enviado pelo cliente, pois só o proxy sabe se removeu um prefixo", () => {
+    const request = buildRequest({ headers: { host: "localhost", "x-forwarded-prefix": "/forjado" } });
+
+    expect(buildForwardedRequest(request, HOPS).headers.has("x-forwarded-prefix")).toBe(false);
+  });
+
   it("substitui o X-Forwarded-Proto enviado pelo cliente", () => {
     const request = buildRequest({ headers: { host: "localhost", "x-forwarded-proto": "https" } });
 
