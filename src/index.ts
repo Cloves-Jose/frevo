@@ -1,30 +1,30 @@
-import { parseArgs } from "node:util";
+import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
-import { parseBackendAddress, serializeAuthority } from "./proxy/backend-address.js";
+import { serializeAuthority } from "./proxy/backend-address.js";
 import { createProxyHandler, DEFAULT_BACKEND_TIMEOUT_MS } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
 
 const PORT = 8080;
 const FAILURE_EXIT_CODE = 1;
+const FIRST_USER_ARGUMENT = 2;
 
-const { values } = parseArgs({ options: { target: { type: "string" } } });
-const server = createHttpServer(chooseRequestHandler(values.target));
+const commandLine = parseCommandLine(process.argv.slice(FIRST_USER_ARGUMENT));
+if (!commandLine.ok) {
+    exitWithError(commandLine.error);
+}
+
+const server = createHttpServer(chooseRequestHandler(commandLine.value));
 server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
 
-// Com --target, o frevo é um reverse proxy para esse backend; sem ele, atende as rotas da própria aplicação.
-function chooseRequestHandler(target: string | undefined): RequestHandler {
-    if (target === undefined) {
+// Com um backend, o frevo é um reverse proxy para ele; sem, atende as rotas da própria aplicação.
+function chooseRequestHandler({ backend }: CommandLine): RequestHandler {
+    if (backend === undefined) {
         return route;
     }
 
-    const backend = parseBackendAddress(target);
-    if (!backend.ok) {
-        exitWithError(backend.error);
-    }
-
-    console.log(`Encaminhando para http://${serializeAuthority(backend.value)}`);
-    return createProxyHandler({ backend: backend.value, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
+    console.log(`Encaminhando para http://${serializeAuthority(backend)}`);
+    return createProxyHandler({ backend, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
 }
 
 function exitWithError(message: string): never {
