@@ -1,7 +1,7 @@
 import type net from "node:net";
 import { LF, METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
-import type { RequestHandler } from "./http/handler.js";
+import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
@@ -30,6 +30,8 @@ export interface ConnectionSettings {
 
 // Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
 const NO_IDLE_TIMEOUT = 0;
+// RFC 7239 §6.3: "unknown" identifica quem não se conhece, como um socket que fechou antes de ser atendido.
+const UNKNOWN_REMOTE_ADDRESS = "unknown";
 
 const REQUEST_TIMEOUT: ProtocolError = {
     status: STATUS_CODE.REQUEST_TIMEOUT,
@@ -48,6 +50,7 @@ type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLET
 export class HttpConnection {
     private readonly requestStream = new RequestStream();
     private readonly responseWriter: ResponseWriter;
+    private readonly connectionInfo: ConnectionInfo;
     private requestTimer: NodeJS.Timeout | undefined;
     private responding = false;
 
@@ -56,6 +59,8 @@ export class HttpConnection {
         private readonly settings: ConnectionSettings,
     ) {
         this.responseWriter = new ResponseWriter(socket);
+        // Lido já na chegada: depois que o socket fecha, o endereço do outro lado deixa de estar disponível.
+        this.connectionInfo = { remoteAddress: socket.remoteAddress ?? UNKNOWN_REMOTE_ADDRESS };
     }
 
     start(): void {
@@ -117,7 +122,7 @@ export class HttpConnection {
     // na escrita da resposta, onde um cliente que parou de ler ainda precisa ser detectado.
     private async handleWithoutIdleTimeout(request: HttpRequest): Promise<HttpResponse> {
         this.socket.setTimeout(NO_IDLE_TIMEOUT);
-        const response = await handleSafely(this.settings.handle, request);
+        const response = await handleSafely(() => this.settings.handle(request, this.connectionInfo));
         this.socket.setTimeout(this.settings.timeouts.idleMs);
 
         return response;
@@ -194,9 +199,9 @@ function chooseWriteOptions(request: HttpRequest): WriteOptions {
 
 // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
 // da conexão continua íntegro e ela pode seguir aberta.
-async function handleSafely(handle: RequestHandler, request: HttpRequest): Promise<HttpResponse> {
+async function handleSafely(answer: () => Promise<HttpResponse>): Promise<HttpResponse> {
     try {
-        return await handle(request);
+        return await answer();
     } catch (error) {
         return logAndBuildInternalError(error);
     }

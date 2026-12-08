@@ -1,5 +1,6 @@
 import type net from "node:net";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
@@ -24,6 +25,8 @@ import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../
 // Curto para que o teste de timeout não espere os 30 s de produção.
 const SHORT_BACKEND_TIMEOUT_MS = 100;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
+// 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
+const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
 
 let backend: FakeBackend | undefined;
@@ -93,7 +96,7 @@ describe("createProxyHandler", () => {
   describe("quando o backend falha", () => {
     it("responde 502 explicando que o backend recusou a conexão", async () => {
       const handle = createProxyHandler({ backend: { host: LOCALHOST, port: await findUnusedPort() }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS });
-      const response = await handle(GET_FROM_BROWSER);
+      const response = await handle(GET_FROM_BROWSER, BROWSER);
 
       expect(response.status).toBe(STATUS_CODE.BAD_GATEWAY);
       expect(String(response.body)).toContain("recusou a conexão");
@@ -141,7 +144,7 @@ async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_
   backend = await startFakeBackend(behave);
   const handle = createProxyHandler({ backend: { host: LOCALHOST, port: backend.port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS });
 
-  return handle(request);
+  return handle(request, BROWSER);
 }
 
 function receivedByBackend(): HttpRequest {

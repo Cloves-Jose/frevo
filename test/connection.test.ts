@@ -45,6 +45,14 @@ afterEach(() => {
 });
 
 describe("HttpConnection", () => {
+  it("entrega ao handler o endereço de onde veio a conexão", async () => {
+    handle.mockImplementation(async (_request, connection) => ok(connection.remoteAddress));
+
+    const responses = await exchange([requestTo("/quem-sou", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual([LOCALHOST]);
+  });
+
   it("responde 500 quando o handler falha e continua atendendo na mesma conexão", async () => {
     handle.mockRejectedValueOnce(new Error("falha no handler")).mockResolvedValueOnce(ok("depois da falha"));
 
