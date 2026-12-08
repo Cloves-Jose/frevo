@@ -48,7 +48,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 **Fase 1 — Servidor HTTP**
 - [x] Parser de requisições e serializer de respostas
 - [x] Keep-alive, pipelining e timeouts
-- [ ] `Transfer-Encoding: chunked`
+- [x] `Transfer-Encoding: chunked`
 - [x] Roteador com parâmetros de rota
 - [x] Arquivos estáticos com MIME types
 
