@@ -41,7 +41,7 @@ npm run dev -- --target localhost:3000
 curl -v http://localhost:8080/qualquer/rota   # chega ao backend como /qualquer/rota
 ```
 
-O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
+O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
 
 ## Roadmap — v1
 

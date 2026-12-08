@@ -33,7 +33,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 7.3, chunked:** decodificação incremental do corpo `chunked` na requisição (tamanho em hexadecimal, extensões ignoradas, trailers descartados), limite de 1 MiB descoberto durante a leitura e contado com a moldura, escolha do leitor do corpo num lugar só (`chooseBodyReader`), 400 para `Transfer-Encoding` com `Content-Length`, em HTTP/1.0 ou sem `chunked` como última codificação, 501 para outra codificação antes do `chunked`, corpo de resposta sem tamanho conhecido (`OpenEndedBody`) e enquadramento da resposta polimórfico (`chooseBodyFraming`: `Content-Length`, `chunked` ou fechamento da conexão para HTTP/1.0), sem chunk para pedaços vazios e sem o último chunk quando o stream falha.
 - [x] **Etapa 8.1, encaminhamento:**
   - [x] **Parte 1, leitura da resposta do backend:** moldura da cabeça, sintaxe de campos e leitores de corpo compartilhados entre requisição e resposta (`message-head.ts`, `fields.ts`, `message-body.ts`), status line, corpo pelas regras da RFC 9112 §6.3 (sem corpo para HEAD, 204 e 304; `chunked`; `Content-Length`; até o fechamento da conexão), limite do corpo como parâmetro do decodificador `chunked` (64 MiB para a resposta), recusa de 1xx, de `Transfer-Encoding` com `Content-Length` e de codificações além do `chunked`, e 502 para resposta truncada.
-  - [x] **Parte 2, encaminhamento:** handler injetado na conexão (`RequestHandler`), sem contar como ociosidade a espera pelo handler; serialização da requisição de saída (`outgoing-request.ts`, `Content-Length` calculado pelo corpo) sem campos *hop-by-hop* nem `Expect` e com `Connection: close` e o `Host` do cliente; uma conexão com o backend por requisição; resposta repassada com status e reason livres, `Set-Cookie` numa linha por valor, cabeça em latin1, 204 e 304 sem `Content-Length` e sem `Content-Type` presumido para bytes; PUT, DELETE, PATCH e OPTIONS aceitos; 502 (backend fora do ar, conexão derrubada, resposta inválida) e 504 (30 s sem resposta) com mensagens educativas; `--target` na linha de comando e testes com um backend falso sobre TCP real. Limitações que ficam para a próxima etapa: HEAD repassado sai com `Content-Length: 0`, resposta inteira na memória (sem *streaming*) e sem pool de conexões.
+  - [x] **Parte 2, encaminhamento:** handler injetado na conexão (`RequestHandler`), sem contar como ociosidade a espera pelo handler; serialização da requisição de saída (`outgoing-request.ts`, `Content-Length` calculado pelo corpo) sem campos *hop-by-hop* nem `Expect` e com `Connection: close` e o `Host` do cliente; uma conexão com o backend por requisição; resposta repassada com status e reason livres, `Set-Cookie` numa linha por valor, cabeça em latin1, 204 e 304 sem `Content-Length` e sem `Content-Type` presumido para bytes; PUT, DELETE, PATCH e OPTIONS aceitos; 502 (backend fora do ar, conexão derrubada, resposta inválida) e 504 (30 s sem resposta) com mensagens educativas; `--target` na linha de comando, com mensagem de uso (e não *stack trace*) para argumento solto, opção desconhecida ou `--target` sem valor (`src/cli.ts`); texto recebido citado nas mensagens de erro com os acentos legíveis (`decodeForMessage`); e testes com um backend falso sobre TCP real. Limitações que ficam para a próxima etapa: HEAD repassado sai com `Content-Length: 0`, resposta inteira na memória (sem *streaming*) e sem pool de conexões.
 
 ## Escopo da v1
 
@@ -95,6 +95,7 @@ src/
 │   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, opções de Connection e métodos)
 │   ├── limits.ts        limites de tamanho da cabeça, do corpo da requisição e do corpo da resposta do backend
 │   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
+│   ├── received-text.ts texto da cabeça lido em latin1 → UTF-8, para citá-lo legível nas mensagens de erro
 │   ├── request.ts       orquestra cabeça e corpo: bytes → requisição completa, incompleta ou inválida
 │   ├── message-head.ts  moldura da cabeça comum a requisição e resposta: linha vazia, limite de 16 KiB e parser da primeira linha
 │   ├── fields.ts        sintaxe de campos comum a requisição e resposta: token, linhas de cabeçalho, campos combinados ou agrupados por linha
@@ -123,9 +124,10 @@ src/
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend: envia, lê a resposta e traduz falhas em 502 ou 504
 │   └── proxy-handler.ts  RequestHandler do proxy: encaminha, repassa a resposta de ponta a ponta e loga os erros do gateway
 ├── router.ts            tabela de rotas da aplicação e seus handlers
+├── cli.ts               argumentos da linha de comando (--target) → backend escolhido ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive e timeouts
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
-└── index.ts             ponto de entrada: lê --target, escolhe entre proxy e rotas da aplicação e inicia o servidor
+└── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação e inicia o servidor
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/
@@ -140,6 +142,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults)
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso
+├── cli.test.ts          linha de comando: --target, argumento solto, opção desconhecida e --target sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
@@ -147,7 +150,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 public/                  arquivos servidos em /static/* (futuro build do dashboard)
 ```
 
-- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também escolhe o handler: `router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts` nem `proxy/`, e a `connection.ts` não sabe qual handler recebeu).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`) e escolhe o handler: `router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts` nem `proxy/`, e a `connection.ts` não sabe qual handler recebeu).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
