@@ -28,6 +28,9 @@ export const HEADER = {
     TRANSFER_ENCODING: "transfer-encoding",
     UPGRADE: "upgrade",
     X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
+    X_FORWARDED_FOR: "x-forwarded-for",
+    X_FORWARDED_HOST: "x-forwarded-host",
+    X_FORWARDED_PROTO: "x-forwarded-proto",
 } as const;
 
 export const CONNECTION_OPTION = {

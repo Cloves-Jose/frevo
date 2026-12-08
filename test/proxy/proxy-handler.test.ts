@@ -55,7 +55,24 @@ describe("createProxyHandler", () => {
 
       await proxyTo(replyWith(CREATED), buildRequest({ headers }));
 
-      expect([...receivedByBackend().headers.keys()].sort()).toEqual(["accept", "connection", "host"]);
+      expect([...receivedByBackend().headers.keys()].sort()).toEqual([
+        "accept",
+        "connection",
+        "host",
+        "x-forwarded-for",
+        "x-forwarded-host",
+        "x-forwarded-proto",
+      ]);
+    });
+
+    it("conta ao backend quem é o cliente e por onde ele chegou", async () => {
+      await proxyTo(replyWith(CREATED));
+
+      expect(Object.fromEntries(receivedByBackend().headers)).toMatchObject({
+        "x-forwarded-for": "192.0.2.10",
+        "x-forwarded-proto": "http",
+        "x-forwarded-host": "localhost:8080",
+      });
     });
   });
 
@@ -137,6 +154,15 @@ describe("frevo como reverse proxy", () => {
     expect(response).toContain("content-type: text/html");
     expect(response).toContain("content-length: 12");
     expect(bodyOf(response)).toBe("<p>frevo</p>");
+  });
+
+  it("conta ao backend o endereço de onde veio a conexão TCP do cliente", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const proxy = createHttpServer(createProxyHandler({ backend: { host: LOCALHOST, port: backend.port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS }));
+
+    await sendThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
+
+    expect(receivedByBackend().headers.get("x-forwarded-for")).toBe(LOCALHOST);
   });
 });
 

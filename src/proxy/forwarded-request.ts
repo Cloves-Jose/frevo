@@ -1,20 +1,41 @@
 import { CONNECTION_OPTION, HEADER } from "../http/constants.js";
+import type { ConnectionInfo } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import type { OutgoingRequest } from "../http/outgoing-request.js";
 import type { HttpRequest } from "../http/request.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
+import { describeForwarding, FORWARDING_FIELDS } from "./forwarding-fields.js";
+
+// Os dois saltos da requisição: de onde ela veio (a conexão do cliente) e para onde vai (o backend).
+export interface Hops {
+    client: ConnectionInfo;
+    backend: BackendAddress;
+}
 
 // A requisição do cliente reescrita para o próximo salto: os campos de ponta a ponta seguem, os da conexão
 // com o cliente ficam, e o proxy acrescenta os da sua própria conexão com o backend.
-export function buildForwardedRequest(request: HttpRequest, backend: BackendAddress): OutgoingRequest {
-    const headers = selectEndToEndFields(request.headers);
-    // O frevo já leu o corpo inteiro: repassar "Expect: 100-continue" faria o backend mandar um 100 que ninguém espera.
-    headers.delete(HEADER.EXPECT);
-    // Uma conexão por requisição, por enquanto: o backend fecha depois de responder.
-    headers.set(HEADER.CONNECTION, CONNECTION_OPTION.CLOSE);
-    // O Host do cliente segue como veio, para que redirecionamentos e links gerados pelo backend apontem para o proxy.
-    // Só um cliente HTTP/1.0 pode chegar sem ele, e o HTTP/1.1 do backend o exige (RFC 9112 §3.2).
-    headers.set(HEADER.HOST, request.headers.get(HEADER.HOST) ?? serializeAuthority(backend));
-
+export function buildForwardedRequest(request: HttpRequest, hops: Hops): OutgoingRequest {
+    const headers = new Map([...selectForwardableFields(request.headers), ...describeNextHop(request, hops)]);
     return { method: request.method, target: request.target, headers, body: request.body };
+}
+
+function selectForwardableFields(headers: ReadonlyMap<string, string>): Map<string, string> {
+    const fields = selectEndToEndFields(headers);
+    // O frevo já leu o corpo inteiro: repassar "Expect: 100-continue" faria o backend mandar um 100 que ninguém espera.
+    fields.delete(HEADER.EXPECT);
+    // O proxy descreve o salto que ele mesmo viu: um X-Forwarded-Host ou -Proto enviado pelo cliente não chega ao backend.
+    FORWARDING_FIELDS.forEach((name) => fields.delete(name));
+
+    return fields;
+}
+
+function describeNextHop(request: HttpRequest, hops: Hops): Map<string, string> {
+    return new Map([
+        // Uma conexão por requisição, por enquanto: o backend fecha depois de responder.
+        [HEADER.CONNECTION, CONNECTION_OPTION.CLOSE],
+        // O Host do cliente segue como veio, para que redirecionamentos e links gerados pelo backend apontem para o
+        // proxy. Só um cliente HTTP/1.0 pode chegar sem ele, e o HTTP/1.1 do backend o exige (RFC 9112 §3.2).
+        [HEADER.HOST, request.headers.get(HEADER.HOST) ?? serializeAuthority(hops.backend)],
+        ...describeForwarding(request, hops.client),
+    ]);
 }
