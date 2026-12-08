@@ -57,7 +57,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
 9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
-10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis.
+10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);

@@ -96,6 +96,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [ ] Múltiplas instâncias do backend e simulação de deploy (reinício com requisições em andamento)
 - [ ] Cenários prontos de chaos (ex.: "rede 3G", "backend instável", "backend fora do ar"), sem exigir conhecimento de jitter ou perda de pacotes
 - [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "rede 3G instável")
+  - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**
 - [ ] Benchmarks comparando com o Nginx, publicados neste README
