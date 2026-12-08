@@ -13,6 +13,7 @@ import {
     type PartResult,
     type ProtocolError,
 } from "./parse-result.js";
+import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
 
 const CRLF_BYTES = Buffer.from(CRLF);
@@ -155,7 +156,7 @@ function isDataChunk(chunk: PartResult<number>): boolean {
 function parseChunkSize(line: string): Result<number, ProtocolError> {
     const sizeText = SIZE_LINE_PATTERN.exec(line)?.groups?.size;
     if (sizeText === undefined) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Linha de tamanho de chunk inválida: "${line}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Linha de tamanho de chunk inválida: "${decodeForMessage(line)}"`);
     }
 
     return succeed(Number.parseInt(sizeText, HEXADECIMAL_RADIX));

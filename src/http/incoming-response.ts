@@ -18,6 +18,7 @@ import {
     type PartResult,
     type ProtocolError,
 } from "./parse-result.js";
+import { decodeForMessage } from "./received-text.js";
 import { isBodilessStatus, STATUS_CODE } from "./status.js";
 
 // RFC 9112 §4: status-line = HTTP-version SP status-code SP [ reason-phrase ]. Aceita-se também a falta do
@@ -115,7 +116,7 @@ function parseResponseHead(headText: string): Result<ResponseHead, ProtocolError
 function parseStatusLine(line: string): Result<StatusLine, ProtocolError> {
     const groups = STATUS_LINE_PATTERN.exec(line)?.groups;
     if (groups?.version === undefined || groups.status === undefined) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, `Status line malformatada: "${line}"`);
+        return failWith(STATUS_CODE.BAD_GATEWAY, `Status line malformatada: "${decodeForMessage(line)}"`);
     }
 
     return succeed({ version: groups.version, status: Number(groups.status), reason: groups.reason ?? NO_REASON_PHRASE });
@@ -159,7 +160,7 @@ function chooseChunkedResponseReader(headers: Map<string, string>, transferEncod
         return failWith(STATUS_CODE.BAD_GATEWAY, "Transfer-Encoding e Content-Length na mesma resposta");
     }
     if (!isOnlyChunked(parseTransferCodings(transferEncoding))) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, `Transfer-Encoding não suportado na resposta: "${transferEncoding}"`);
+        return failWith(STATUS_CODE.BAD_GATEWAY, `Transfer-Encoding não suportado na resposta: "${decodeForMessage(transferEncoding)}"`);
     }
 
     return succeed((received) => decodeChunkedBody(received, MAX_RESPONSE_BODY_BYTES));

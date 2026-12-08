@@ -133,6 +133,10 @@ describe("parseRequest", () => {
   });
 
   describe("com requisição malformada", () => {
+    it("cita a request line recusada com os acentos legíveis", () => {
+      expect(parseInvalid(rawRequest(["GET /ação x HTTP/1.1"])).message).toContain('"GET /ação x HTTP/1.1"');
+    });
+
     it.each([
       { scenario: "request line vazia", raw: rawRequest([""]), message: "Request line" },
       { scenario: "request line com duas partes", raw: rawRequest(["GET /"]), message: "Request line" },

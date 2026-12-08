@@ -1,5 +1,6 @@
 import { HEADER, LF, METHOD } from "./constants.js";
 import type { RequestHandler } from "./handler.js";
+import { decodeForMessage } from "./received-text.js";
 import type { HttpRequest } from "./request.js";
 import type { HttpResponse } from "./response.js";
 import { STATUS_CODE } from "./status.js";
@@ -112,7 +113,7 @@ function listAcceptedMethods(route: Route): string[] {
 }
 
 function buildNotFound(request: HttpRequest): HttpResponse {
-    return { status: STATUS_CODE.NOT_FOUND, body: `Rota não encontrada: ${request.target}${LF}` };
+    return { status: STATUS_CODE.NOT_FOUND, body: `Rota não encontrada: ${decodeForMessage(request.target)}${LF}` };
 }
 
 // RFC 9110 §15.5.6: o 405 precisa informar no Allow quais métodos o recurso aceita.
@@ -122,7 +123,7 @@ function buildMethodNotAllowed(request: HttpRequest, matches: RouteMatch[]): Htt
 
     return {
         status: STATUS_CODE.METHOD_NOT_ALLOWED,
-        body: `Método ${request.method} não permitido em ${request.target}; use: ${allow}${LF}`,
+        body: `Método ${request.method} não permitido em ${decodeForMessage(request.target)}; use: ${allow}${LF}`,
         headers: new Map([[HEADER.ALLOW, allow]]),
     };
 }

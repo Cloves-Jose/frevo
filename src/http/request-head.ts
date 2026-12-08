@@ -3,6 +3,7 @@ import { CRLF, HEADER, HTTP_VERSION, METHOD } from "./constants.js";
 import { combineFields, isToken, parseHeaderLines, type HeaderField } from "./fields.js";
 import { readMessageHead } from "./message-head.js";
 import { failWith, type PartResult, type ProtocolError } from "./parse-result.js";
+import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
 import { parseTarget, type RequestTarget } from "./target.js";
 
@@ -53,7 +54,7 @@ function parseHead(headText: string): Result<RequestHead, ProtocolError> {
 function parseRequestLine(line: string): Result<RequestLine, ProtocolError> {
     const parts = line.split(REQUEST_LINE_SEPARATOR);
     if (!isWellFormedRequestLine(parts)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Request line malformatada: "${line}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Request line malformatada: "${decodeForMessage(line)}"`);
     }
 
     const [method, target, version] = parts;
@@ -68,12 +69,12 @@ function isWellFormedRequestLine(parts: string[]): parts is [string, string, str
 function validateRequestLine(requestLine: RequestLine): Result<RequestLine, ProtocolError> {
     const { method, version } = requestLine;
     if (!isToken(method)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Método inválido: "${method}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Método inválido: "${decodeForMessage(method)}"`);
     }
 
     const majorVersion = HTTP_VERSION_PATTERN.exec(version)?.groups?.major;
     if (majorVersion === undefined) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Versão HTTP inválida: "${version}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Versão HTTP inválida: "${decodeForMessage(version)}"`);
     }
     // RFC 9110 §2.5: só a versão maior muda a sintaxe da mensagem, então HTTP/1.0 e HTTP/1.1 usam o mesmo parser.
     if (majorVersion !== SUPPORTED_MAJOR_VERSION) {

@@ -1,6 +1,7 @@
 import { succeed, type Result } from "../shared/result.js";
 import { HEADER } from "./constants.js";
 import { completePart, failWith, INCOMPLETE, type PartResult, type ProtocolError } from "./parse-result.js";
+import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
 
 const NO_BODY_LENGTH = 0;
@@ -22,7 +23,7 @@ export function parseContentLength(headers: Map<string, string>): Result<number,
 
     // RFC 9112 §6.2: Content-Length é só dígitos; Number() aceitaria "1e3", "0x10" e " 5 ".
     if (!DIGITS_PATTERN.test(contentLengthValue)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Content-Length inválido: "${contentLengthValue}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, `Content-Length inválido: "${decodeForMessage(contentLengthValue)}"`);
     }
 
     return succeed(Number(contentLengthValue));
