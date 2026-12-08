@@ -3,11 +3,11 @@ import { MAX_BODY_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { readBody } from "../../src/http/request-body.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { encodeChunkedBody } from "../support/chunked.js";
+import { serializeChunkedBody } from "../support/chunked.js";
 import { buildRequest } from "../support/http-request.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
-const CHUNKED_BODY = Buffer.from(encodeChunkedBody(["fre", "vo"]));
+const CHUNKED_BODY = Buffer.from(serializeChunkedBody(["fre", "vo"]));
 const NOTHING_RECEIVED = Buffer.alloc(0);
 const ONE_BYTE = 1;
 

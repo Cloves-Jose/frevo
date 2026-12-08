@@ -1,14 +1,15 @@
 import { Readable } from "node:stream";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { isInMemoryBody, serializeHead, type HeadOptions, type HttpResponse } from "../../src/http/response.js";
+import { hasKnownLength, isInMemoryBody, serializeHead, type HeadOptions, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 
 const HEALTHY: HttpResponse = { status: STATUS_CODE.OK, body: "ok" };
-const KEEP_ALIVE: HeadOptions = { keepAlive: true };
-const CLOSE: HeadOptions = { keepAlive: false };
-// Um tamanho que nenhum corpo de teste teria em memória: só faz sentido num corpo em stream.
-const LARGE_STREAMED_BYTES = 1_000_000;
+const HEALTHY_FRAMING = new Map([["content-length", "2"]]);
+const KEEP_ALIVE: HeadOptions = { keepAlive: true, framingFields: HEALTHY_FRAMING };
+const CLOSE: HeadOptions = { keepAlive: false, framingFields: HEALTHY_FRAMING };
+const CHUNKED: HeadOptions = { keepAlive: true, framingFields: new Map([["transfer-encoding", "chunked"]]) };
+const EMPTY_STREAM = (): Readable => Readable.from([]);
 
 describe("serializeHead", () => {
   it("monta status line, cabeçalhos e a linha vazia, sem o corpo", () => {
@@ -26,30 +27,11 @@ describe("serializeHead", () => {
     expect(serializeHead(HEALTHY, CLOSE)).toContain("connection: close");
   });
 
-  describe("calculando o Content-Length", () => {
-    it("conta bytes, e não caracteres, num corpo de texto", () => {
-      // "Olá" tem 3 caracteres, mas 4 bytes em UTF-8.
-      expect(serializeHead({ status: STATUS_CODE.OK, body: "Olá" }, KEEP_ALIVE)).toContain("content-length: 4");
-    });
+  it("usa os campos de enquadramento recebidos", () => {
+    const head = serializeHead(HEALTHY, CHUNKED);
 
-    it("usa o tamanho de um corpo binário", () => {
-      const body = Buffer.from([0x00, 0xff, 0x80]);
-
-      expect(serializeHead({ status: STATUS_CODE.OK, body }, KEEP_ALIVE)).toContain("content-length: 3");
-    });
-
-    it("usa o tamanho anunciado de um corpo em stream, sem abri-lo", () => {
-      const open = vi.fn(() => Readable.from([]));
-
-      const head = serializeHead({ status: STATUS_CODE.OK, body: { length: LARGE_STREAMED_BYTES, open } }, KEEP_ALIVE);
-
-      expect(head).toContain(`content-length: ${LARGE_STREAMED_BYTES}`);
-      expect(open).not.toHaveBeenCalled();
-    });
-
-    it("gera zero para corpo vazio", () => {
-      expect(serializeHead({ status: STATUS_CODE.OK, body: "" }, KEEP_ALIVE)).toContain("content-length: 0");
-    });
+    expect(head).toContain("transfer-encoding: chunked");
+    expect(head).not.toContain("content-length");
   });
 
   describe("com cabeçalhos da aplicação", () => {
@@ -68,14 +50,13 @@ describe("serializeHead", () => {
     });
 
     it.each([
-      { header: "content-length", forged: "999", expected: "content-length: 2" },
-      { header: "connection", forged: "close", expected: "connection: keep-alive" },
-    ])("não deixa a aplicação forjar o cabeçalho de enquadramento $header", ({ header, forged, expected }) => {
+      { header: "content-length", forged: "999" },
+      { header: "transfer-encoding", forged: "chunked" },
+      { header: "connection", forged: "close" },
+    ])("não deixa a aplicação forjar o cabeçalho de enquadramento $header", ({ header, forged }) => {
       const response: HttpResponse = { ...HEALTHY, headers: new Map([[header, forged]]) };
-      const head = serializeHead(response, KEEP_ALIVE);
 
-      expect(head).toContain(expected);
-      expect(head).not.toContain(`${header}: ${forged}`);
+      expect(serializeHead(response, KEEP_ALIVE)).not.toContain(`${header}: ${forged}`);
     });
   });
 
@@ -107,6 +88,16 @@ describe("isInMemoryBody", () => {
   });
 
   it("reconhece o corpo em stream como fora da memória", () => {
-    expect(isInMemoryBody({ length: 0, open: () => Readable.from([]) })).toBe(false);
+    expect(isInMemoryBody({ length: 0, open: EMPTY_STREAM })).toBe(false);
+  });
+});
+
+describe("hasKnownLength", () => {
+  it("reconhece o stream com tamanho anunciado", () => {
+    expect(hasKnownLength({ length: 0, open: EMPTY_STREAM })).toBe(true);
+  });
+
+  it("reconhece o stream sem tamanho conhecido", () => {
+    expect(hasKnownLength({ open: EMPTY_STREAM })).toBe(false);
   });
 });

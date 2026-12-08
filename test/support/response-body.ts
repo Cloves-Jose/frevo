@@ -1,8 +1,8 @@
-import { isInMemoryBody, type ResponseBody, type StreamedBody } from "../../src/http/response.js";
+import { hasKnownLength, isInMemoryBody, type ResponseBody, type StreamedBody } from "../../src/http/response.js";
 
 export function expectStreamedBody(body: ResponseBody): StreamedBody {
-  if (isInMemoryBody(body)) {
-    throw new Error("Esperava um corpo em stream");
+  if (isInMemoryBody(body) || !hasKnownLength(body)) {
+    throw new Error("Esperava um corpo em stream com tamanho conhecido");
   }
   return body;
 }

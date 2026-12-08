@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
+import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import type { HttpRequest } from "../src/http/request.js";
 import type { HttpResponse } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
@@ -78,6 +79,33 @@ describe("HttpConnection", () => {
   });
 });
 
+describe("HttpConnection com corpo de tamanho desconhecido", () => {
+  it("envia em chunks para um cliente HTTP/1.1 e mantém a conexão", async () => {
+    route.mockResolvedValueOnce(openEnded(["fre", "vo"])).mockResolvedValueOnce(ok("depois do chunked"));
+
+    const responses = await exchange([requestTo("/eventos") + requestTo("/segue", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual([`3${CRLF}fre${CRLF}2${CRLF}vo${CRLF}0${CRLF}${CRLF}`, "depois do chunked"]);
+  });
+
+  it("envia o corpo sem moldura para um cliente HTTP/1.0 e marca o fim fechando a conexão", async () => {
+    route.mockResolvedValue(openEnded(["fre", "vo"]));
+
+    const responses = await exchange([`GET /eventos HTTP/1.0${CRLF}Connection: keep-alive${HEAD_TERMINATOR}`]);
+
+    expect(responses[0]).toContain("connection: close");
+    expect(responses.map(bodyOf)).toEqual(["frevo"]);
+  });
+
+  it("derruba a conexão sem enviar o último chunk quando o stream falha no meio", async () => {
+    route.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => Readable.from(failAfterFirstPiece()) } });
+
+    const responses = await exchange([requestTo("/falha-no-meio")]);
+
+    expect(responses.map(bodyOf)).toEqual([`3${CRLF}fre${CRLF}`]);
+  });
+});
+
 describe("HttpConnection com timeouts", () => {
   let timeoutServer: net.Server;
   let timeoutPort: number;
@@ -102,6 +130,15 @@ describe("HttpConnection com timeouts", () => {
     client.destroy();
   });
 });
+
+function openEnded(pieces: string[]): HttpResponse {
+  return { status: STATUS_CODE.OK, body: { open: () => Readable.from(pieces.map((piece) => Buffer.from(piece))) } };
+}
+
+async function* failAfterFirstPiece(): AsyncGenerator<Buffer> {
+  yield Buffer.from("fre");
+  throw new Error("falha no meio do stream");
+}
 
 function ok(body: string): HttpResponse {
   return { status: STATUS_CODE.OK, body };

@@ -4,7 +4,7 @@ import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { parseRequest, type HttpRequest } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { encodeChunkedBody } from "../support/chunked.js";
+import { serializeChunkedBody } from "../support/chunked.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
@@ -111,7 +111,7 @@ describe("parseRequest", () => {
     });
 
     it("deixa a requisição seguinte fora do corpo chunked e dos bytes consumidos", () => {
-      const first = rawRequest(["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"], encodeChunkedBody(["fre", "vo"]));
+      const first = rawRequest(["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"], serializeChunkedBody(["fre", "vo"]));
       const second = rawRequest(["GET /health HTTP/1.1"]);
       const result = expectComplete(parseRequest(Buffer.concat([first, second])));
 

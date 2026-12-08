@@ -3,7 +3,7 @@ import type net from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import { createHttpServer } from "../src/server.js";
-import { encodeChunk, encodeChunkedBody } from "./support/chunked.js";
+import { serializeChunk, serializeChunkedBody } from "./support/chunked.js";
 import { HOST, rawRequest } from "./support/http-request.js";
 import { splitResponses } from "./support/http-response.js";
 import { connectAndReset, converse, receiveUntilClosed, sendRaw, statusCodesOf, type Conversation } from "./support/tcp-client.js";
@@ -101,7 +101,7 @@ describe("servidor HTTP via socket TCP real", () => {
 
   describe("com corpo chunked", () => {
     it("entrega à rota o corpo decodificado, mesmo com os chunks chegando em envios separados", async () => {
-      const pieces = [CHUNKED_ECHO_HEAD, encodeChunk("fre"), encodeChunk("vo"), encodeChunkedBody([])];
+      const pieces = [CHUNKED_ECHO_HEAD, serializeChunk("fre"), serializeChunk("vo"), serializeChunkedBody([])];
 
       const conversation = await converse({ port, pieces, expectedResponses: 1 });
 
@@ -109,7 +109,7 @@ describe("servidor HTTP via socket TCP real", () => {
     });
 
     it("atende a requisição seguinte na mesma conexão depois de um corpo chunked", async () => {
-      const pipelined = CHUNKED_ECHO_HEAD + encodeChunkedBody(["frevo"]) + HEALTH_REQUEST.toString();
+      const pipelined = CHUNKED_ECHO_HEAD + serializeChunkedBody(["frevo"]) + HEALTH_REQUEST.toString();
 
       const conversation = await converse({ port, pieces: [pipelined], expectedResponses: 2 });
 
