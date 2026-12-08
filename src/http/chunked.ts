@@ -1,6 +1,6 @@
 import { succeed, type Result } from "../shared/result.js";
 import { CRLF, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
-import { BODY_TOO_LARGE, MAX_BODY_BYTES } from "./limits.js";
+import { describeBodyTooLarge, MAX_BODY_BYTES } from "./limits.js";
 import {
     completePart,
     failWith,
@@ -43,9 +43,9 @@ export function encodeChunk(data: Buffer): Buffer {
 }
 
 // "received" começa logo depois da cabeça. O tamanho devolvido é o do corpo codificado, como chegou pela
-// conexão: é ele que separa esta requisição da próxima (pipelining).
-export function decodeChunkedBody(received: Buffer): PartResult<Buffer> {
-    return new ChunkedBodyDecoder(received).decode();
+// conexão: é ele que separa esta mensagem da próxima (pipelining). O limite muda entre requisição e resposta.
+export function decodeChunkedBody(received: Buffer, maxBodyBytes = MAX_BODY_BYTES): PartResult<Buffer> {
+    return new ChunkedBodyDecoder(received, maxBodyBytes).decode();
 }
 
 // Lê os chunks em sequência, guardando os dados e avançando o offset. É descartado a cada chamada: se o corpo
@@ -54,7 +54,10 @@ class ChunkedBodyDecoder {
     private readonly chunks: Buffer[] = [];
     private offset = 0;
 
-    constructor(private readonly received: Buffer) {}
+    constructor(
+        private readonly received: Buffer,
+        private readonly maxBodyBytes: number,
+    ) {}
 
     decode(): PartResult<Buffer> {
         let chunk = this.readNextChunk();
@@ -73,7 +76,7 @@ class ChunkedBodyDecoder {
         }
         // Sem Content-Length, o tamanho total só é descoberto durante a leitura: cada chunk é conferido ao ser anunciado.
         if (this.exceedsBodyLimit(sizeLine.size + sizeLine.value)) {
-            return invalid(BODY_TOO_LARGE);
+            return this.rejectAsTooLarge();
         }
 
         this.offset += sizeLine.size;
@@ -117,7 +120,7 @@ class ChunkedBodyDecoder {
 
         const sectionSize = sectionEnd + TRAILER_SECTION_END_BYTES.length - this.offset;
         if (this.exceedsBodyLimit(sectionSize)) {
-            return invalid(BODY_TOO_LARGE);
+            return this.rejectAsTooLarge();
         }
 
         this.offset += sectionSize;
@@ -127,12 +130,16 @@ class ChunkedBodyDecoder {
     // Enquanto o corpo não termina, todo byte recebido pertence a ele: passado o limite, não adianta esperar o resto.
     // É o que barra uma linha de tamanho ou uma seção de trailers que nunca terminam.
     private classifyUnfinishedBody(result: IncompleteResult | InvalidResult): PartResult<Buffer> {
-        const isOverLimit = result.kind === PARSE_STATUS.INCOMPLETE && this.received.length > MAX_BODY_BYTES;
-        return isOverLimit ? invalid(BODY_TOO_LARGE) : result;
+        const isOverLimit = result.kind === PARSE_STATUS.INCOMPLETE && this.received.length > this.maxBodyBytes;
+        return isOverLimit ? this.rejectAsTooLarge() : result;
     }
 
     private exceedsBodyLimit(nextPartSize: number): boolean {
-        return this.offset + nextPartSize > MAX_BODY_BYTES;
+        return this.offset + nextPartSize > this.maxBodyBytes;
+    }
+
+    private rejectAsTooLarge(): InvalidResult {
+        return invalid(describeBodyTooLarge(this.maxBodyBytes));
     }
 
     private hasCrlfAt(position: number): boolean {

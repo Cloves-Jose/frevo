@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { decodeChunkedBody, encodeChunk, LAST_CHUNK } from "../../src/http/chunked.js";
 import { CRLF } from "../../src/http/constants.js";
 import { MAX_BODY_BYTES } from "../../src/http/limits.js";
-import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
+import { isComplete, PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunk, serializeChunkedBody } from "../support/chunked.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
@@ -12,6 +12,7 @@ const TRAILER_LINE = "X-Checksum: abc";
 const HALF_BODY_LIMIT = MAX_BODY_BYTES / 2;
 const HALF_LIMIT_PIECE = "a".repeat(HALF_BODY_LIMIT);
 const ONE_BYTE = 1;
+const TWICE_THE_BODY_LIMIT = 2 * MAX_BODY_BYTES;
 const HEXADECIMAL_RADIX = 16;
 // 26 bytes: "1a" em hexadecimal, com uma letra, que um tamanho decimal não teria.
 const HEXADECIMAL_CHUNK_BYTES = 26;
@@ -93,6 +94,12 @@ describe("decodeChunkedBody", () => {
       const sizeLine = (MAX_BODY_BYTES + ONE_BYTE).toString(HEXADECIMAL_RADIX) + CRLF;
 
       expect(decodeInvalid(sizeLine).status).toBe(STATUS_CODE.CONTENT_TOO_LARGE);
+    });
+
+    it("aceita um corpo acima do limite padrão quando recebe um limite maior", () => {
+      const raw = Buffer.from(serializeChunk(HALF_LIMIT_PIECE) + serializeChunkedBody([HALF_LIMIT_PIECE]));
+
+      expect(isComplete(decodeChunkedBody(raw, TWICE_THE_BODY_LIMIT))).toBe(true);
     });
 
     it("responde 413 quando a soma dos chunks passa do limite", () => {
