@@ -15,6 +15,7 @@ Requisitos: Node.js 22 ou superior.
 ```bash
 npm install
 npm run dev        # servidor em http://localhost:8080 com recarregamento automático
+npm run dev -- --target localhost:3000   # reverse proxy: encaminha tudo para o backend em localhost:3000
 npm test           # testes unitários e de integração (Vitest)
 npm run build      # compila para dist/
 npm start          # roda a versão compilada
@@ -32,6 +33,15 @@ Ou fale HTTP "na mão", direto pelo TCP:
 ```bash
 printf 'GET /health HTTP/1.1\r\nHost: localhost\r\n\r\n' | nc localhost 8080
 ```
+
+Como reverse proxy, na frente de um backend que já roda em `localhost:3000`:
+
+```bash
+npm run dev -- --target localhost:3000
+curl -v http://localhost:8080/qualquer/rota   # chega ao backend como /qualquer/rota
+```
+
+O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
 
 ## Roadmap — v1
 
@@ -53,7 +63,9 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Arquivos estáticos com MIME types
 
 **Fase 2 — Reverse proxy**
-- [ ] Encaminhamento de requisições para backends
+- [x] Encaminhamento de requisições para backends
+  - [x] Leitura da resposta do backend: status line, cabeçalhos e corpo por `Content-Length`, `chunked` ou fechamento da conexão, com `502` para resposta truncada
+  - [x] Envio da requisição ao backend, sem cabeçalhos *hop-by-hop*, com `--target localhost:3000` e erros `502`/`504` que explicam o que conferir
 - [ ] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho
 - [ ] Load balancing (round-robin e least-connections)
 - [ ] Health checks

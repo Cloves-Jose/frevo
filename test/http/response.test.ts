@@ -49,6 +49,12 @@ describe("serializeHead", () => {
       expect(head).not.toContain("text/plain");
     });
 
+    it("escreve uma linha por valor quando o campo tem vários", () => {
+      const response: HttpResponse = { ...HEALTHY, headers: new Map([["set-cookie", ["a=1", "b=2"]]]) };
+
+      expect(serializeHead(response, KEEP_ALIVE)).toContain(`set-cookie: a=1${CRLF}set-cookie: b=2${CRLF}`);
+    });
+
     it.each([
       { header: "content-length", forged: "999" },
       { header: "transfer-encoding", forged: "chunked" },
@@ -58,6 +64,18 @@ describe("serializeHead", () => {
 
       expect(serializeHead(response, KEEP_ALIVE)).not.toContain(`${header}: ${forged}`);
     });
+  });
+
+  it("não presume um Content-Type para um corpo binário", () => {
+    expect(serializeHead({ status: STATUS_CODE.OK, body: Buffer.from("ok") }, KEEP_ALIVE)).not.toContain("content-type");
+  });
+
+  it("usa a reason phrase recebida no lugar da padrão", () => {
+    expect(serializeHead({ status: STATUS_CODE.OK, reason: "Tudo certo", body: "" }, KEEP_ALIVE)).toMatch(/^HTTP\/1\.1 200 Tudo certo\r\n/);
+  });
+
+  it("deixa sem reason phrase um status que não conhece", () => {
+    expect(serializeHead({ status: 418, body: "" }, KEEP_ALIVE)).toMatch(/^HTTP\/1\.1 418 \r\n/);
   });
 
   it.each([
@@ -73,6 +91,8 @@ describe("serializeHead", () => {
     },
     { status: STATUS_CODE.INTERNAL_SERVER_ERROR, statusLine: "HTTP/1.1 500 Internal Server Error" },
     { status: STATUS_CODE.NOT_IMPLEMENTED, statusLine: "HTTP/1.1 501 Not Implemented" },
+    { status: STATUS_CODE.BAD_GATEWAY, statusLine: "HTTP/1.1 502 Bad Gateway" },
+    { status: STATUS_CODE.GATEWAY_TIMEOUT, statusLine: "HTTP/1.1 504 Gateway Timeout" },
     { status: STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, statusLine: "HTTP/1.1 505 HTTP Version Not Supported" },
   ])("usa a reason phrase correta para $status", ({ status, statusLine }) => {
     expect(serializeHead({ status, body: "" }, KEEP_ALIVE).startsWith(statusLine + CRLF)).toBe(true);

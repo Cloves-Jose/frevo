@@ -4,14 +4,17 @@ import type { HttpRequest } from "./request.js";
 import {
     hasKnownLength,
     isInMemoryBody,
+    type HttpResponse,
     type InMemoryBody,
     type OpenEndedBody,
-    type ResponseBody,
     type StreamedBody,
 } from "./response.js";
+import { isBodilessStatus } from "./status.js";
 
 const EMPTY_LENGTH = 0;
 const NO_FRAMING_FIELDS: ReadonlyMap<string, string> = new Map();
+// RFC 9110 §8.6: um 204 não pode ter Content-Length; num 304 ele descreveria outro corpo, o da resposta 200.
+const BODILESS_FRAMING: BodyFraming = { fields: NO_FRAMING_FIELDS, closesConnection: false, writeBody: async () => undefined };
 
 // Envia bytes respeitando o backpressure: é o ResponseWriter quem fornece, já ligado ao socket.
 export type WriteData = (data: string | Buffer) => Promise<void>;
@@ -35,7 +38,11 @@ export function acceptsChunkedResponse(request: HttpRequest): boolean {
 
 // RFC 9112 §6.3: as formas de delimitar o corpo. A escolha acontece só aqui; quem escreve usa o enquadramento recebido.
 // Os campos são calculados mesmo quando o corpo não vai ser enviado: a resposta a HEAD descreve o corpo que o GET teria.
-export function chooseBodyFraming(body: ResponseBody, options: FramingOptions): BodyFraming {
+export function chooseBodyFraming(response: HttpResponse, options: FramingOptions): BodyFraming {
+    const { status, body } = response;
+    if (isBodilessStatus(status)) {
+        return BODILESS_FRAMING;
+    }
     if (isInMemoryBody(body)) {
         return frameInMemoryBody(body);
     }

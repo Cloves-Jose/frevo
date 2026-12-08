@@ -57,6 +57,17 @@ describe("ResponseWriter", () => {
     expect(socket.text().endsWith(HEAD_TERMINATOR + "olá")).toBe(true);
   });
 
+  // A cabeça foi lida em latin1, um caractere por byte; escrita em UTF-8, cada byte acima de 127 viraria dois.
+  it("devolve um valor de cabeçalho com os mesmos bytes com que ele foi lido", async () => {
+    const socket = openGate();
+    const valueAsRead = Buffer.from("relatório.pdf").toString("latin1");
+    const response: HttpResponse = { status: STATUS_CODE.OK, body: "", headers: new Map([["x-arquivo", valueAsRead]]) };
+
+    await new ResponseWriter(socket).writeResponse(response, KEEP_ALIVE_WITH_BODY);
+
+    expect(Buffer.concat(socket.received).includes(Buffer.from("x-arquivo: relatório.pdf"))).toBe(true);
+  });
+
   it("escreve um corpo binário sem alterar nenhum byte", async () => {
     const socket = openGate();
 

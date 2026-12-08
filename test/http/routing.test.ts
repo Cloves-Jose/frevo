@@ -76,6 +76,12 @@ describe("createRouter", () => {
       expect(response.status).toBe(STATUS_CODE.NOT_FOUND);
       expect(response.body).toContain(target);
     });
+
+    it("cita o caminho com os acentos legíveis", async () => {
+      const targetAsRead = Buffer.from("/ação").toString("latin1");
+
+      expect((await route(buildRequest({ target: targetAsRead }))).body).toContain("/ação");
+    });
   });
 
   describe("quando o caminho existe, mas não com esse método", () => {

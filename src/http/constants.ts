@@ -1,8 +1,12 @@
 export const CRLF = "\r\n";
 export const LF = "\n";
 export const HEAD_TERMINATOR = CRLF + CRLF;
+// latin1 mapeia cada byte em exatamente um caractere, e vice-versa: a cabeça é lida e escrita sem perder nem trocar bytes.
+export const HEAD_ENCODING = "latin1";
 // RFC 9112 §5.1: field-line = field-name ":" OWS field-value OWS.
 export const FIELD_NAME_TERMINATOR = ":";
+// O espaço depois dos dois-pontos é opcional para quem lê (OWS), mas é a forma que todo cliente espera ver.
+export const SERIALIZED_FIELD_SEPARATOR = FIELD_NAME_TERMINATOR + " ";
 // O que indexOf devolve quando não encontra o que procura.
 export const NOT_FOUND_INDEX = -1;
 
@@ -16,8 +20,13 @@ export const HEADER = {
     CONNECTION: "connection",
     CONTENT_LENGTH: "content-length",
     CONTENT_TYPE: "content-type",
+    EXPECT: "expect",
     HOST: "host",
+    KEEP_ALIVE: "keep-alive",
+    PROXY_CONNECTION: "proxy-connection",
+    TE: "te",
     TRANSFER_ENCODING: "transfer-encoding",
+    UPGRADE: "upgrade",
     X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
 } as const;
 
@@ -30,6 +39,10 @@ export const METHOD = {
     GET: "GET",
     HEAD: "HEAD",
     POST: "POST",
+    PUT: "PUT",
+    DELETE: "DELETE",
+    PATCH: "PATCH",
+    OPTIONS: "OPTIONS",
 } as const;
 
 export const TRANSFER_CODING = {

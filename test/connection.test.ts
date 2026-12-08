@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
+import type { RequestHandler } from "../src/http/handler.js";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import type { HttpRequest } from "../src/http/request.js";
 import type { HttpResponse } from "../src/http/response.js";
@@ -12,10 +13,9 @@ import { bodyOf, splitResponses, statusOf } from "./support/http-response.js";
 import { receiveUntilClosed } from "./support/tcp-client.js";
 import { closeServer, LOCALHOST, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
-// Substitui as rotas da aplicação por handlers controlados pelo teste: falhar, demorar ou devolver
+// Um handler controlado pelo teste no lugar das rotas da aplicação: falhar, demorar ou devolver
 // um corpo defeituoso de propósito, o que as rotas reais nunca fazem.
-const route = vi.hoisted(() => vi.fn<(request: HttpRequest) => Promise<HttpResponse>>());
-vi.mock("../src/router.js", () => ({ route }));
+const handle = vi.fn<RequestHandler>();
 
 const SLOW_HANDLER_MS = 50;
 const SECOND_WRITE_DELAY_MS = 10;
@@ -24,13 +24,15 @@ const HUGE_BODY_CHUNK_BYTES = 64 * 1024;
 // Bem maior que o que os buffers do kernel e do Node aguentam: o envio trava se o cliente não ler.
 const HUGE_BODY_CHUNK_COUNT = 1024;
 const STALLED_CONNECTION_DEADLINE_MS = 2_000;
+// O dobro do idleMs de SHORT_TIMEOUTS.
+const HANDLER_SLOWER_THAN_IDLE_MS = 400;
 
 let server: net.Server;
 let port: number;
 
 beforeAll(async () => {
   silenceServerLogs();
-  server = createHttpServer();
+  server = createHttpServer(handle);
   port = await listenOnFreePort(server);
 });
 
@@ -39,12 +41,12 @@ afterAll(async () => {
 });
 
 afterEach(() => {
-  route.mockReset();
+  handle.mockReset();
 });
 
 describe("HttpConnection", () => {
   it("responde 500 quando o handler falha e continua atendendo na mesma conexão", async () => {
-    route.mockRejectedValueOnce(new Error("falha no handler")).mockResolvedValueOnce(ok("depois da falha"));
+    handle.mockRejectedValueOnce(new Error("falha no handler")).mockResolvedValueOnce(ok("depois da falha"));
 
     const responses = await exchange([requestTo("/falha") + requestTo("/segue", "close")]);
 
@@ -53,7 +55,7 @@ describe("HttpConnection", () => {
   });
 
   it("mantém a ordem das respostas quando a primeira demora mais que a segunda", async () => {
-    route.mockImplementation(answerSlowlyFor("/lenta"));
+    handle.mockImplementation(answerSlowlyFor("/lenta"));
 
     const responses = await exchange([requestTo("/lenta") + requestTo("/rapida", "close")]);
 
@@ -61,7 +63,7 @@ describe("HttpConnection", () => {
   });
 
   it("atende, em ordem, a requisição que chegou enquanto outra ainda estava sendo respondida", async () => {
-    route.mockImplementation(answerSlowlyFor("/lenta"));
+    handle.mockImplementation(answerSlowlyFor("/lenta"));
 
     const responses = await exchange([requestTo("/lenta"), requestTo("/chegou-depois", "close")], SECOND_WRITE_DELAY_MS);
 
@@ -69,7 +71,7 @@ describe("HttpConnection", () => {
   });
 
   it("derruba a conexão quando o corpo tem menos bytes que o Content-Length anunciado", async () => {
-    route.mockResolvedValue({ status: STATUS_CODE.OK, body: { length: 100, open: () => Readable.from([Buffer.from("só 10 b")]) } });
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: { length: 100, open: () => Readable.from([Buffer.from("só 10 b")]) } });
 
     const responses = await exchange([requestTo("/curto") + requestTo("/nunca-respondida")]);
 
@@ -81,7 +83,7 @@ describe("HttpConnection", () => {
 
 describe("HttpConnection com corpo de tamanho desconhecido", () => {
   it("envia em chunks para um cliente HTTP/1.1 e mantém a conexão", async () => {
-    route.mockResolvedValueOnce(openEnded(["fre", "vo"])).mockResolvedValueOnce(ok("depois do chunked"));
+    handle.mockResolvedValueOnce(openEnded(["fre", "vo"])).mockResolvedValueOnce(ok("depois do chunked"));
 
     const responses = await exchange([requestTo("/eventos") + requestTo("/segue", "close")]);
 
@@ -89,7 +91,7 @@ describe("HttpConnection com corpo de tamanho desconhecido", () => {
   });
 
   it("envia o corpo sem moldura para um cliente HTTP/1.0 e marca o fim fechando a conexão", async () => {
-    route.mockResolvedValue(openEnded(["fre", "vo"]));
+    handle.mockResolvedValue(openEnded(["fre", "vo"]));
 
     const responses = await exchange([`GET /eventos HTTP/1.0${CRLF}Connection: keep-alive${HEAD_TERMINATOR}`]);
 
@@ -98,7 +100,7 @@ describe("HttpConnection com corpo de tamanho desconhecido", () => {
   });
 
   it("derruba a conexão sem enviar o último chunk quando o stream falha no meio", async () => {
-    route.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => Readable.from(failAfterFirstPiece()) } });
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => Readable.from(failAfterFirstPiece()) } });
 
     const responses = await exchange([requestTo("/falha-no-meio")]);
 
@@ -111,7 +113,7 @@ describe("HttpConnection com timeouts", () => {
   let timeoutPort: number;
 
   beforeAll(async () => {
-    timeoutServer = createHttpServer(SHORT_TIMEOUTS);
+    timeoutServer = createHttpServer(handle, SHORT_TIMEOUTS);
     timeoutPort = await listenOnFreePort(timeoutServer);
   });
 
@@ -119,8 +121,19 @@ describe("HttpConnection com timeouts", () => {
     await closeServer(timeoutServer);
   });
 
+  it("espera um handler mais lento que o timeout de ociosidade, pois o cliente não está ocioso", async () => {
+    handle.mockImplementation(async () => {
+      await delay(HANDLER_SLOWER_THAN_IDLE_MS);
+      return ok("demorou");
+    });
+
+    const responses = await exchangeWith(timeoutPort, [requestTo("/lenta", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual(["demorou"]);
+  });
+
   it("derruba a conexão do cliente que para de ler no meio de um download (slow read)", async () => {
-    route.mockResolvedValue({ status: STATUS_CODE.OK, body: hugeStreamedBody() });
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: hugeStreamedBody() });
     const serverSideClosed = nextConnectionClosed(timeoutServer);
 
     const client = net.connect(timeoutPort, LOCALHOST, () => client.write(requestTo("/grande")));
@@ -160,6 +173,10 @@ function requestTo(target: string, connection = "keep-alive"): string {
 // Envia os pedaços e devolve as respostas recebidas até o servidor fechar.
 async function exchange(pieces: string[], pauseMs = 0): Promise<string[]> {
   return splitResponses(await receiveUntilClosed({ port, pieces, pauseMs }));
+}
+
+async function exchangeWith(targetPort: number, pieces: string[]): Promise<string[]> {
+  return splitResponses(await receiveUntilClosed({ port: targetPort, pieces }));
 }
 
 // Gera os pedaços sob demanda: o corpo inteiro nunca existe na memória do teste.

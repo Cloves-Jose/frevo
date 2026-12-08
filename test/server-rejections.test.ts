@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
 import { CRLF } from "../src/http/constants.js";
 import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../src/http/limits.js";
+import { route } from "../src/router.js";
 import { createHttpServer } from "../src/server.js";
 import { HOST, rawRequest } from "./support/http-request.js";
 import { converse, rejectWithoutClosing, sendRaw, statusCodesOf } from "./support/tcp-client.js";
@@ -27,7 +28,7 @@ let port: number;
 
 beforeAll(async () => {
   silenceServerLogs();
-  server = createHttpServer();
+  server = createHttpServer(route);
   port = await listenOnFreePort(server);
 });
 
@@ -66,7 +67,7 @@ describe("servidor HTTP recusando requisições", () => {
     it.each([
       { scenario: "corpo acima do limite", status: "413", raw: rawRequest(["POST / HTTP/1.1", HOST, OVERSIZED_CONTENT_LENGTH]) },
       { scenario: "cabeça acima do limite", status: "431", raw: Buffer.from(OVERSIZED_HEAD_START) },
-      { scenario: "método não implementado", status: "501", raw: rawRequest(["DELETE / HTTP/1.1", HOST]) },
+      { scenario: "método não implementado", status: "501", raw: rawRequest(["TRACE / HTTP/1.1", HOST]) },
       {
         scenario: "codificação de transferência não suportada",
         status: "501",
@@ -97,7 +98,7 @@ describe("servidor HTTP com timeouts", () => {
   let timeoutPort: number;
 
   beforeAll(async () => {
-    timeoutServer = createHttpServer(SHORT_TIMEOUTS);
+    timeoutServer = createHttpServer(route, SHORT_TIMEOUTS);
     timeoutPort = await listenOnFreePort(timeoutServer);
   });
 
