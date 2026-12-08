@@ -15,6 +15,14 @@ const HOP_BY_HOP_FIELDS: ReadonlySet<string> = new Set([
 
 // Além dos campos fixos, o Connection pode listar outros nomes que também são só desta conexão.
 export function selectEndToEndFields<Value extends FieldValue>(headers: ReadonlyMap<string, Value>): Map<string, Value> {
-    const hopByHopFields = new Set([...HOP_BY_HOP_FIELDS, ...listConnectionOptions(headers)]);
-    return new Map([...headers].filter(([name]) => !hopByHopFields.has(name)));
+    const hopByHopFields = listHopByHopFields(headers);
+    return new Map([...headers].filter(([name]) => isEndToEndField(name, hopByHopFields)));
+}
+
+function listHopByHopFields(headers: ReadonlyMap<string, FieldValue>): ReadonlySet<string> {
+    return new Set([...HOP_BY_HOP_FIELDS, ...listConnectionOptions(headers)]);
+}
+
+function isEndToEndField(name: string, hopByHopFields: ReadonlySet<string>): boolean {
+    return !hopByHopFields.has(name);
 }

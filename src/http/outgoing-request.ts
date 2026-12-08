@@ -1,8 +1,9 @@
 import { CRLF, HEAD_ENCODING, HEAD_TERMINATOR, HEADER, HTTP_VERSION, METHOD, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
 
 const EMPTY_BODY_LENGTH = 0;
-// O enquadramento é sempre calculado aqui, a partir do corpo: um valor vindo de quem chama poderia mentir.
-const FRAMING_HEADERS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING]);
+// RFC 9112 §6.3: os campos que determinam o tamanho do corpo. São sempre calculados aqui, a partir do corpo:
+// um valor vindo de quem chama poderia mentir.
+const BODY_LENGTH_FIELDS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING]);
 // RFC 9110 §8.6: métodos que definem um significado para o corpo levam Content-Length mesmo com o corpo vazio.
 const METHODS_WITH_CONTENT: ReadonlySet<string> = new Set([METHOD.POST, METHOD.PUT, METHOD.PATCH]);
 
@@ -24,8 +25,12 @@ export function serializeRequest(request: OutgoingRequest): Buffer {
 }
 
 function buildHeaders(request: OutgoingRequest): [string, string][] {
-    const headers = [...request.headers].filter(([name]) => !FRAMING_HEADERS.has(name));
+    const headers = [...request.headers].filter(([name]) => isCallerDefinedField(name));
     return needsContentLength(request) ? [...headers, [HEADER.CONTENT_LENGTH, String(request.body.length)]] : headers;
+}
+
+function isCallerDefinedField(name: string): boolean {
+    return !BODY_LENGTH_FIELDS.has(name);
 }
 
 // Sem Content-Length nem Transfer-Encoding, o corpo de uma requisição tem tamanho zero (RFC 9112 §6.3).

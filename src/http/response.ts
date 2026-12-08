@@ -4,8 +4,9 @@ import type { FieldValue } from "./fields.js";
 import { reasonPhraseOf } from "./status.js";
 
 const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
-// Descrevem o enquadramento da mensagem: um valor errado vindo da aplicação dessincronizaria a conexão.
-const FRAMING_HEADERS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING, HEADER.CONNECTION]);
+// Enquadramento e persistência são sempre definidos pelo servidor: um valor errado vindo da aplicação
+// dessincronizaria a conexão.
+const SERVER_DEFINED_FIELDS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING, HEADER.CONNECTION]);
 
 // Corpo grande demais para a memória: o tamanho é conhecido de antemão (Content-Length), e os bytes
 // só são lidos quando chega a hora de enviá-los.
@@ -67,7 +68,7 @@ function defaultHeaders(body: ResponseBody): [string, FieldValue][] {
 }
 
 function isApplicationHeader(name: string): boolean {
-    return !FRAMING_HEADERS.has(name);
+    return !SERVER_DEFINED_FIELDS.has(name);
 }
 
 // Um campo com vários valores sai numa linha por valor, na ordem em que foram dados.
