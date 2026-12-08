@@ -1,6 +1,7 @@
 import type net from "node:net";
 import { LF, METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
+import type { RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
@@ -8,7 +9,6 @@ import type { HttpResponse } from "./http/response.js";
 import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
-import { route } from "./router.js";
 
 export interface ConnectionTimeouts {
     idleMs: number;
@@ -21,6 +21,12 @@ export const DEFAULT_TIMEOUTS: ConnectionTimeouts = {
     // Prazo para a requisição chegar inteira desde o primeiro byte; barra quem envia devagar de propósito (slowloris).
     requestMs: 30_000,
 };
+
+// O que a conexão precisa saber de fora: quem atende as requisições e quanto tempo esperar pelo cliente.
+export interface ConnectionSettings {
+    handle: RequestHandler;
+    timeouts: ConnectionTimeouts;
+}
 
 const REQUEST_TIMEOUT: ProtocolError = {
     status: STATUS_CODE.REQUEST_TIMEOUT,
@@ -44,13 +50,13 @@ export class HttpConnection {
 
     constructor(
         private readonly socket: net.Socket,
-        private readonly timeouts: ConnectionTimeouts,
+        private readonly settings: ConnectionSettings,
     ) {
         this.responseWriter = new ResponseWriter(socket);
     }
 
     start(): void {
-        this.socket.setTimeout(this.timeouts.idleMs);
+        this.socket.setTimeout(this.settings.timeouts.idleMs);
         this.socket.on("data", (chunk: Buffer) => this.receive(chunk));
         this.socket.on("timeout", () => this.closeIdleConnection());
         this.socket.on("close", () => this.stopRequestTimer());
@@ -96,7 +102,7 @@ export class HttpConnection {
 
     private async respond(request: HttpRequest): Promise<void> {
         console.log(`${request.method} ${request.target}`);
-        const response = await routeSafely(request);
+        const response = await handleSafely(this.settings.handle, request);
         await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
     }
 
@@ -146,7 +152,7 @@ export class HttpConnection {
     // O prazo só é iniciado, nunca renovado, a cada pedaço: renovar deixaria um cliente lento adiá-lo para sempre.
     private startRequestTimerIfWaiting(): void {
         if (this.shouldStartRequestTimer()) {
-            this.requestTimer = setTimeout(() => this.rejectAndClose(REQUEST_TIMEOUT), this.timeouts.requestMs);
+            this.requestTimer = setTimeout(() => this.rejectAndClose(REQUEST_TIMEOUT), this.settings.timeouts.requestMs);
         }
     }
 
@@ -171,9 +177,9 @@ function chooseWriteOptions(request: HttpRequest): WriteOptions {
 
 // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
 // da conexão continua íntegro e ela pode seguir aberta.
-async function routeSafely(request: HttpRequest): Promise<HttpResponse> {
+async function handleSafely(handle: RequestHandler, request: HttpRequest): Promise<HttpResponse> {
     try {
-        return await route(request);
+        return await handle(request);
     } catch (error) {
         return logAndBuildInternalError(error);
     }

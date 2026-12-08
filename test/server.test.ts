@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import type net from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
+import { route } from "../src/router.js";
 import { createHttpServer } from "../src/server.js";
 import { serializeChunk, serializeChunkedBody } from "./support/chunked.js";
 import { HOST, rawRequest } from "./support/http-request.js";
@@ -20,7 +21,7 @@ let port: number;
 
 beforeAll(async () => {
   silenceServerLogs();
-  server = createHttpServer();
+  server = createHttpServer(route);
   port = await listenOnFreePort(server);
 });
 

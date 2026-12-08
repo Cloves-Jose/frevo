@@ -1,4 +1,5 @@
 import { HEADER, LF, METHOD } from "./constants.js";
+import type { RequestHandler } from "./handler.js";
 import type { HttpRequest } from "./request.js";
 import type { HttpResponse } from "./response.js";
 import { STATUS_CODE } from "./status.js";
@@ -12,7 +13,6 @@ const NO_MATCHES = 0;
 
 export type RouteParams = ReadonlyMap<string, string>;
 export type RouteHandler = (request: HttpRequest, params: RouteParams) => HttpResponse | Promise<HttpResponse>;
-export type Router = (request: HttpRequest) => Promise<HttpResponse>;
 
 export interface Route {
     method: string;
@@ -30,7 +30,7 @@ interface RouteMatch {
 }
 
 // As rotas são testadas na ordem em que foram declaradas: quando duas casam com o mesmo caminho, vence a primeira.
-export function createRouter(routes: readonly Route[]): Router {
+export function createRouter(routes: readonly Route[]): RequestHandler {
     const compiledRoutes = routes.map(compileRoute);
     return async (request) => dispatch(compiledRoutes, request);
 }
