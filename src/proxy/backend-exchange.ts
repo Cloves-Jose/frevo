@@ -24,11 +24,23 @@ const PARSE_FAILURE_ERRORS: ReadonlyMap<number, ProxyErrorType> = new Map([
     [STATUS_CODE.CONTENT_TOO_LARGE, PROXY_ERROR.HTTP_RESPONSE_BODY_SIZE],
     [STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE, PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE],
 ]);
+// Dois prazos, porque são duas esperas diferentes: a conexão que não abre é um backend inalcançável, e a requisição
+// pode ir para outro; a resposta que não chega é um backend lento, que talvez já esteja processando a requisição.
+export interface BackendTimeouts {
+    // Quanto esperar o handshake. Curto: na máquina local, uma conexão abre em milissegundos ou não abre.
+    connectMs: number;
+    // Quanto tempo o backend pode ficar sem enviar nada, da conexão aberta até o último byte da resposta.
+    responseMs: number;
+}
+
+// O prazo de resposta é o padrão de proxies conhecidos: folgado para um backend em desenvolvimento, que pode estar
+// recompilando, e curto o bastante para o cliente não ficar preso a um backend travado.
+export const DEFAULT_BACKEND_TIMEOUTS: BackendTimeouts = { connectMs: 5_000, responseMs: 30_000 };
+
 // O que a troca com o backend precisa saber: a quem se conectar e quanto esperar.
 export interface ExchangeSettings {
     backend: BackendAddress;
-    // Quanto tempo o backend pode ficar sem enviar nada, da conexão até o último byte da resposta.
-    timeoutMs: number;
+    timeouts: BackendTimeouts;
 }
 
 // O que vai pela conexão, e o método, de que depende o fim do corpo da resposta (a resposta a HEAD não tem corpo).
@@ -65,9 +77,8 @@ class BackendExchange {
         private readonly settings: ExchangeSettings,
         private readonly settle: SettleExchange,
     ) {
-        this.socket = net.connect(settings.backend.port, settings.backend.host, () => {
-            this.connected = true;
-        });
+        this.socket = net.connect(settings.backend.port, settings.backend.host, () => this.startWaitingForResponse());
+        this.socket.setTimeout(settings.timeouts.connectMs);
         this.finishOnFailure();
     }
 
@@ -78,10 +89,16 @@ class BackendExchange {
         this.socket.write(request.bytes);
     }
 
+    // Com a conexão aberta, o prazo do socket deixa de ser o do handshake e passa a ser o da resposta.
+    private startWaitingForResponse(): void {
+        this.connected = true;
+        this.socket.setTimeout(this.settings.timeouts.responseMs);
+    }
+
     // Registrado junto com a conexão, e não no send: desde o connect, toda troca tem um desfecho garantido, e um
     // erro de conexão nunca fica sem ouvinte (o que derrubaria o processo).
     private finishOnFailure(): void {
-        this.socket.setTimeout(this.settings.timeoutMs, () => this.finishWithFailure(describeTimeout(this.settings)));
+        this.socket.on("timeout", () => this.finishWithFailure(this.describeTimeout()));
         this.socket.on("error", (error) => this.finishWithFailure(describeConnectionError(error, this.settings.backend)));
         this.socket.on("close", () => this.finishWithFailure(describeUnexpectedClose(this.settings.backend)));
     }
@@ -107,6 +124,12 @@ class BackendExchange {
         } else {
             this.finishWithFailure(describeUnreadableResponse(this.settings.backend, result.error));
         }
+    }
+
+    // O mesmo evento "timeout" serve aos dois prazos: o que já aconteceu com a conexão diz qual deles acabou.
+    private describeTimeout(): BackendFailure {
+        const { backend, timeouts } = this.settings;
+        return this.connected ? describeResponseTimeout(backend, timeouts.responseMs) : describeConnectTimeout(backend, timeouts.connectMs);
     }
 
     private finishWithFailure(error: BackendFailure): void {
@@ -154,7 +177,13 @@ function describeFailure(backend: BackendAddress, { problem, error }: BackendPro
 }
 
 // O 504 diz de quem foi a demora: o proxy desistiu de esperar, e o problema está no backend, não no cliente.
-function describeTimeout(settings: ExchangeSettings): BackendFailure {
-    const message = `O backend em ${serializeAuthority(settings.backend)} ficou ${settings.timeoutMs} ms sem responder`;
-    return { status: STATUS_CODE.GATEWAY_TIMEOUT, message, error: PROXY_ERROR.HTTP_RESPONSE_TIMEOUT, nextHop: settings.backend };
+function describeResponseTimeout(backend: BackendAddress, timeoutMs: number): BackendFailure {
+    const message = `O backend em ${serializeAuthority(backend)} ficou ${timeoutMs} ms sem responder`;
+    return { status: STATUS_CODE.GATEWAY_TIMEOUT, message, error: PROXY_ERROR.HTTP_RESPONSE_TIMEOUT, nextHop: backend };
+}
+
+// Sem a conexão aberta, nada foi enviado: o backend sai do rodízio, e a requisição vai para outro.
+export function describeConnectTimeout(backend: BackendAddress, timeoutMs: number): BackendFailure {
+    const message = `O backend em ${serializeAuthority(backend)} não aceitou a conexão em ${timeoutMs} ms`;
+    return { status: STATUS_CODE.GATEWAY_TIMEOUT, message, error: PROXY_ERROR.CONNECTION_TIMEOUT, nextHop: backend };
 }

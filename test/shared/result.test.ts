@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { combineResults, fail, succeed } from "../../src/shared/result.js";
+import { combineNamedResults, combineResults, fail, succeed } from "../../src/shared/result.js";
 
 describe("combineResults", () => {
   it("junta os valores, na ordem, quando todos os resultados são sucesso", () => {
@@ -12,5 +12,15 @@ describe("combineResults", () => {
 
   it("devolve sucesso com lista vazia quando não há resultados", () => {
     expect(combineResults([])).toEqual(succeed([]));
+  });
+});
+
+describe("combineNamedResults", () => {
+  it("junta os valores nas mesmas chaves quando nenhum falhou", () => {
+    expect(combineNamedResults({ port: succeed(3000), host: succeed("localhost") })).toEqual({ ok: true, value: { port: 3000, host: "localhost" } });
+  });
+
+  it("devolve a primeira falha, na ordem das chaves", () => {
+    expect(combineNamedResults({ port: fail("porta"), host: succeed("localhost"), path: fail("caminho") })).toEqual({ ok: false, error: "porta" });
   });
 });

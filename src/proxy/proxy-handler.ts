@@ -8,7 +8,7 @@ import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
-import { exchangeWithBackend, type BackendRequest, type ExchangeFailure, type ExchangeResult } from "./backend-exchange.js";
+import { exchangeWithBackend, type BackendRequest, type BackendTimeouts, type ExchangeFailure, type ExchangeResult } from "./backend-exchange.js";
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import type { BackendLease, LoadBalancer } from "./load-balancer.js";
@@ -22,15 +22,11 @@ import {
     type GeneratedStatus,
 } from "./proxy-status.js";
 
-// O mesmo prazo de leitura padrão de proxies conhecidos: folgado para um backend em desenvolvimento, que
-// pode estar recompilando, e curto o bastante para o cliente não ficar preso a um backend travado.
-export const DEFAULT_BACKEND_TIMEOUT_MS = 30_000;
-
 export interface ProxySettings {
     balancer: LoadBalancer;
     // A mesma saúde que o balanceador consulta: o handler a atualiza quando um backend não aceita a conexão.
     health: BackendHealth;
-    timeoutMs: number;
+    timeouts: BackendTimeouts;
     rewritePath: PathRewrite;
 }
 
@@ -80,7 +76,7 @@ class Forwarding {
     }
 
     private exchangeWith(backend: BackendAddress): Promise<ExchangeResult> {
-        return exchangeWithBackend({ backend, timeoutMs: this.settings.timeoutMs }, this.prepare(backend));
+        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts }, this.prepare(backend));
     }
 
     private retryWithout(failure: ExchangeFailure): Promise<ForwardResult> {

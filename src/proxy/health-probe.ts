@@ -1,7 +1,7 @@
 import net from "node:net";
 import { fail, succeed, type Result } from "../shared/result.js";
-import { serializeAuthority, type BackendAddress } from "./backend-address.js";
-import { describeConnectionError } from "./backend-exchange.js";
+import type { BackendAddress } from "./backend-address.js";
+import { describeConnectionError, describeConnectTimeout } from "./backend-exchange.js";
 import type { BackendHealth } from "./backend-health.js";
 
 export interface ProbeSettings {
@@ -77,11 +77,7 @@ async function closingAfterward(socket: net.Socket, use: (socket: net.Socket) =>
 function waitForConnection(socket: net.Socket, target: ProbeTarget): Promise<ProbeResult> {
     return new Promise((settle) => {
         socket.once("connect", () => settle(succeed(undefined)));
-        socket.setTimeout(target.timeoutMs, () => settle(fail(describeProbeTimeout(target))));
+        socket.setTimeout(target.timeoutMs, () => settle(fail(describeConnectTimeout(target.backend, target.timeoutMs).message)));
         socket.on("error", (error) => settle(fail(describeConnectionError(error, target.backend).message)));
     });
-}
-
-function describeProbeTimeout(target: ProbeTarget): string {
-    return `O backend em ${serializeAuthority(target.backend)} não aceitou a conexão em ${target.timeoutMs} ms`;
 }

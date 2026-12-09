@@ -57,6 +57,14 @@ describe("parseCommandLine", () => {
     expect((await handle(buildRequest(), CLIENT)).status).toBe(429);
   });
 
+  it("sem --timeout, espera a resposta do backend por 30 s", () => {
+    expect(proxyOptionsOf(["--target", "3000"]).responseTimeoutMs).toBe(30_000);
+  });
+
+  it("lê do --timeout o prazo de resposta", () => {
+    expect(proxyOptionsOf(["--target", "3000", "--timeout", "5m"]).responseTimeoutMs).toBe(300_000);
+  });
+
   it("sugere o --target quando o endereço vem sem ele", () => {
     expect(parseCommandLine(["localhost:3000"])).toEqual({
       ok: false,
@@ -79,6 +87,9 @@ describe("parseCommandLine", () => {
     { scenario: "um --rate-limit sem limite", args: ["--target", "3000", "--rate-limit"], message: "Falta o valor depois de --rate-limit" },
     { scenario: "um --rate-limit sem --target", args: ["--rate-limit", "10/s"], message: "O --rate-limit só vale para um backend" },
     { scenario: "um limite inválido", args: ["--target", "3000", "--rate-limit", "10"], message: 'Limite inválido: "10"' },
+    { scenario: "um --timeout sem duração", args: ["--target", "3000", "--timeout"], message: "Falta o valor depois de --timeout" },
+    { scenario: "um --timeout sem --target", args: ["--timeout", "5m"], message: "O --timeout só vale para um backend" },
+    { scenario: "uma duração inválida", args: ["--target", "3000", "--timeout", "5"], message: 'Duração inválida: "5"' },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
   ])("recusa $scenario", ({ args, message }) => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
