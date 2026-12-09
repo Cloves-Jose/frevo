@@ -73,6 +73,30 @@ describe("least-connections", () => {
   });
 });
 
+describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s contando as requisições em andamento", (strategy) => {
+  it("conta o backend emprestado até ele ser devolvido", () => {
+    const { balancer } = balance(strategy, [FIRST, SECOND]);
+    const [first] = holdBackends(balancer, 1);
+    const counted = balancer.countInFlight(FIRST);
+    first?.release();
+
+    expect([counted, balancer.countInFlight(FIRST)]).toEqual([1, 0]);
+  });
+
+  it("conta zero para um backend que nunca foi emprestado", () => {
+    expect(balance(strategy, [FIRST, SECOND]).balancer.countInFlight(SECOND)).toBe(0);
+  });
+
+  it("conta só uma vez o mesmo empréstimo devolvido duas vezes", () => {
+    const { balancer } = balance(strategy, [FIRST]);
+    const [first] = holdBackends(balancer, 2);
+    first?.release();
+    first?.release();
+
+    expect(balancer.countInFlight(FIRST)).toBe(1);
+  });
+});
+
 describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s com um backend fora do rodízio", (strategy) => {
   beforeAll(() => {
     silenceServerLogs();

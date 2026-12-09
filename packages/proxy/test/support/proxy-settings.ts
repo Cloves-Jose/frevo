@@ -27,9 +27,9 @@ export function settingsWith(balancer: LoadBalancer): ProxySettings {
   return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH };
 }
 
-// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
+// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido. Não conta os empréstimos.
 export function lendingOnce(port: number, release: () => void): LoadBalancer {
-  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }) };
+  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }), countInFlight: () => 0 };
 }
 
 function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {

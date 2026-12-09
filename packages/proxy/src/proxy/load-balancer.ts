@@ -15,6 +15,8 @@ export interface LoadBalancer {
     // Consome a vez: duas chamadas seguidas podem emprestar backends diferentes. Sem nenhum backend de pé, a
     // falha explica por que cada um está fora.
     acquire(): Result<BackendLease, string>;
+    // Quantas requisições estão com o backend agora: emprestado, e ainda não devolvido. Vale para toda estratégia.
+    countInFlight(backend: BackendAddress): number;
 }
 
 // A escolha da estratégia acontece só aqui: quem pede um backend não sabe qual delas o emprestou.
@@ -22,7 +24,6 @@ const BALANCING_STRATEGIES = {
     "round-robin": (health: BackendHealth): LoadBalancer => new RoundRobin(health),
     "least-connections": (health: BackendHealth): LoadBalancer => new LeastConnections(health),
 };
-const NOTHING_TO_RELEASE = (): void => undefined;
 const IDLE = 0;
 const ONE_MORE = 1;
 const ONE_LESS = -1;
@@ -49,8 +50,10 @@ function describeUnknownStrategy(name: string): string {
     return `Estratégia de balanceamento desconhecida: "${name}". Use ${Object.keys(BALANCING_STRATEGIES).join(" ou ")}`;
 }
 
-// Cada backend recebe uma requisição, em rodízio. Com um backend só, é sempre ele.
-class RoundRobin implements LoadBalancer {
+// O que as estratégias têm em comum: emprestam um backend de pé, na ordem de vez, e contam os empréstimos em
+// andamento. Cada uma só decide qual backend da ordem emprestar.
+abstract class LendingBalancer implements LoadBalancer {
+    protected readonly inFlight = new InFlightRequests();
     private readonly rotation: Rotation;
 
     constructor(health: BackendHealth) {
@@ -59,42 +62,49 @@ class RoundRobin implements LoadBalancer {
 
     acquire(): Result<BackendLease, string> {
         const order = this.rotation.takeTurn();
-        return order.ok ? succeed({ backend: order.value[0], release: NOTHING_TO_RELEASE }) : order;
+        return order.ok ? succeed(this.inFlight.lend(this.choose(order.value))) : order;
+    }
+
+    countInFlight(backend: BackendAddress): number {
+        return this.inFlight.countOf(backend);
+    }
+
+    protected abstract choose(order: BackendList): BackendAddress;
+}
+
+// Cada backend recebe uma requisição, em rodízio. Com um backend só, é sempre ele.
+class RoundRobin extends LendingBalancer {
+    protected choose(order: BackendList): BackendAddress {
+        return order[0];
     }
 }
 
 // O backend com menos requisições em andamento (com uma conexão por requisição, são as conexões abertas com ele).
 // No empate, vale a ordem de vez: requisições uma de cada vez, o comum em desenvolvimento, deixam todos os backends
 // com zero, e sem o desempate iriam sempre para o primeiro.
-class LeastConnections implements LoadBalancer {
-    private readonly rotation: Rotation;
-    private readonly inFlight = new Map<BackendAddress, number>();
-
-    constructor(health: BackendHealth) {
-        this.rotation = new Rotation(health);
-    }
-
-    acquire(): Result<BackendLease, string> {
-        const order = this.rotation.takeTurn();
-        return order.ok ? succeed(this.lend(this.findLeastBusy(order.value))) : order;
-    }
-
-    private lend(backend: BackendAddress): BackendLease {
-        this.countInFlight(backend, ONE_MORE);
-        return { backend, release: releaseOnce(() => this.countInFlight(backend, ONE_LESS)) };
-    }
-
+class LeastConnections extends LendingBalancer {
     // O "menor que" estrito mantém, no empate, o backend que vem antes na ordem de vez.
-    private findLeastBusy(order: BackendList): BackendAddress {
-        return order.reduce((leastBusy, candidate) => (this.inFlightOf(candidate) < this.inFlightOf(leastBusy) ? candidate : leastBusy));
+    protected choose(order: BackendList): BackendAddress {
+        return order.reduce((leastBusy, candidate) => (this.countInFlight(candidate) < this.countInFlight(leastBusy) ? candidate : leastBusy));
+    }
+}
+
+// Requisições em andamento por backend: um empréstimo conta até ser devolvido. Inclui streams e WebSockets abertos,
+// que só devolvem o backend quando terminam.
+class InFlightRequests {
+    private readonly counts = new Map<BackendAddress, number>();
+
+    lend(backend: BackendAddress): BackendLease {
+        this.change(backend, ONE_MORE);
+        return { backend, release: releaseOnce(() => this.change(backend, ONE_LESS)) };
     }
 
-    private countInFlight(backend: BackendAddress, change: number): void {
-        this.inFlight.set(backend, this.inFlightOf(backend) + change);
+    countOf(backend: BackendAddress): number {
+        return this.counts.get(backend) ?? IDLE;
     }
 
-    private inFlightOf(backend: BackendAddress): number {
-        return this.inFlight.get(backend) ?? IDLE;
+    private change(backend: BackendAddress, difference: number): void {
+        this.counts.set(backend, this.countOf(backend) + difference);
     }
 }
 
