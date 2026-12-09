@@ -1,19 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { TokenBucket, type Clock, type RateLimit } from "../../src/proxy/token-bucket.js";
+import { TokenBucket, type RateLimit } from "../../src/proxy/token-bucket.js";
+import { ManualClock } from "../support/manual-clock.js";
 
 // Duas requisições de uma vez, repostas a uma por segundo.
 const TWO_THEN_ONE_PER_SECOND: RateLimit = { capacity: 2, refillPerSecond: 1 };
-
-// Um relógio que só anda quando o teste manda: nada de esperar o tempo passar de verdade.
-class ManualClock {
-  private now = 0;
-
-  readonly read: Clock = () => this.now;
-
-  advance(ms: number): void {
-    this.now += ms;
-  }
-}
 
 describe("TokenBucket", () => {
   it("começa cheio: aceita uma rajada do tamanho da capacidade", () => {

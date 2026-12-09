@@ -1,0 +1,98 @@
+import { HEADER, LF } from "../http/constants.js";
+import type { RequestHandler } from "../http/handler.js";
+import type { HttpResponse } from "../http/response.js";
+import { STATUS_CODE } from "../http/status.js";
+import { fail, type Result } from "../shared/result.js";
+import { MONOTONIC_CLOCK, MS_PER_SECOND, TokenBucket, type Clock, type RateLimit } from "./token-bucket.js";
+
+// Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não.
+export type RateLimiting = (handle: RequestHandler) => RequestHandler;
+
+// O padrão: em desenvolvimento, um limite que ninguém pediu seria só uma surpresa.
+export const UNLIMITED: RateLimiting = (handle) => handle;
+
+// O que o proxy responde a um cliente sem fichas: em quantos segundos tentar de novo, e por quê.
+export interface Rejection {
+    retryAfterSeconds: number;
+    message: string;
+}
+
+export function limitRateTo(limit: RateLimit, clock: Clock = MONOTONIC_CLOCK): RateLimiting {
+    return (handle) => limitRate(handle, new RateLimiter(limit, clock));
+}
+
+// O 429 sai do proxy, antes de encaminhar: a requisição recusada nunca chega ao backend.
+function limitRate(handle: RequestHandler, limiter: RateLimiter): RequestHandler {
+    return async (request, client) => {
+        const token = limiter.take(client.remoteAddress);
+        return token.ok ? handle(request, client) : logAndBuildTooManyRequests(token.error);
+    };
+}
+
+// RFC 6585 §4: o Retry-After diz ao cliente quando a próxima ficha estará no balde.
+function logAndBuildTooManyRequests(rejection: Rejection): HttpResponse {
+    console.warn(`Resposta ${STATUS_CODE.TOO_MANY_REQUESTS} do proxy:`, rejection.message);
+    const headers = new Map([[HEADER.RETRY_AFTER, String(rejection.retryAfterSeconds)]]);
+    return { status: STATUS_CODE.TOO_MANY_REQUESTS, headers, body: rejection.message + LF };
+}
+
+// Um balde por cliente, identificado pelo endereço da conexão TCP, e não pelo X-Forwarded-For, que o cliente poderia
+// forjar para ganhar um balde novo a cada requisição.
+export class RateLimiter {
+    private readonly buckets = new Map<string, TokenBucket>();
+    private sweptAt: number;
+
+    constructor(
+        private readonly limit: RateLimit,
+        private readonly clock: Clock,
+    ) {
+        this.sweptAt = clock();
+    }
+
+    take(client: string): Result<void, Rejection> {
+        this.forgetFullBucketsPeriodically();
+        const token = this.findOrCreateBucket(client).take();
+        return token.ok ? token : fail(this.describeRejection(token.error));
+    }
+
+    // Quantos clientes têm um balde guardado: os que pediram algo desde que o balde deles encheu pela última vez.
+    countTrackedClients(): number {
+        return this.buckets.size;
+    }
+
+    private findOrCreateBucket(client: string): TokenBucket {
+        const bucket = this.buckets.get(client) ?? new TokenBucket(this.limit, this.clock);
+        this.buckets.set(client, bucket);
+        return bucket;
+    }
+
+    // Sem a limpeza, o mapa cresceria com cada cliente que já passou por aqui. Um balde cheio é igual a um novo, e
+    // a cada intervalo de uma reposição completa, todo balde que não foi usado nele já encheu.
+    private forgetFullBucketsPeriodically(): void {
+        const now = this.clock();
+        if (now - this.sweptAt >= this.msToRefillCompletely()) {
+            this.forgetFullBuckets(now);
+        }
+    }
+
+    private forgetFullBuckets(now: number): void {
+        this.sweptAt = now;
+        for (const [client, bucket] of this.buckets) {
+            if (bucket.isFull()) {
+                this.buckets.delete(client);
+            }
+        }
+    }
+
+    private msToRefillCompletely(): number {
+        return (this.limit.capacity / this.limit.refillPerSecond) * MS_PER_SECOND;
+    }
+
+    private describeRejection(msUntilNextToken: number): Rejection {
+        const retryAfterSeconds = Math.ceil(msUntilNextToken / MS_PER_SECOND);
+        const message =
+            `O frevo recusou a requisição antes de encaminhá-la: o limite de requisições (${this.limit.capacity} de uma vez) ` +
+            `foi atingido. Tente de novo em ${retryAfterSeconds} s`;
+        return { retryAfterSeconds, message };
+    }
+}
