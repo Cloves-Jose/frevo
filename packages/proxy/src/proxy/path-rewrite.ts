@@ -10,8 +10,9 @@ const PREFIX_PATTERN = /^(\/[^/?#\s]+)+\/?$/;
 // O prefixo só casa se terminar num limite de segmento: "/api" casa com "/api/users", mas não com "/apis".
 const SEGMENT_BOUNDARIES: ReadonlySet<string> = new Set([END_OF_TARGET, PATH_SEPARATOR, QUERY_SEPARATOR]);
 
-// Decidida uma vez, na partida: o handler só a aplica, sem perguntar a cada requisição se há reescrita.
-export type PathRewrite = (request: OutgoingRequest) => OutgoingRequest;
+// Decidida uma vez, na partida: o handler só a aplica, sem perguntar a cada requisição se há reescrita. O prefixo
+// removido acompanha a função, para a configuração mostrada no painel.
+export type PathRewrite = ((request: OutgoingRequest) => OutgoingRequest) & { readonly strippedPrefix?: string };
 
 export const KEEP_PATH: PathRewrite = (request) => request;
 
@@ -22,7 +23,7 @@ export function createPrefixStripper(text: string): Result<PathRewrite, string> 
     }
 
     const prefix = withoutTrailingSlash(text);
-    return succeed((request) => stripPrefix(request, prefix));
+    return succeed(Object.assign((request: OutgoingRequest) => stripPrefix(request, prefix), { strippedPrefix: prefix }));
 }
 
 function withoutTrailingSlash(text: string): string {
