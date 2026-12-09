@@ -18,14 +18,14 @@ if (!commandLine.ok) {
 const server = createHttpServer(chooseRequestHandler(commandLine.value));
 server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
 
-// Com um backend, o frevo é um reverse proxy para ele; sem, atende as rotas da própria aplicação.
+// Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
 function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     if (proxy === undefined) {
         return route;
     }
 
-    console.log(`Encaminhando para ${describeBackend(proxy.backend)}`);
-    const balancer = createRoundRobin([proxy.backend]);
+    console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")}`);
+    const balancer = createRoundRobin(proxy.backends);
     return createProxyHandler({ balancer, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
 }
 

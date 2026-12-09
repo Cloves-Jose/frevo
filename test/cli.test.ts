@@ -8,7 +8,14 @@ describe("parseCommandLine", () => {
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
-    expect(proxyOptionsOf(args).backend).toEqual({ host: "localhost", port: 3000 });
+    expect(proxyOptionsOf(args).backends).toEqual([{ host: "localhost", port: 3000 }]);
+  });
+
+  it("lê um backend de cada --target repetido, na ordem", () => {
+    expect(proxyOptionsOf(["--target", "3000", "--target", "localhost:3001"]).backends).toEqual([
+      { host: "localhost", port: 3000 },
+      { host: "localhost", port: 3001 },
+    ]);
   });
 
   it("sem --strip-prefix, mantém o caminho", () => {
@@ -34,6 +41,7 @@ describe("parseCommandLine", () => {
 
   it.each([
     { scenario: "um --target sem endereço", args: ["--target"], message: "Falta o valor depois de --target" },
+    { scenario: "um segundo --target sem endereço", args: ["--target", "3000", "--target"], message: "Falta o valor depois de --target" },
     { scenario: "um --strip-prefix sem prefixo", args: ["--target", "3000", "--strip-prefix"], message: "Falta o valor depois de --strip-prefix" },
     { scenario: "um --strip-prefix sem --target", args: ["--strip-prefix", "/api"], message: "só vale para um backend" },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
@@ -41,8 +49,11 @@ describe("parseCommandLine", () => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
   });
 
-  it("repassa a recusa de um endereço inválido", () => {
-    expect(parseCommandLine(["--target", "https://localhost:3000"]).ok).toBe(false);
+  it.each([
+    { scenario: "o único backend", args: ["--target", "https://localhost:3000"] },
+    { scenario: "um dos backends", args: ["--target", "3000", "--target", "https://localhost:3000"] },
+  ])("repassa a recusa do endereço inválido de $scenario", ({ args }) => {
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining('"https://localhost:3000"') });
   });
 });
 

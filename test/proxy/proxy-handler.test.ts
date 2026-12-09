@@ -22,7 +22,7 @@ import {
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
 import { stripperOf } from "../support/path-rewrite.js";
-import { sendRaw } from "../support/tcp-client.js";
+import { converse, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
 // Curto para que o teste de timeout não espere os 30 s de produção.
@@ -33,6 +33,7 @@ const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
 
 let backend: FakeBackend | undefined;
+let secondBackend: FakeBackend | undefined;
 
 beforeAll(() => {
   silenceServerLogs();
@@ -40,7 +41,9 @@ beforeAll(() => {
 
 afterEach(async () => {
   await backend?.close();
+  await secondBackend?.close();
   backend = undefined;
+  secondBackend = undefined;
 });
 
 describe("createProxyHandler", () => {
@@ -187,6 +190,17 @@ describe("frevo como reverse proxy", () => {
     expect(receivedByBackend().headers.get("x-forwarded-for")).toBe(LOCALHOST);
   });
 
+  it("distribui as requisições entre os backends em rodízio", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    secondBackend = await startFakeBackend(replyWith(CREATED));
+    const balancer = createRoundRobin([{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
+    const proxy = createHttpServer(createProxyHandler(settingsWith(balancer)));
+
+    await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));
+
+    expect([backend.received.length, secondBackend.received.length]).toEqual([2, 1]);
+  });
+
   it("entrega ao backend o caminho sem o prefixo removido", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port, stripperOf("/api"))));
@@ -233,6 +247,16 @@ async function sendThrough(proxy: net.Server, raw: Buffer): Promise<string> {
   const port = await listenOnFreePort(proxy);
   try {
     return await sendRaw(port, raw);
+  } finally {
+    await closeServer(proxy);
+  }
+}
+
+// Várias requisições na mesma conexão: o converse espera uma resposta para cada uma antes de fechar.
+async function sendAllThrough(proxy: net.Server, requests: Buffer[]): Promise<void> {
+  const port = await listenOnFreePort(proxy);
+  try {
+    await converse({ port, pieces: [Buffer.concat(requests).toString()], expectedResponses: requests.length });
   } finally {
     await closeServer(proxy);
   }
