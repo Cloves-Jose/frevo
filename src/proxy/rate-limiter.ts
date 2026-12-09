@@ -3,6 +3,7 @@ import type { RequestHandler } from "../http/handler.js";
 import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { fail, succeed, type Result } from "../shared/result.js";
+import { PROXY_ERROR, serializeGeneratedStatus } from "./proxy-status.js";
 import { MONOTONIC_CLOCK, MS_PER_SECOND, TokenBucket, type Clock, type RateLimit } from "./token-bucket.js";
 
 // O período de cada unidade aceita no limite, em segundos.
@@ -59,7 +60,10 @@ function limitRate(handle: RequestHandler, limiter: RateLimiter): RequestHandler
 // RFC 6585 §4: o Retry-After diz ao cliente quando a próxima ficha estará no balde.
 function logAndBuildTooManyRequests(rejection: Rejection): HttpResponse {
     console.warn(`Resposta ${STATUS_CODE.TOO_MANY_REQUESTS} do proxy:`, rejection.message);
-    const headers = new Map([[HEADER.RETRY_AFTER, String(rejection.retryAfterSeconds)]]);
+    const headers = new Map([
+        [HEADER.RETRY_AFTER, String(rejection.retryAfterSeconds)],
+        [HEADER.PROXY_STATUS, serializeGeneratedStatus({ error: PROXY_ERROR.HTTP_REQUEST_DENIED })],
+    ]);
     return { status: STATUS_CODE.TOO_MANY_REQUESTS, headers, body: rejection.message + LF };
 }
 

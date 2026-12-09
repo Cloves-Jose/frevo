@@ -5,6 +5,7 @@ import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
+import type { BackendTimeouts } from "../../src/proxy/backend-exchange.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { createLoadBalancer, type BalancingStrategy, type LoadBalancer } from "../../src/proxy/load-balancer.js";
 import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
@@ -29,13 +30,16 @@ import { stripperOf } from "../support/path-rewrite.js";
 import { converse, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
-// Curto para que o teste de timeout não espere os 30 s de produção.
-const SHORT_BACKEND_TIMEOUT_MS = 100;
+// Curtos para que os testes de timeout não esperem os 5 s e os 30 s de produção.
+const SHORT_TIMEOUTS: BackendTimeouts = { connectMs: 100, responseMs: 100 };
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 // Só para preencher a saúde nos testes com um balanceador próprio: nenhuma conexão é aberta com ele.
 const UNUSED_BACKEND: BackendAddress = { host: LOCALHOST, port: 1 };
+// 192.0.2.0/24 é reservado para documentação (RFC 5737) e não é roteado: o SYN fica sem resposta, como num host fora da
+// rede. Numa máquina sem rota padrão, a conexão falha na hora; nos dois casos, o backend é inalcançável.
+const UNROUTABLE_BACKEND: BackendAddress = { host: "192.0.2.1", port: 80 };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
 
 let backend: FakeBackend | undefined;
@@ -108,7 +112,7 @@ describe("createProxyHandler", () => {
     it("não repassa os campos da conexão com o backend", async () => {
       const response = rawResponse(["HTTP/1.1 200 OK", "Connection: keep-alive", "Keep-Alive: timeout=5", "Content-Length: 0"]);
 
-      expect([...headersOf(await proxyTo(replyWith(response))).keys()]).toEqual(["content-length"]);
+      expect([...headersOf(await proxyTo(replyWith(response))).keys()]).toEqual(["content-length", "proxy-status"]);
     });
 
     it("entrega o corpo chunked já decodificado", async () => {
@@ -143,6 +147,71 @@ describe("createProxyHandler", () => {
 `,
       );
     });
+  });
+});
+
+describe("createProxyHandler e o Proxy-Status", () => {
+  it("diz que o status de uma resposta repassada veio do backend, e de qual", async () => {
+    const response = await proxyTo(replyWith(rawResponse(["HTTP/1.1 502 Bad Gateway", "Content-Length: 0"])));
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; received-status=502; next-hop="${LOCALHOST}:${backend?.port}"`);
+  });
+
+  it("preserva o Proxy-Status de um proxy entre o frevo e o backend", async () => {
+    const response = await proxyTo(replyWith(rawResponse(["HTTP/1.1 200 OK", "Proxy-Status: cache; fwd=miss", "Content-Length: 0"])));
+
+    expect(headersOf(response).get("proxy-status")).toEqual(["cache; fwd=miss", `frevo; received-status=200; next-hop="${LOCALHOST}:${backend?.port}"`]);
+  });
+
+  it.each([
+    { scenario: "uma conexão derrubada", behave: resetConnection, error: "connection_terminated" },
+    { scenario: "uma resposta cortada", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")), error: "http_response_incomplete" },
+    { scenario: "uma resposta que não é HTTP", behave: replyWith(Buffer.from("lixo\r\n\r\n")), error: "http_protocol_error" },
+    { scenario: "uma cabeça acima de 16 KiB", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", `X-Grande: ${"a".repeat(17 * 1024)}`])), error: "http_response_header_section_size" },
+    { scenario: "um backend que não responde a tempo", behave: neverReply, error: "http_response_timeout" },
+  ])("identifica $scenario como $error, no backend que falhou", async ({ behave, error }) => {
+    const response = await proxyTo(behave);
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; error=${error}; next-hop="${LOCALHOST}:${backend?.port}"`);
+  });
+
+  it("no 503, conta o motivo da falha que tirou o último backend do rodízio", async () => {
+    const port = await findUnusedPort();
+
+    const response = await createProxyHandler(settingsFor(port))(GET_FROM_BROWSER, BROWSER);
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; error=connection_refused; next-hop="${LOCALHOST}:${port}"`);
+  });
+
+  it("no 503 sem nenhuma tentativa, diz só que não há backend disponível", async () => {
+    const settings = settingsFor(await findUnusedPort());
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+
+    const response = await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
+
+    expect(headersOf(response).get("proxy-status")).toBe("frevo; error=destination_unavailable");
+  });
+});
+
+describe("createProxyHandler e os prazos", () => {
+  it("não espera o prazo de resposta por uma conexão que não abre", async () => {
+    const health = new BackendHealth([UNROUTABLE_BACKEND]);
+    const timeouts = { connectMs: 100, responseMs: 60_000 };
+    const handle = createProxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+
+    expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
+    expect(health.listAvailable()).toEqual([]);
+  });
+
+  it("conta o prazo de resposta a partir da conexão aberta, e não o de conexão", async () => {
+    backend = await startFakeBackend(neverReply);
+    const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
+    const timeouts = { connectMs: 20, responseMs: 300 };
+    const handle = createProxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+    const startedAt = performance.now();
+
+    expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
+    expect(performance.now() - startedAt).toBeGreaterThanOrEqual(250);
   });
 });
 
@@ -281,7 +350,7 @@ function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxyS
 
 function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
   const health = new BackendHealth(localBackendsAt(ports));
-  return { balancer: createLoadBalancer(strategy, health), health, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
+  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath };
 }
 
 function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {
@@ -291,7 +360,7 @@ function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {
 
 // Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
 function settingsWith(balancer: LoadBalancer): ProxySettings {
-  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath: KEEP_PATH };
+  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH };
 }
 
 // Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.

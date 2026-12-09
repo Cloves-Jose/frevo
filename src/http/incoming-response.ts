@@ -87,6 +87,11 @@ function readResponse(buffer: Buffer, context: ResponseContext): ResponseParseRe
     return isComplete(body) ? completeResponse(head, body) : body;
 }
 
+// Quem lê a resposta distingue a cortada das malformadas: o backend começou a responder, mas não terminou.
+export function isTruncation(error: ProtocolError): boolean {
+    return error === TRUNCATED_RESPONSE;
+}
+
 // Com a conexão fechada, nenhum byte novo vai chegar: o que ainda está incompleto nunca vai se completar.
 function isTruncated(result: ResponseParseResult, context: ResponseContext): boolean {
     return context.connectionClosed && result.kind === PARSE_STATUS.INCOMPLETE;

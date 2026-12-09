@@ -32,10 +32,17 @@ describe("limitRateTo", () => {
     await handle(REQUEST, BROWSER);
     clock.advance(800);
 
-    expect(await handle(REQUEST, BROWSER)).toMatchObject({
-      status: STATUS_CODE.TOO_MANY_REQUESTS,
-      headers: new Map([["retry-after", "2"]]),
-    });
+    const response = await handle(REQUEST, BROWSER);
+
+    expect(response.status).toBe(STATUS_CODE.TOO_MANY_REQUESTS);
+    expect(response.headers?.get("retry-after")).toBe("2");
+  });
+
+  it("conta no Proxy-Status que a recusa foi do frevo", async () => {
+    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK);
+    await handle(REQUEST, BROWSER);
+
+    expect((await handle(REQUEST, BROWSER)).headers?.get("proxy-status")).toBe("frevo; error=http_request_denied");
   });
 
   it("explica que a recusa veio do proxy, e quando tentar de novo", async () => {

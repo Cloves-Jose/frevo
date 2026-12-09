@@ -1,15 +1,18 @@
 import { parseArgs } from "node:util";
+import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
 import { parseBackendAddress, type BackendAddress, type BackendList } from "./proxy/backend-address.js";
 import { DEFAULT_BALANCING_STRATEGY, parseBalancingStrategy, type BalancingStrategy } from "./proxy/load-balancer.js";
 import { createPrefixStripper, KEEP_PATH, type PathRewrite } from "./proxy/path-rewrite.js";
 import { parseRateLimiting, UNLIMITED, type RateLimiting } from "./proxy/rate-limiter.js";
+import { parseDuration } from "./shared/duration.js";
 import { isNonEmpty } from "./shared/non-empty-array.js";
-import { combineResults, fail, succeed, type Result } from "./shared/result.js";
+import { combineNamedResults, combineResults, fail, succeed, type Result } from "./shared/result.js";
 
 const TARGET_OPTION = "target";
 const STRIP_PREFIX_OPTION = "strip-prefix";
 const BALANCE_OPTION = "balance";
 const RATE_LIMIT_OPTION = "rate-limit";
+const TIMEOUT_OPTION = "timeout";
 // No modo estrito, o parseArgs lança uma exceção em inglês, com stack trace, para qualquer argumento fora do
 // esperado. Sem ele, opções desconhecidas e argumentos soltos chegam como tokens e são recusados com uma mensagem de uso.
 const PARSE_CONFIG = {
@@ -19,6 +22,7 @@ const PARSE_CONFIG = {
         [STRIP_PREFIX_OPTION]: { type: "string" },
         [BALANCE_OPTION]: { type: "string" },
         [RATE_LIMIT_OPTION]: { type: "string" },
+        [TIMEOUT_OPTION]: { type: "string" },
     },
     strict: false,
     allowPositionals: true,
@@ -28,10 +32,11 @@ const KNOWN_OPTIONS: ReadonlySet<string> = new Set(Object.keys(PARSE_CONFIG.opti
 const OPTION_TOKEN_KIND = "option";
 const USAGE =
     `Uso: frevo [--${TARGET_OPTION} <endereço do backend>... [--${STRIP_PREFIX_OPTION} <prefixo>] ` +
-    `[--${BALANCE_OPTION} round-robin|least-connections] [--${RATE_LIMIT_OPTION} <requisições>/s|m]], ` +
+    `[--${BALANCE_OPTION} round-robin|least-connections] [--${RATE_LIMIT_OPTION} <requisições>/s|m] ` +
+    `[--${TIMEOUT_OPTION} <duração>]], ` +
     `por exemplo: frevo --${TARGET_OPTION} localhost:3000 --${TARGET_OPTION} localhost:3001 --${STRIP_PREFIX_OPTION} /api`;
 // Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
-const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION] as const;
+const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION, TIMEOUT_OPTION] as const;
 const SERVE_APPLICATION: CommandLine = {};
 // Sem --strip-prefix, o caminho segue como o cliente pediu.
 const PATH_REWRITE_READER: OptionReader<PathRewrite> = { option: STRIP_PREFIX_OPTION, absent: KEEP_PATH, parse: createPrefixStripper };
@@ -41,6 +46,11 @@ const STRATEGY_READER: OptionReader<BalancingStrategy> = {
     parse: parseBalancingStrategy,
 };
 const RATE_LIMITING_READER: OptionReader<RateLimiting> = { option: RATE_LIMIT_OPTION, absent: UNLIMITED, parse: parseRateLimiting };
+const RESPONSE_TIMEOUT_READER: OptionReader<number> = {
+    option: TIMEOUT_OPTION,
+    absent: DEFAULT_BACKEND_TIMEOUTS.responseMs,
+    parse: parseDuration,
+};
 const NO_TARGETS: readonly OptionValue[] = [];
 
 export interface ProxyOptions {
@@ -48,6 +58,8 @@ export interface ProxyOptions {
     strategy: BalancingStrategy;
     rewritePath: PathRewrite;
     limitRate: RateLimiting;
+    // Quanto esperar a resposta do backend. Mais longo, por exemplo, para depurar o backend parado num breakpoint.
+    responseTimeoutMs: number;
 }
 
 // Sem proxy, o frevo atende as rotas da própria aplicação.
@@ -120,20 +132,13 @@ function describeOptionWithoutTarget(option: string): string {
 }
 
 function parseProxyOptions(backends: BackendList, values: ParsedValues): Result<CommandLine, string> {
-    const rewritePath = readOption(values, PATH_REWRITE_READER);
-    const strategy = readOption(values, STRATEGY_READER);
-    const limitRate = readOption(values, RATE_LIMITING_READER);
-    if (!rewritePath.ok) {
-        return rewritePath;
-    }
-    if (!strategy.ok) {
-        return strategy;
-    }
-    if (!limitRate.ok) {
-        return limitRate;
-    }
-
-    return succeed({ proxy: { backends, strategy: strategy.value, rewritePath: rewritePath.value, limitRate: limitRate.value } });
+    const options = combineNamedResults({
+        rewritePath: readOption(values, PATH_REWRITE_READER),
+        strategy: readOption(values, STRATEGY_READER),
+        limitRate: readOption(values, RATE_LIMITING_READER),
+        responseTimeoutMs: readOption(values, RESPONSE_TIMEOUT_READER),
+    });
+    return options.ok ? succeed({ proxy: { backends, ...options.value } }) : options;
 }
 
 function readOption<Value>(values: ParsedValues, reader: OptionReader<Value>): Result<Value, string> {

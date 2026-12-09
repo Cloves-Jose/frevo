@@ -1,10 +1,11 @@
 import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
+import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
 import { BackendHealth } from "./proxy/backend-health.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { createLoadBalancer } from "./proxy/load-balancer.js";
-import { createProxyHandler, DEFAULT_BACKEND_TIMEOUT_MS } from "./proxy/proxy-handler.js";
+import { createProxyHandler } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
 
@@ -31,7 +32,8 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
-    return proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS }));
+    const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
+    return proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
 }
 
 function describeBackend(backend: BackendAddress): string {
