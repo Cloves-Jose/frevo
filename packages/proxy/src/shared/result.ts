@@ -29,7 +29,7 @@ export function combineResults<Value, Cause>(results: readonly Result<Value, Cau
 }
 
 // O valor de cada resultado, na mesma chave; e a causa comum às falhas.
-type ValuesOf<Results> = { [Name in keyof Results]: Results[Name] extends Success<infer Value> ? Value : never };
+type ValuesOf<Results> = { [Name in keyof Results]: Results[Name] extends Result<infer Value, unknown> ? Value : never };
 type CauseOf<Results> = Results[keyof Results] extends Result<unknown, infer Cause> ? Cause : never;
 
 // O mesmo, para resultados com nome: a primeira falha, na ordem das chaves, ou um objeto com os valores nas mesmas chaves.
