@@ -1,3 +1,5 @@
+import { withFields, type Logger } from "../shared/logger.js";
+import { HEADER } from "./constants.js";
 import type { HttpRequest } from "./request.js";
 import type { HandlerResponse } from "./response.js";
 
@@ -9,3 +11,9 @@ export interface ConnectionInfo {
 // Quem atende a requisição já lida: o roteador da aplicação ou o proxy. A conexão não sabe qual dos dois. A resposta
 // pode ser a troca de protocolo da conexão (101), e aí quem a devolveu assume a conexão.
 export type RequestHandler = (request: HttpRequest, connection: ConnectionInfo) => Promise<HandlerResponse>;
+
+// As linhas que um handler escreve sobre a requisição levam o X-Request-Id que o registro do tráfego deu a ela: é o
+// que as liga à linha de acesso e às do backend.
+export function scopeLoggerTo(request: HttpRequest, logger: Logger): Logger {
+    return withFields(logger, { requestId: request.headers.get(HEADER.X_REQUEST_ID) });
+}

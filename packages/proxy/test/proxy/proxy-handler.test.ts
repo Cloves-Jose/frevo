@@ -29,6 +29,7 @@ import {
 } from "../support/fake-backend.js";
 import { expectingHttpResponses, type HttpOnlyHandler } from "../support/handler-response.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
+import { LogBook } from "../support/log-book.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
 import { expectComplete } from "../support/parse-result.js";
 import { stripperOf } from "../support/path-rewrite.js";
@@ -227,7 +228,7 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(health.listAvailable()).toEqual([]);
@@ -237,7 +238,7 @@ describe("createProxyHandler e os prazos", () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
@@ -251,6 +252,18 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
 
     expect(response.status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(String(response.body)).toMatch(/^Nenhum backend está disponível.*\n- O backend em .+ recusou a conexão/);
+  });
+
+  it("loga a explicação do erro do proxy com o requestId da requisição", async () => {
+    const logger = new LogBook();
+    const request = buildRequest({ headers: { host: "localhost:8080", "x-request-id": "pedido-42" } });
+
+    await proxyHandler({ ...settingsFor(await findUnusedPort()), logger })(request, BROWSER);
+
+    expect(logger.at("warn").at(-1)).toMatchObject({
+      message: expect.stringMatching(/^Resposta 503 do proxy: Nenhum backend está disponível/),
+      fields: { requestId: "pedido-42", status: 503, error: "connection_refused", backend: expect.stringContaining(`${LOCALHOST}:`) },
+    });
   });
 
   it("repete a requisição no próximo backend de pé", async () => {

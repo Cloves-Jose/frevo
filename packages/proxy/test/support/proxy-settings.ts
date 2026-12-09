@@ -6,6 +6,7 @@ import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
 import type { ProxySettings } from "../../src/proxy/proxy-handler.js";
 import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
 import { succeed } from "../../src/shared/result.js";
+import { LogBook } from "./log-book.js";
 import { LOCALHOST } from "./tcp-server.js";
 
 // Curtos para que os testes de timeout não esperem os 5 s e os 30 s de produção.
@@ -19,12 +20,12 @@ export function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH):
 
 export function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
   const health = new BackendHealth(localBackendsAt(ports));
-  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath };
+  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath, logger: new LogBook() };
 }
 
 // Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
 export function settingsWith(balancer: LoadBalancer): ProxySettings {
-  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH };
+  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH, logger: new LogBook() };
 }
 
 // Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido. Não conta os empréstimos.

@@ -1,9 +1,10 @@
 import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { HEADER, LF } from "../http/constants.js";
-import type { RequestHandler } from "../http/handler.js";
+import { scopeLoggerTo, type RequestHandler } from "../http/handler.js";
 import type { HttpResponse, ResponseReport } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { MONOTONIC_CLOCK, type Clock } from "../shared/clock.js";
+import type { Logger } from "../shared/logger.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import { serializeGeneratedStatus } from "./proxy-status.js";
 import { MS_PER_SECOND, TokenBucket, type RateLimit } from "./token-bucket.js";
@@ -27,8 +28,9 @@ const REQUEST_DENIED_REPORT: ResponseReport = {
 };
 
 // Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não. O limite
-// acompanha a função, para a configuração mostrada no painel.
-export type RateLimiting = ((handle: RequestHandler) => RequestHandler) & { readonly limit?: RateLimit };
+// acompanha a função, para a configuração mostrada no painel. O logger chega com o handler: a linha de comando,
+// que escolhe o limite, é lida antes de ele existir.
+export type RateLimiting = ((handle: RequestHandler, logger: Logger) => RequestHandler) & { readonly limit?: RateLimit };
 
 // O padrão: em desenvolvimento, um limite que ninguém pediu seria só uma surpresa.
 export const UNLIMITED: RateLimiting = (handle) => handle;
@@ -60,20 +62,29 @@ function isPeriodUnit(unit: string | undefined): unit is PeriodUnit {
 }
 
 export function limitRateTo(limit: RateLimit, clock: Clock = MONOTONIC_CLOCK): RateLimiting {
-    return Object.assign((handle: RequestHandler) => limitRate(handle, new RateLimiter(limit, clock)), { limit });
+    const limitRateWith = (handle: RequestHandler, logger: Logger): RequestHandler =>
+        limitRate(handle, { limiter: new RateLimiter(limit, clock), logger });
+    return Object.assign(limitRateWith, { limit });
+}
+
+// Quem decide se a requisição passa, e onde escrever a recusa.
+interface RateGuard {
+    limiter: RateLimiter;
+    logger: Logger;
 }
 
 // O 429 sai do proxy, antes de encaminhar: a requisição recusada nunca chega ao backend.
-function limitRate(handle: RequestHandler, limiter: RateLimiter): RequestHandler {
+function limitRate(handle: RequestHandler, { limiter, logger }: RateGuard): RequestHandler {
     return async (request, client) => {
         const token = limiter.take(client.remoteAddress);
-        return token.ok ? handle(request, client) : logAndBuildTooManyRequests(token.error);
+        return token.ok ? handle(request, client) : logAndBuildTooManyRequests(token.error, scopeLoggerTo(request, logger));
     };
 }
 
 // RFC 6585 §4: o Retry-After diz ao cliente quando a próxima ficha estará no balde.
-function logAndBuildTooManyRequests(rejection: Rejection): HttpResponse {
-    console.warn(`Resposta ${STATUS_CODE.TOO_MANY_REQUESTS} do proxy:`, rejection.message);
+function logAndBuildTooManyRequests(rejection: Rejection, logger: Logger): HttpResponse {
+    const status = STATUS_CODE.TOO_MANY_REQUESTS;
+    logger.warn(`Resposta ${status} do proxy: ${rejection.message}`, { status, retryAfterSeconds: rejection.retryAfterSeconds });
     const headers = new Map([
         [HEADER.RETRY_AFTER, String(rejection.retryAfterSeconds)],
         [HEADER.PROXY_STATUS, serializeGeneratedStatus({ error: PROXY_ERROR.HTTP_REQUEST_DENIED })],

@@ -6,6 +6,7 @@ import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
 import { refusedBecause } from "../support/backend-outage.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
+import { LogBook } from "../support/log-book.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3001 };
 const SECOND: BackendAddress = { host: "localhost", port: 3002 };
@@ -19,7 +20,7 @@ interface Board {
 
 // A saúde lê o relógio na partida e, depois, a cada transição.
 function boardFor(...transitionTimes: Date[]): Board {
-  const health = new BackendHealth([FIRST, SECOND], () => transitionTimes.shift() ?? STARTED_AT);
+  const health = new BackendHealth([FIRST, SECOND], { wallClock: () => transitionTimes.shift() ?? STARTED_AT, logger: new LogBook() });
   return { board: new BackendBoard(health, createLoadBalancer("round-robin", health)), health };
 }
 

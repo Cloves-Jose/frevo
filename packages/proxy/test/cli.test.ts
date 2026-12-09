@@ -5,6 +5,7 @@ import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 import { UNLIMITED } from "../src/proxy/rate-limiter.js";
 import { DEFAULT_LOG_OPTIONS, type LogOptions } from "../src/shared/logger.js";
 import { buildRequest } from "./support/http-request.js";
+import { LogBook } from "./support/log-book.js";
 import { silenceServerLogs } from "./support/tcp-server.js";
 import { expectingHttpResponses } from "./support/handler-response.js";
 
@@ -64,7 +65,7 @@ describe("parseCommandLine", () => {
   });
 
   it("com --rate-limit, recusa a requisição além do limite com 429", async () => {
-    const handle = expectingHttpResponses(proxyOptionsOf(["--target", "3000", "--rate-limit", "1/m"]).limitRate(async () => ({ status: 200, body: "ok" })));
+    const handle = expectingHttpResponses(proxyOptionsOf(["--target", "3000", "--rate-limit", "1/m"]).limitRate(async () => ({ status: 200, body: "ok" }), new LogBook()));
     await handle(buildRequest(), CLIENT);
 
     expect((await handle(buildRequest(), CLIENT)).status).toBe(429);

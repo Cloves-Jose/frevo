@@ -38,6 +38,16 @@ export function createLogger(options: LogOptions, environment: LogEnvironment = 
     return new StructuredLogger({ format: findLogFormat(options.format), level: options.level, environment });
 }
 
+// Um logger que acrescenta os mesmos campos a toda linha: o requestId de uma requisição, por exemplo.
+export function withFields(logger: Logger, bound: LogFields): Logger {
+    return {
+        debug: (message, fields) => logger.debug(message, { ...bound, ...fields }),
+        info: (message, fields) => logger.info(message, { ...bound, ...fields }),
+        warn: (message, fields) => logger.warn(message, { ...bound, ...fields }),
+        error: (message, fields) => logger.error(message, { ...bound, ...fields }),
+    };
+}
+
 // Uma falha inesperada, como campos: a mensagem, e o stack trace para quem for depurar.
 export function describeError(error: unknown): LogFields {
     return error instanceof Error ? { error: error.message, stack: error.stack } : { error: String(error) };

@@ -74,12 +74,13 @@ function serveApplication(output: TrafficOutput): ServingMode {
 
 function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
     output.logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
-    const health = new BackendHealth(proxy.backends);
+    const health = new BackendHealth(proxy.backends, { wallClock: SYSTEM_WALL_CLOCK, logger: output.logger });
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
-    const handle = proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
+    const proxyHandler = createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts, logger: output.logger });
+    const handle = proxy.limitRate(proxyHandler, output.logger);
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.PROXY);
     return {
         // Por fora do limite de requisições: um 429 também é tráfego.

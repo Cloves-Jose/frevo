@@ -4,6 +4,7 @@ import { STATUS_CODE } from "../../src/http/status.js";
 import { limitRateTo, parseRateLimit, RateLimiter, UNLIMITED } from "../../src/proxy/rate-limiter.js";
 import type { RateLimit } from "../../src/proxy/token-bucket.js";
 import { buildRequest } from "../support/http-request.js";
+import { LogBook } from "../support/log-book.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { expectingHttpResponses } from "../support/handler-response.js";
@@ -26,14 +27,14 @@ describe("limitRateTo", () => {
   });
 
   it("encaminha a requisição enquanto o cliente tem fichas", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
 
     expect((await handle(REQUEST, BROWSER)).status).toBe(STATUS_CODE.OK);
   });
 
   it("sem fichas, responde 429 com o Retry-After em segundos inteiros, arredondado para cima", async () => {
     const clock = new ManualClock();
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK, new LogBook()));
     await handle(REQUEST, BROWSER);
     clock.advance(800);
 
@@ -43,15 +44,30 @@ describe("limitRateTo", () => {
     expect(response.headers?.get("retry-after")).toBe("2");
   });
 
+  it("loga a recusa com a explicação e o requestId da requisição", async () => {
+    const logger = new LogBook();
+    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, logger);
+    const request = buildRequest({ headers: { "x-request-id": "pedido-42" } });
+    await handle(request, BROWSER);
+
+    await handle(request, BROWSER);
+
+    expect(logger.last()).toEqual({
+      level: "warn",
+      message: expect.stringMatching(/^Resposta 429 do proxy: O frevo recusou a requisição/),
+      fields: { requestId: "pedido-42", status: 429, retryAfterSeconds: 2 },
+    });
+  });
+
   it("conta no Proxy-Status que a recusa foi do frevo", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, BROWSER)).headers?.get("proxy-status")).toBe("frevo; error=http_request_denied");
   });
 
   it("explica que a recusa veio do proxy, e quando tentar de novo", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
     await handle(REQUEST, BROWSER);
 
     expect(String((await handle(REQUEST, BROWSER)).body)).toBe(
@@ -61,7 +77,7 @@ describe("limitRateTo", () => {
 
   it("não encaminha a requisição recusada", async () => {
     const handle = vi.fn(ANSWER_OK);
-    const limited = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(handle);
+    const limited = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(handle, new LogBook());
     await limited(REQUEST, BROWSER);
     await limited(REQUEST, BROWSER);
 
@@ -69,7 +85,7 @@ describe("limitRateTo", () => {
   });
 
   it("dá a cada cliente o seu próprio balde", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, OTHER_BROWSER)).status).toBe(STATUS_CODE.OK);
@@ -82,7 +98,7 @@ describe("UNLIMITED", () => {
   });
 
   it("devolve o próprio handler, sem limite", () => {
-    expect(UNLIMITED(ANSWER_OK)).toBe(ANSWER_OK);
+    expect(UNLIMITED(ANSWER_OK, new LogBook())).toBe(ANSWER_OK);
   });
 });
 
