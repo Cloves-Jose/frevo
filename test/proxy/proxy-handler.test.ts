@@ -108,7 +108,7 @@ describe("createProxyHandler", () => {
     it("não repassa os campos da conexão com o backend", async () => {
       const response = rawResponse(["HTTP/1.1 200 OK", "Connection: keep-alive", "Keep-Alive: timeout=5", "Content-Length: 0"]);
 
-      expect([...headersOf(await proxyTo(replyWith(response))).keys()]).toEqual(["content-length"]);
+      expect([...headersOf(await proxyTo(replyWith(response))).keys()]).toEqual(["content-length", "proxy-status"]);
     });
 
     it("entrega o corpo chunked já decodificado", async () => {
@@ -143,6 +143,49 @@ describe("createProxyHandler", () => {
 `,
       );
     });
+  });
+});
+
+describe("createProxyHandler e o Proxy-Status", () => {
+  it("diz que o status de uma resposta repassada veio do backend, e de qual", async () => {
+    const response = await proxyTo(replyWith(rawResponse(["HTTP/1.1 502 Bad Gateway", "Content-Length: 0"])));
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; received-status=502; next-hop="${LOCALHOST}:${backend?.port}"`);
+  });
+
+  it("preserva o Proxy-Status de um proxy entre o frevo e o backend", async () => {
+    const response = await proxyTo(replyWith(rawResponse(["HTTP/1.1 200 OK", "Proxy-Status: cache; fwd=miss", "Content-Length: 0"])));
+
+    expect(headersOf(response).get("proxy-status")).toEqual(["cache; fwd=miss", `frevo; received-status=200; next-hop="${LOCALHOST}:${backend?.port}"`]);
+  });
+
+  it.each([
+    { scenario: "uma conexão derrubada", behave: resetConnection, error: "connection_terminated" },
+    { scenario: "uma resposta cortada", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")), error: "http_response_incomplete" },
+    { scenario: "uma resposta que não é HTTP", behave: replyWith(Buffer.from("lixo\r\n\r\n")), error: "http_protocol_error" },
+    { scenario: "uma cabeça acima de 16 KiB", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", `X-Grande: ${"a".repeat(17 * 1024)}`])), error: "http_response_header_section_size" },
+    { scenario: "um backend que não responde a tempo", behave: neverReply, error: "http_response_timeout" },
+  ])("identifica $scenario como $error, no backend que falhou", async ({ behave, error }) => {
+    const response = await proxyTo(behave);
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; error=${error}; next-hop="${LOCALHOST}:${backend?.port}"`);
+  });
+
+  it("no 503, conta o motivo da falha que tirou o último backend do rodízio", async () => {
+    const port = await findUnusedPort();
+
+    const response = await createProxyHandler(settingsFor(port))(GET_FROM_BROWSER, BROWSER);
+
+    expect(headersOf(response).get("proxy-status")).toBe(`frevo; error=connection_refused; next-hop="${LOCALHOST}:${port}"`);
+  });
+
+  it("no 503 sem nenhuma tentativa, diz só que não há backend disponível", async () => {
+    const settings = settingsFor(await findUnusedPort());
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+
+    const response = await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
+
+    expect(headersOf(response).get("proxy-status")).toBe("frevo; error=destination_unavailable");
   });
 });
 

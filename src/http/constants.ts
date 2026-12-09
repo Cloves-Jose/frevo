@@ -24,6 +24,7 @@ export const HEADER = {
     HOST: "host",
     KEEP_ALIVE: "keep-alive",
     PROXY_CONNECTION: "proxy-connection",
+    PROXY_STATUS: "proxy-status",
     RETRY_AFTER: "retry-after",
     TE: "te",
     TRANSFER_ENCODING: "transfer-encoding",

@@ -1,18 +1,29 @@
 import net from "node:net";
-import { parseResponse, type IncomingResponse, type ResponseParseResult } from "../http/incoming-response.js";
+import { isTruncation, parseResponse, type IncomingResponse, type ResponseParseResult } from "../http/incoming-response.js";
 import { isComplete, PARSE_STATUS, type IncompleteResult, type ProtocolError } from "../http/parse-result.js";
 import { STATUS_CODE } from "../http/status.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
+import { PROXY_ERROR, type GatewayError, type ProxyErrorType } from "./proxy-status.js";
+
+// O que deu errado com o backend: a frase para quem lê o corpo e o tipo de erro da RFC 9209 para as ferramentas.
+interface BackendProblem {
+    problem: string;
+    error: ProxyErrorType;
+}
 
 // Dicas para os erros de conexão mais comuns em desenvolvimento; os demais aparecem com a mensagem do sistema.
-const CONNECTION_ERROR_HINTS: ReadonlyMap<string, string> = new Map([
-    ["ECONNREFUSED", "recusou a conexão. Confira se ele está rodando e ouvindo nessa porta"],
-    ["ENOTFOUND", "não foi encontrado. Confira o nome do host"],
-    ["ECONNRESET", "derrubou a conexão antes de terminar a resposta"],
+const CONNECTION_PROBLEMS: ReadonlyMap<string, BackendProblem> = new Map([
+    ["ECONNREFUSED", { problem: "recusou a conexão. Confira se ele está rodando e ouvindo nessa porta", error: PROXY_ERROR.CONNECTION_REFUSED }],
+    ["ENOTFOUND", { problem: "não foi encontrado. Confira o nome do host", error: PROXY_ERROR.DNS_ERROR }],
+    ["ECONNRESET", { problem: "derrubou a conexão antes de terminar a resposta", error: PROXY_ERROR.CONNECTION_TERMINATED }],
 ]);
 const NO_ERROR_CODE = "";
-
+// Os limites de tamanho têm tipo próprio na RFC 9209, e o parser os sinaliza pelo status; o resto é erro de protocolo.
+const PARSE_FAILURE_ERRORS: ReadonlyMap<number, ProxyErrorType> = new Map([
+    [STATUS_CODE.CONTENT_TOO_LARGE, PROXY_ERROR.HTTP_RESPONSE_BODY_SIZE],
+    [STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE, PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE],
+]);
 // O que a troca com o backend precisa saber: a quem se conectar e quanto esperar.
 export interface ExchangeSettings {
     backend: BackendAddress;
@@ -26,15 +37,18 @@ export interface BackendRequest {
     bytes: Buffer;
 }
 
-// A falha já vem com o status que o proxy deve dar ao cliente, 502 ou 504, e diz se a conexão chegou a abrir:
-// se não abriu, nenhum byte da requisição chegou ao backend, e repeti-la em outro backend é seguro.
-export interface ExchangeFailure extends ProtocolError {
+// A falha já vem com o status que o proxy deve dar ao cliente, 502 ou 504, e o seu Proxy-Status, e diz se a conexão
+// chegou a abrir: se não abriu, nenhum byte da requisição chegou ao backend, e repeti-la em outro backend é seguro.
+export interface ExchangeFailure extends GatewayError {
+    nextHop: BackendAddress;
     connected: boolean;
 }
 
 export type ExchangeResult = Result<IncomingResponse, ExchangeFailure>;
 
 type SettleExchange = (result: ExchangeResult) => void;
+// Toda falha da troca envolve o backend com que o frevo tentou falar.
+type BackendFailure = Omit<ExchangeFailure, "connected">;
 type DecidedResult = Exclude<ResponseParseResult, IncompleteResult>;
 
 // Uma conexão nova por requisição, encerrada assim que há um desfecho (o reuso de conexões fica para depois).
@@ -95,7 +109,7 @@ class BackendExchange {
         }
     }
 
-    private finishWithFailure(error: ProtocolError): void {
+    private finishWithFailure(error: BackendFailure): void {
         this.finish(fail({ ...error, connected: this.connected }));
     }
 
@@ -112,25 +126,35 @@ function isDecided(result: ResponseParseResult): result is DecidedResult {
 }
 
 // O motivo vem do parser como uma frase própria, e cobre tanto a resposta malformada quanto a cortada.
-function describeUnreadableResponse(backend: BackendAddress, error: ProtocolError): ProtocolError {
-    return describeFailure(backend, `enviou uma resposta que o frevo não conseguiu ler. ${error.message}`);
+function describeUnreadableResponse(backend: BackendAddress, error: ProtocolError): BackendFailure {
+    const problem = `enviou uma resposta que o frevo não conseguiu ler. ${error.message}`;
+    return describeFailure(backend, { problem, error: classifyParseFailure(error) });
 }
 
-export function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): ProtocolError {
-    return describeFailure(backend, CONNECTION_ERROR_HINTS.get(error.code ?? NO_ERROR_CODE) ?? `falhou: ${error.message}`);
+function classifyParseFailure(error: ProtocolError): ProxyErrorType {
+    if (isTruncation(error)) {
+        return PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE;
+    }
+
+    return PARSE_FAILURE_ERRORS.get(error.status) ?? PROXY_ERROR.HTTP_PROTOCOL_ERROR;
+}
+
+export function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): BackendFailure {
+    const known = CONNECTION_PROBLEMS.get(error.code ?? NO_ERROR_CODE);
+    return describeFailure(backend, known ?? { problem: `falhou: ${error.message}`, error: PROXY_ERROR.DESTINATION_UNAVAILABLE });
 }
 
 // Só acontece se a conexão fechar sem "end" nem "error": garante que a requisição nunca fica sem resposta.
-function describeUnexpectedClose(backend: BackendAddress): ProtocolError {
-    return describeFailure(backend, "fechou a conexão sem responder");
+function describeUnexpectedClose(backend: BackendAddress): BackendFailure {
+    return describeFailure(backend, { problem: "fechou a conexão sem responder", error: PROXY_ERROR.CONNECTION_TERMINATED });
 }
 
-function describeFailure(backend: BackendAddress, problem: string): ProtocolError {
-    return { status: STATUS_CODE.BAD_GATEWAY, message: `O backend em ${serializeAuthority(backend)} ${problem}` };
+function describeFailure(backend: BackendAddress, { problem, error }: BackendProblem): BackendFailure {
+    return { status: STATUS_CODE.BAD_GATEWAY, message: `O backend em ${serializeAuthority(backend)} ${problem}`, error, nextHop: backend };
 }
 
 // O 504 diz de quem foi a demora: o proxy desistiu de esperar, e o problema está no backend, não no cliente.
-function describeTimeout(settings: ExchangeSettings): ProtocolError {
-    const backend = serializeAuthority(settings.backend);
-    return { status: STATUS_CODE.GATEWAY_TIMEOUT, message: `O backend em ${backend} ficou ${settings.timeoutMs} ms sem responder` };
+function describeTimeout(settings: ExchangeSettings): BackendFailure {
+    const message = `O backend em ${serializeAuthority(settings.backend)} ficou ${settings.timeoutMs} ms sem responder`;
+    return { status: STATUS_CODE.GATEWAY_TIMEOUT, message, error: PROXY_ERROR.HTTP_RESPONSE_TIMEOUT, nextHop: settings.backend };
 }
