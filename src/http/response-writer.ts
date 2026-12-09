@@ -1,7 +1,9 @@
 import type { Writable } from "node:stream";
 import { HEAD_ENCODING } from "./constants.js";
-import { serializeHead, type HttpResponse } from "./response.js";
+import { discardBody, serializeHead, type HttpResponse } from "./response.js";
 import { chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
+
+const CLOSED_BEFORE_BODY_END = "A conexão foi fechada antes de o corpo terminar de ser enviado";
 
 export interface WriteOptions extends FramingOptions {
     keepAlive: boolean;
@@ -12,7 +14,32 @@ export interface WriteOptions extends FramingOptions {
 export class ResponseWriter {
     constructor(private readonly socket: Writable) {}
 
+    // O corpo é liberado em qualquer desfecho: enviado, omitido (HEAD, 204, 304) ou interrompido por uma falha.
     async writeResponse(response: HttpResponse, options: WriteOptions): Promise<void> {
+        try {
+            await this.writeDiscardingOnClose(response, options);
+        } finally {
+            discardBody(response.body);
+        }
+    }
+
+    // Um corpo em stream pode passar muito tempo sem bytes novos (eventos de SSE, por exemplo). Se o cliente for
+    // embora nesse intervalo, nenhuma escrita falha para avisar: é o fechamento da conexão que encerra a leitura do
+    // corpo, e a falha dela interrompe a escrita.
+    private async writeDiscardingOnClose(response: HttpResponse, options: WriteOptions): Promise<void> {
+        const discard = (): void => discardBody(response.body);
+        this.socket.once("close", discard);
+        await this.writeMessage(response, options)
+            .catch((error: unknown) => this.explainFailure(error))
+            .finally(() => this.socket.off("close", discard));
+    }
+
+    // Com a conexão já fechada, o erro do corpo interrompido ("Premature close", do Node) não diz o que aconteceu.
+    private explainFailure(error: unknown): never {
+        throw this.socket.destroyed ? new Error(CLOSED_BEFORE_BODY_END) : error;
+    }
+
+    private async writeMessage(response: HttpResponse, options: WriteOptions): Promise<void> {
         const framing = chooseBodyFraming(response, options);
         const keepAlive = canKeepConnection(options, framing);
 
@@ -43,7 +70,7 @@ export class ResponseWriter {
             };
             const onClose = (): void => {
                 this.socket.off("drain", onDrain);
-                reject(new Error("A conexão foi fechada antes de o corpo terminar de ser enviado"));
+                reject(new Error(CLOSED_BEFORE_BODY_END));
             };
             this.socket.once("drain", onDrain);
             this.socket.once("close", onClose);

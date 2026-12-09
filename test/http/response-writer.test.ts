@@ -1,4 +1,4 @@
-import { Readable, Writable } from "node:stream";
+import { PassThrough, Readable, Writable } from "node:stream";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { describe, expect, it, vi } from "vitest";
 import { HEAD_TERMINATOR } from "../../src/http/constants.js";
@@ -144,7 +144,7 @@ describe("ResponseWriter", () => {
       socket.release();
       await writing;
       expect(source.chunksRead()).toBe(CHUNK_COUNT);
-      expect(bodyOf(socket).length).toBe(CHUNK_COUNT * CHUNK_SIZE);
+      expect(bodyOf(socket)).toHaveLength(CHUNK_COUNT * CHUNK_SIZE);
     });
 
     it("falha quando o stream entrega menos bytes que o Content-Length anunciado", async () => {
@@ -153,6 +153,28 @@ describe("ResponseWriter", () => {
       await expect(new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY)).rejects.toThrow(
         "anunciou 10",
       );
+    });
+
+    it("libera a fonte do corpo que não é enviado", async () => {
+      const discard = vi.fn();
+      const body = { length: 1, open: () => Readable.from([Buffer.from("x")]), discard };
+
+      await new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body }, { ...KEEP_ALIVE_WITH_BODY, includeBody: false });
+
+      expect(discard).toHaveBeenCalled();
+    });
+
+    it("libera a fonte do corpo, interrompendo a escrita, quando o destino fecha enquanto o corpo está em silêncio", async () => {
+      const socket = openGate();
+      const silent = new PassThrough();
+      const response: HttpResponse = { status: STATUS_CODE.OK, body: { open: () => silent, discard: () => silent.destroy() } };
+
+      const writing = new ResponseWriter(socket).writeResponse(response, KEEP_ALIVE_WITH_BODY);
+      await spinEventLoop();
+      socket.destroy();
+
+      await expect(writing).rejects.toThrow("A conexão foi fechada antes de o corpo terminar de ser enviado");
+      expect(silent.destroyed).toBe(true);
     });
 
     it("falha, em vez de esperar para sempre, quando o destino fecha antes de liberar espaço", async () => {
