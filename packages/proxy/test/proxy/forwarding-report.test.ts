@@ -1,0 +1,121 @@
+import { ATTEMPT_RESPONDED, COMPLETION, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
+import { discardResponse } from "../../src/http/response.js";
+import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
+import { limitRateTo } from "../../src/proxy/rate-limiter.js";
+import { recordTraffic } from "../../src/traffic/traffic-recording.js";
+import { findUnusedPort, replyWith, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
+import { expectHttpResponse } from "../support/handler-response.js";
+import { buildRequest } from "../support/http-request.js";
+import { rawResponse } from "../support/http-response.js";
+import { stripperOf } from "../support/path-rewrite.js";
+import { settingsAcross, settingsFor } from "../support/proxy-settings.js";
+import { readBodyStream } from "../support/response-body.js";
+import { ManualClock } from "../support/manual-clock.js";
+import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
+import { settingsRecordingTo, TrafficLog } from "../support/traffic.js";
+
+// 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
+const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
+const GET_USERS = buildRequest({ target: "/api/users", headers: { host: "localhost:8080" } });
+const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
+// Anuncia 10 bytes, manda 3 e fecha a conexão.
+const CUT_BODY = rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "abc");
+
+let backend: FakeBackend | undefined;
+let secondBackend: FakeBackend | undefined;
+
+beforeAll(() => {
+  silenceServerLogs();
+});
+
+afterEach(async () => {
+  await backend?.close();
+  await secondBackend?.close();
+  backend = undefined;
+  secondBackend = undefined;
+});
+
+describe("o proxy no registro do tráfego", () => {
+  it("relata o backend que respondeu e quanto a conexão levou para abrir", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const log = new TrafficLog();
+
+    discardResponse(await recordingProxy(settingsFor(backend.port), log)(GET_USERS, BROWSER));
+
+    const answering = `${LOCALHOST}:${backend.port}`;
+    expect(log.started()).toMatchObject({
+      backend: answering,
+      attempts: [{ backend: answering, outcome: ATTEMPT_RESPONDED, connectMs: expect.any(Number) }],
+      response: { status: 201, origin: RESPONSE_ORIGIN.BACKEND },
+      timings: { connectMs: expect.any(Number) },
+    });
+  });
+
+  it("relata a requisição como foi enviada: o caminho reescrito e os campos do proxy, com o X-Request-Id", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const log = new TrafficLog();
+
+    discardResponse(await recordingProxy(settingsFor(backend.port, stripperOf("/api")), log)(GET_USERS, BROWSER));
+
+    const forwarded = log.started().request.forwarded;
+    expect(forwarded?.target).toBe("/users");
+    expect(forwarded?.headers).toEqual(expect.arrayContaining([["x-request-id", log.started().requestId], ["x-forwarded-prefix", "/api"]]));
+  });
+
+  it("relata cada tentativa, inclusive a do backend que recusou a conexão", async () => {
+    secondBackend = await startFakeBackend(replyWith(CREATED));
+    const refusing = await findUnusedPort();
+    const log = new TrafficLog();
+
+    discardResponse(await recordingProxy(settingsAcross("round-robin", [refusing, secondBackend.port]), log)(GET_USERS, BROWSER));
+
+    expect(log.started().attempts.map((attempt) => attempt.outcome)).toEqual([PROXY_ERROR.CONNECTION_REFUSED, ATTEMPT_RESPONDED]);
+  });
+
+  it("relata o 503 como erro do proxy no caminho até o backend, sem nada enviado", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const settings = settingsFor(backend.port);
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+    const log = new TrafficLog();
+
+    await recordingProxy(settings, log)(GET_USERS, BROWSER);
+
+    expect(log.finished()).toMatchObject({
+      attempts: [],
+      response: { status: 503, origin: RESPONSE_ORIGIN.PROXY },
+      error: { type: PROXY_ERROR.DESTINATION_UNAVAILABLE, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO_BACKEND, status: 503 },
+    });
+    expect(log.finished().request).not.toHaveProperty("forwarded");
+  });
+
+  it("marca como resposta incompleta do backend o corpo que cai no meio", async () => {
+    backend = await startFakeBackend(replyWith(CUT_BODY));
+    const log = new TrafficLog();
+    const response = expectHttpResponse(await recordingProxy(settingsFor(backend.port), log)(GET_USERS, BROWSER));
+
+    await expect(readBodyStream(response.body)).rejects.toThrow();
+
+    await vi.waitFor(() => expect(log.finished()).toMatchObject({
+      outcome: { completion: COMPLETION.INTERRUPTED, bodyBytes: 3 },
+      error: { type: PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE, origin: RESPONSE_ORIGIN.BACKEND, hop: FAILED_HOP.RESPONSE_BODY, status: 200 },
+    }));
+  });
+
+  it("relata o 429 como uma decisão do próprio proxy, antes de qualquer backend", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const log = new TrafficLog();
+    const limited = limitRateTo({ capacity: 1, refillPerSecond: 1 }, new ManualClock().read)(createProxyHandler(settingsFor(backend.port)));
+    const handle = recordTraffic(limited, settingsRecordingTo(log, { origin: RESPONSE_ORIGIN.PROXY }));
+
+    discardResponse(await handle(GET_USERS, BROWSER));
+    await handle(GET_USERS, BROWSER);
+
+    expect(log.finished().error).toEqual({ type: PROXY_ERROR.HTTP_REQUEST_DENIED, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO, status: 429 });
+  });
+});
+
+function recordingProxy(settings: ProxySettings, log: TrafficLog): RequestHandler {
+  return recordTraffic(createProxyHandler(settings), settingsRecordingTo(log, { origin: RESPONSE_ORIGIN.PROXY }));
+}
