@@ -2,7 +2,7 @@ import { RESPONSE_ORIGIN, type DashboardConfiguration } from "@frevo/events";
 import { parseCommandLine, type CommandLine, type ProxyOptions } from "./cli.js";
 import { describeApplicationConfiguration, describeProxyConfiguration } from "./configuration.js";
 import { NO_BACKENDS, type BackendSource } from "./dashboard/dashboard-sources.js";
-import { startDashboard } from "./dashboard/dashboard-server.js";
+import { DEFAULT_DASHBOARD_SETTINGS, startDashboard } from "./dashboard/dashboard-server.js";
 import { TrafficHub } from "./dashboard/traffic-hub.js";
 import { TrafficMetrics } from "./dashboard/traffic-metrics.js";
 import type { RequestHandler } from "./http/handler.js";
@@ -18,6 +18,7 @@ import { markRefusalsAsProxy } from "./proxy/proxy-status.js";
 import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
 import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
+import { createLogger } from "./shared/logger.js";
 import { recordRefusals } from "./traffic/refusal-recording.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
 import { recordToAll, trafficSettingsFor, type TrafficRecorder } from "./traffic/traffic-settings.js";
@@ -39,15 +40,19 @@ const commandLine = parseCommandLine(process.argv.slice(FIRST_USER_ARGUMENT));
 if (!commandLine.ok) {
     exitWithError(commandLine.error);
 }
+const logger = createLogger(commandLine.value.log);
 
 // O dashboard acompanha o tráfego dos dois modos: o hub guarda as trocas, e as métricas as contam.
 const traffic = new TrafficHub();
 const metrics = new TrafficMetrics();
 const mode = chooseMode(commandLine.value, recordToAll([traffic, metrics]));
-const server = createHttpServer(mode.handle, { refuse: mode.refuse });
+const server = createHttpServer(mode.handle, { refuse: mode.refuse, logger });
 const openConnections = trackOpenConnections(server);
-server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
-startDashboard({ traffic, metrics, backends: mode.backends, openConnections, configuration: mode.configuration, wallClock: SYSTEM_WALL_CLOCK });
+server.listen(PORT, () => logger.info(`Ouvindo na porta ${PORT}`, { port: PORT }));
+startDashboard(
+    { traffic, metrics, backends: mode.backends, openConnections, configuration: mode.configuration, wallClock: SYSTEM_WALL_CLOCK },
+    { ...DEFAULT_DASHBOARD_SETTINGS, logger },
+);
 
 // Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
 function chooseMode({ proxy }: CommandLine, recorder: TrafficRecorder): ServingMode {
@@ -66,7 +71,7 @@ function serveApplication(recorder: TrafficRecorder): ServingMode {
 }
 
 function serveProxy(proxy: ProxyOptions, recorder: TrafficRecorder): ServingMode {
-    console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
+    logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
     const health = new BackendHealth(proxy.backends);
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();

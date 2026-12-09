@@ -10,6 +10,7 @@ import type { HttpResponse, ProtocolSwitch } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { createHttpServer } from "../src/server.js";
 import { bodyOf, splitResponses, statusOf } from "./support/http-response.js";
+import { LogBook } from "./support/log-book.js";
 import { receiveUntilClosed, receiveUntilContains } from "./support/tcp-client.js";
 import { closeServer, LOCALHOST, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
@@ -29,10 +30,12 @@ const HANDLER_SLOWER_THAN_IDLE_MS = 400;
 
 let server: net.Server;
 let port: number;
+let logger: LogBook;
 
 beforeAll(async () => {
   silenceServerLogs();
-  server = createHttpServer(handle);
+  logger = new LogBook();
+  server = createHttpServer(handle, { logger });
   port = await listenOnFreePort(server);
 });
 
@@ -42,6 +45,7 @@ afterAll(async () => {
 
 afterEach(() => {
   handle.mockReset();
+  logger.lines.splice(0);
 });
 
 describe("HttpConnection", () => {
@@ -60,6 +64,30 @@ describe("HttpConnection", () => {
 
     expect(responses.map(statusOf)).toEqual(["500", "200"]);
     expect(responses[1]).toContain("depois da falha");
+  });
+
+  it("loga a falha do handler como erro, com o stack trace", async () => {
+    handle.mockRejectedValueOnce(new Error("falha no handler"));
+
+    await exchange([requestTo("/falha", "close")]);
+
+    expect(logger.at("error")).toEqual([
+      { level: "error", message: `Falha ao atender a requisição de ${LOCALHOST}`, fields: { error: "falha no handler", stack: expect.stringContaining("Error: falha no handler") } },
+    ]);
+  });
+
+  it("não loga a requisição atendida, que é papel do registro do tráfego", async () => {
+    handle.mockResolvedValue(ok("oi"));
+
+    await exchange([requestTo("/", "close")]);
+
+    expect(logger.lines.filter(({ level }) => level !== "debug")).toEqual([]);
+  });
+
+  it("deixa no detalhe do debug a recusa, que o registro do tráfego também conta", async () => {
+    await exchange([`LIXO${HEAD_TERMINATOR}`]);
+
+    expect(logger.at("debug").map(({ message }) => message)).toContainEqual(expect.stringContaining("recusada com 400"));
   });
 
   it("mantém a ordem das respostas quando a primeira demora mais que a segunda", async () => {

@@ -12,6 +12,7 @@ import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import type { Clock } from "./shared/clock.js";
+import { describeError, type Logger } from "./shared/logger.js";
 
 export interface ConnectionTimeouts {
     idleMs: number;
@@ -26,12 +27,13 @@ export const DEFAULT_TIMEOUTS: ConnectionTimeouts = {
 };
 
 // O que a conexão precisa saber de fora: quem atende as requisições, como responder às que ela mesma recusa, quanto
-// tempo esperar pelo cliente e o relógio que mede essa espera.
+// tempo esperar pelo cliente, o relógio que mede essa espera e onde escrever o que acontece com ela.
 export interface ConnectionSettings {
     handle: RequestHandler;
     refuse: RefusalHandler;
     timeouts: ConnectionTimeouts;
     clock: Clock;
+    logger: Logger;
 }
 
 // Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
@@ -77,8 +79,9 @@ export class HttpConnection {
         this.socket.on("data", this.receiveChunk);
         this.socket.on("timeout", () => this.closeIdleConnection());
         this.socket.on("close", () => this.deadline.stop());
-        this.socket.on("error", (error) => console.error("Erro no socket:", error.message));
-        this.socket.on("end", () => console.log("Cliente encerrou a conexão"));
+        // Um cliente que vai embora no meio da conversa é comum: só no detalhe do debug.
+        this.socket.on("error", (error) => this.logDetail(`Erro no socket do cliente ${this.clientAddress()}: ${error.message}`));
+        this.socket.on("end", () => this.logDetail(`O cliente ${this.clientAddress()} encerrou a conexão`));
     }
 
     private receive(chunk: Buffer): void {
@@ -117,9 +120,9 @@ export class HttpConnection {
         }
     }
 
+    // A linha de cada requisição sai do registro do tráfego, que já conhece o X-Request-Id: aqui, ele ainda não existe.
     private async respond(request: HttpRequest): Promise<void> {
-        console.log(`${request.method} ${request.target}`);
-        const response = await handleSafely(() => this.settings.handle(request, this.connectionInfo));
+        const response = await this.handleSafely(request);
         // O cliente pode ter desistido enquanto o handler trabalhava; não há mais a quem responder.
         if (!this.socket.writable) {
             return discardResponse(response);
@@ -128,6 +131,21 @@ export class HttpConnection {
             return this.switchProtocol(response);
         }
         await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
+    }
+
+    // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
+    // da conexão continua íntegro e ela pode seguir aberta.
+    private async handleSafely(request: HttpRequest): Promise<HandlerResponse> {
+        try {
+            return await this.settings.handle(request, this.connectionInfo);
+        } catch (error) {
+            return this.logAndBuildInternalError(error);
+        }
+    }
+
+    private logAndBuildInternalError(error: unknown): HttpResponse {
+        this.settings.logger.error(`Falha ao atender a requisição de ${this.clientAddress()}`, describeError(error));
+        return INTERNAL_ERROR;
     }
 
     private async switchProtocol(response: ProtocolSwitch): Promise<void> {
@@ -159,7 +177,7 @@ export class HttpConnection {
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
     // ou o corpo não foi lido), então a conexão é encerrada.
     private rejectAndClose(error: ProtocolError): void {
-        console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
+        this.logDetail(`Requisição de ${this.clientAddress()} recusada com ${error.status}: ${error.message}`);
         const response = this.settings.refuse(this.describeRefusal(error));
         this.deadline.stop();
         this.responseWriter.writeResponse(response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
@@ -174,7 +192,7 @@ export class HttpConnection {
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
     // a conexão, e o cliente percebe pelo Content-Length que a resposta veio incompleta.
     private abort(error: unknown): void {
-        console.error("Conexão abortada:", error instanceof Error ? error.message : error);
+        this.settings.logger.warn(`Conexão com ${this.clientAddress()} abortada no meio da resposta`, describeError(error));
         this.socket.destroy();
     }
 
@@ -212,6 +230,14 @@ export class HttpConnection {
             this.deadline.startIfStopped(() => this.rejectAndClose(REQUEST_TIMEOUT));
         }
     }
+
+    private logDetail(message: string): void {
+        this.settings.logger.debug(message, { client: this.clientAddress() });
+    }
+
+    private clientAddress(): string {
+        return this.connectionInfo.remoteAddress;
+    }
 }
 
 // RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
@@ -221,19 +247,4 @@ function chooseWriteOptions(request: HttpRequest): WriteOptions {
         includeBody: request.method !== METHOD.HEAD,
         acceptsChunked: acceptsChunkedResponse(request),
     };
-}
-
-// Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
-// da conexão continua íntegro e ela pode seguir aberta.
-async function handleSafely(answer: () => Promise<HandlerResponse>): Promise<HandlerResponse> {
-    try {
-        return await answer();
-    } catch (error) {
-        return logAndBuildInternalError(error);
-    }
-}
-
-function logAndBuildInternalError(error: unknown): HttpResponse {
-    console.error("Erro ao atender a requisição:", error);
-    return INTERNAL_ERROR;
 }

@@ -13,6 +13,7 @@ import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
 import { HOST } from "../support/http-request.js";
+import { LogBook } from "../support/log-book.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, silenceServerLogs } from "../support/tcp-server.js";
 
@@ -30,7 +31,7 @@ async function start(server: net.Server): Promise<number> {
 
 // O dashboard como o frevo o sobe, numa porta livre e com as métricas a cada 10 ms.
 async function startDashboardOnFreePort(sources: DashboardSources): Promise<number> {
-  const dashboard = startDashboard(sources, { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS });
+  const dashboard = startDashboard(sources, { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger: new LogBook() });
   servers.push(dashboard);
   await new Promise((resolve) => dashboard.once("listening", resolve));
   return (dashboard.address() as net.AddressInfo).port;
@@ -113,10 +114,11 @@ describe("servidor do dashboard", () => {
 
   it("avisa, sem derrubar o frevo, quando a porta está ocupada", async () => {
     const busyPort = await start(net.createServer());
+    const logger = new LogBook();
 
-    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: busyPort, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS });
+    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: busyPort, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger });
     await new Promise((resolve) => dashboard.once("error", resolve));
 
-    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`));
+    expect(logger.last()).toMatchObject({ level: "warn", message: expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`) });
   });
 });
