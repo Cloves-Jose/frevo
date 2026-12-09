@@ -4,7 +4,7 @@ import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { createRoundRobin, type LoadBalancer } from "../../src/proxy/load-balancer.js";
+import { createLoadBalancer, type LoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
@@ -158,6 +158,20 @@ describe("createProxyHandler e o balanceador", () => {
     expect(release).toHaveBeenCalledOnce();
   });
 
+  it("com least-connections, desvia do backend que ainda não respondeu", async () => {
+    backend = await startFakeBackend(neverReply);
+    secondBackend = await startFakeBackend(replyWith(CREATED));
+    const balancer = createLoadBalancer("least-connections", [{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
+    const handle = createProxyHandler(settingsWith(balancer));
+
+    const stuck = handle(GET_FROM_BROWSER, BROWSER);
+    await handle(GET_FROM_BROWSER, BROWSER);
+    await handle(GET_FROM_BROWSER, BROWSER);
+    await stuck;
+
+    expect([backend.received.length, secondBackend.received.length]).toEqual([1, 2]);
+  });
+
   it("devolve o backend ao balanceador também quando responde 502", async () => {
     const release = vi.fn();
 
@@ -193,7 +207,7 @@ describe("frevo como reverse proxy", () => {
   it("distribui as requisições entre os backends em rodízio", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     secondBackend = await startFakeBackend(replyWith(CREATED));
-    const balancer = createRoundRobin([{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
+    const balancer = createLoadBalancer("round-robin", [{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
     const proxy = createHttpServer(createProxyHandler(settingsWith(balancer)));
 
     await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));
@@ -219,7 +233,7 @@ async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_
 }
 
 function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return settingsWith(createRoundRobin([{ host: LOCALHOST, port }]), rewritePath);
+  return settingsWith(createLoadBalancer("round-robin", [{ host: LOCALHOST, port }]), rewritePath);
 }
 
 function settingsWith(balancer: LoadBalancer, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {

@@ -1,7 +1,7 @@
 import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
-import { createRoundRobin } from "./proxy/load-balancer.js";
+import { createLoadBalancer } from "./proxy/load-balancer.js";
 import { createProxyHandler, DEFAULT_BACKEND_TIMEOUT_MS } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
@@ -24,8 +24,8 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
         return route;
     }
 
-    console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")}`);
-    const balancer = createRoundRobin(proxy.backends);
+    console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
+    const balancer = createLoadBalancer(proxy.strategy, proxy.backends);
     return createProxyHandler({ balancer, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
 }
 
