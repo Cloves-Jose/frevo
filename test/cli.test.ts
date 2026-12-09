@@ -1,6 +1,16 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
+import type { ConnectionInfo } from "../src/http/handler.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
+import { UNLIMITED } from "../src/proxy/rate-limiter.js";
+import { buildRequest } from "./support/http-request.js";
+import { silenceServerLogs } from "./support/tcp-server.js";
+
+const CLIENT: ConnectionInfo = { remoteAddress: "192.0.2.10" };
+
+beforeAll(() => {
+  silenceServerLogs();
+});
 
 describe("parseCommandLine", () => {
   it("sem argumentos, atende as rotas da aplicação", () => {
@@ -36,6 +46,17 @@ describe("parseCommandLine", () => {
     expect(proxyOptionsOf(["--target", "3000", "--balance", "least-connections"]).strategy).toBe("least-connections");
   });
 
+  it("sem --rate-limit, não limita as requisições", () => {
+    expect(proxyOptionsOf(["--target", "3000"]).limitRate).toBe(UNLIMITED);
+  });
+
+  it("com --rate-limit, recusa a requisição além do limite com 429", async () => {
+    const handle = proxyOptionsOf(["--target", "3000", "--rate-limit", "1/m"]).limitRate(async () => ({ status: 200, body: "ok" }));
+    await handle(buildRequest(), CLIENT);
+
+    expect((await handle(buildRequest(), CLIENT)).status).toBe(429);
+  });
+
   it("sugere o --target quando o endereço vem sem ele", () => {
     expect(parseCommandLine(["localhost:3000"])).toEqual({
       ok: false,
@@ -55,6 +76,9 @@ describe("parseCommandLine", () => {
     { scenario: "um --balance sem estratégia", args: ["--target", "3000", "--balance"], message: "Falta o valor depois de --balance" },
     { scenario: "um --balance sem --target", args: ["--balance", "least-connections"], message: "O --balance só vale para um backend" },
     { scenario: "uma estratégia desconhecida", args: ["--target", "3000", "--balance", "random"], message: 'desconhecida: "random"' },
+    { scenario: "um --rate-limit sem limite", args: ["--target", "3000", "--rate-limit"], message: "Falta o valor depois de --rate-limit" },
+    { scenario: "um --rate-limit sem --target", args: ["--rate-limit", "10/s"], message: "O --rate-limit só vale para um backend" },
+    { scenario: "um limite inválido", args: ["--target", "3000", "--rate-limit", "10"], message: 'Limite inválido: "10"' },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
   ])("recusa $scenario", ({ args, message }) => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });

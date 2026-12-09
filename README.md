@@ -66,6 +66,12 @@ Nenhum backend está disponível para atender a requisição:
 - O backend em localhost:3000 recusou a conexão. Confira se ele está rodando e ouvindo nessa porta
 ```
 
+Para ver como o front se comporta diante do limite de requisições de produção, ligue o `--rate-limit`. Cada cliente (pelo endereço da conexão) ganha um *token bucket*: com `10/s`, cabem 10 requisições de uma vez, e as fichas voltam ao longo de 1 s. Além do limite, o frevo responde `429 Too Many Requests` com `Retry-After`, sem encaminhar a requisição ao backend. Sem a opção, nada é limitado.
+
+```bash
+npm run dev -- --target localhost:3000 --rate-limit 10/s    # ou 600/m, por minuto
+```
+
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
 O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`.
@@ -96,7 +102,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho (`--strip-prefix`)
 - [x] Load balancing (round-robin e least-connections), com `--target` repetido e `--balance`
 - [x] Health checks: sonda TCP a cada 2 s, saída do rodízio ao recusar a conexão, com a requisição repetida no próximo backend, e `503` quando nenhum está de pé
-- [ ] Rate limiting por IP (token bucket)
+- [x] Rate limiting por IP (token bucket), com `--rate-limit` e `429` com `Retry-After`
 - [ ] Limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
 - [ ] Proxy de WebSocket e SSE
 

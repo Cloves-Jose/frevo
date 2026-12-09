@@ -43,6 +43,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 8.4, health checks:**
   - [x] **Parte 1, passivo e 503:** a saúde dos backends (`BackendHealth`) guarda quais estão de pé e o motivo dos que estão fora, e loga só as transições; todos começam de pé; o balanceador só empresta os de pé, com a vez contada sobre eles (o vizinho de um backend fora não recebe duas vezes) e `acquire` devolvendo `Result`; a falha da troca diz se a conexão chegou a abrir (`ExchangeFailure.connected`); sem conexão aberta, o backend sai do rodízio e a requisição vai para o próximo de pé (seguro até para POST; timeout e resposta inválida não são repetidos); sem nenhum de pé, 503 com o motivo de cada um; `BackendList` mudou para `backend-address.ts`, para evitar import circular.
   - [x] **Parte 2, sonda ativa:** `HealthProbes` abre uma conexão TCP com cada backend e a fecha sem enviar nada, na partida e a cada 2 s (prazo de 1 s, menor que o intervalo, para as rodadas não se sobreporem); traz de volta ao rodízio quem voltou a ouvir; timer com `unref` e `stop()`. Sonda HTTP num caminho (`GET /health`) fica para o `frevo.config.ts`.
+- [x] **Etapa 8.5, rate limiting:** `TokenBucket` com reposição calculada a cada uso (sem timer), capacidade e taxa (`RateLimit`) e relógio monotônico injetado (`Clock`, `performance.now`), que os testes controlam com o `ManualClock`; `RateLimiter` com um balde por endereço da conexão (não pelo `X-Forwarded-For`, forjável) e limpeza dos baldes cheios a cada intervalo de uma reposição completa; 429 do proxy, antes de encaminhar, com `Retry-After` arredondado para cima e mensagem educativa; limite escolhido na partida como um decorador do handler (`RateLimiting`, `UNLIMITED` como padrão); `--rate-limit 10/s` ou `600/m` (a capacidade é o próprio número), recusado sem `--target`, sem valor ou inválido; opções do proxy lidas por um leitor só (`readOption`, `OptionReader`). Sem os cabeçalhos `RateLimit`/`RateLimit-Policy`, que ainda são rascunho da IETF.
 
 ## Escopo da v1
 
@@ -61,7 +62,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 ## Próximas etapas (v1)
 
-8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks (feitos), rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
+8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket) (feitos), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
 9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
@@ -119,7 +120,7 @@ src/
 │   ├── keep-alive.ts    regra de persistência (a conexão continua depois desta requisição?) e leitura das opções do Connection
 │   ├── hop-by-hop.ts    separa os campos de ponta a ponta dos que só valem para uma conexão (RFC 9110 §7.6.1)
 │   ├── outgoing-request.ts  requisição que o frevo envia como cliente: serialização com Content-Length calculado pelo corpo
-│   ├── status.ts        códigos de status (inclusive os do gateway: 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
+│   ├── status.ts        códigos de status (inclusive os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
 │   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o endereço da conexão (ConnectionInfo)
 │   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
 │   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream) e serialização da cabeça
@@ -135,11 +136,13 @@ src/
 │   ├── path-rewrite.ts  reescrita do caminho escolhida na partida: manter (padrão) ou remover um prefixo, com X-Forwarded-Prefix
 │   ├── backend-health.ts  BackendHealth: quais backends estão de pé, o motivo dos que estão fora, as transições no log e a explicação do 503
 │   ├── health-probe.ts  HealthProbes: sonda TCP de cada backend na partida e a cada 2 s, marcando-o de pé ou fora
+│   ├── token-bucket.ts  TokenBucket: fichas gastas por requisição e repostas a uma taxa fixa, com relógio monotônico injetado (Clock)
+│   ├── rate-limiter.ts  limite de requisições escolhido na partida (RateLimiting, UNLIMITED): um balde por cliente, 429 com Retry-After, e o --rate-limit lido como texto
 │   ├── load-balancer.ts  LoadBalancer escolhido na partida: empresta um backend de pé por requisição (round-robin ou least-connections) e o recebe de volta
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend (ExchangeSettings): envia, lê a resposta e traduz falhas em 502 ou 504, dizendo se a conexão chegou a abrir
 │   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta e loga os erros do gateway (502, 503, 504)
 ├── router.ts            tabela de rotas da aplicação e seus handlers
-├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance) → opções do proxy ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit) → opções do proxy ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive e timeouts
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
 └── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação e inicia o servidor
@@ -155,10 +158,11 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
 │   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
+│   ├── manual-clock.ts  ManualClock: relógio que só anda quando o teste manda, para o token bucket e o limitador
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults, isNonEmpty)
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso
-├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, argumento solto, opção desconhecida e opções sem valor
+├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts

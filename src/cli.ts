@@ -2,12 +2,14 @@ import { parseArgs } from "node:util";
 import { parseBackendAddress, type BackendAddress, type BackendList } from "./proxy/backend-address.js";
 import { DEFAULT_BALANCING_STRATEGY, parseBalancingStrategy, type BalancingStrategy } from "./proxy/load-balancer.js";
 import { createPrefixStripper, KEEP_PATH, type PathRewrite } from "./proxy/path-rewrite.js";
+import { parseRateLimiting, UNLIMITED, type RateLimiting } from "./proxy/rate-limiter.js";
 import { isNonEmpty } from "./shared/non-empty-array.js";
 import { combineResults, fail, succeed, type Result } from "./shared/result.js";
 
 const TARGET_OPTION = "target";
 const STRIP_PREFIX_OPTION = "strip-prefix";
 const BALANCE_OPTION = "balance";
+const RATE_LIMIT_OPTION = "rate-limit";
 // No modo estrito, o parseArgs lança uma exceção em inglês, com stack trace, para qualquer argumento fora do
 // esperado. Sem ele, opções desconhecidas e argumentos soltos chegam como tokens e são recusados com uma mensagem de uso.
 const PARSE_CONFIG = {
@@ -16,6 +18,7 @@ const PARSE_CONFIG = {
         [TARGET_OPTION]: { type: "string", multiple: true },
         [STRIP_PREFIX_OPTION]: { type: "string" },
         [BALANCE_OPTION]: { type: "string" },
+        [RATE_LIMIT_OPTION]: { type: "string" },
     },
     strict: false,
     allowPositionals: true,
@@ -25,17 +28,26 @@ const KNOWN_OPTIONS: ReadonlySet<string> = new Set(Object.keys(PARSE_CONFIG.opti
 const OPTION_TOKEN_KIND = "option";
 const USAGE =
     `Uso: frevo [--${TARGET_OPTION} <endereço do backend>... [--${STRIP_PREFIX_OPTION} <prefixo>] ` +
-    `[--${BALANCE_OPTION} round-robin|least-connections]], ` +
+    `[--${BALANCE_OPTION} round-robin|least-connections] [--${RATE_LIMIT_OPTION} <requisições>/s|m]], ` +
     `por exemplo: frevo --${TARGET_OPTION} localhost:3000 --${TARGET_OPTION} localhost:3001 --${STRIP_PREFIX_OPTION} /api`;
 // Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
-const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION] as const;
+const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION] as const;
 const SERVE_APPLICATION: CommandLine = {};
+// Sem --strip-prefix, o caminho segue como o cliente pediu.
+const PATH_REWRITE_READER: OptionReader<PathRewrite> = { option: STRIP_PREFIX_OPTION, absent: KEEP_PATH, parse: createPrefixStripper };
+const STRATEGY_READER: OptionReader<BalancingStrategy> = {
+    option: BALANCE_OPTION,
+    absent: DEFAULT_BALANCING_STRATEGY,
+    parse: parseBalancingStrategy,
+};
+const RATE_LIMITING_READER: OptionReader<RateLimiting> = { option: RATE_LIMIT_OPTION, absent: UNLIMITED, parse: parseRateLimiting };
 const NO_TARGETS: readonly OptionValue[] = [];
 
 export interface ProxyOptions {
     backends: BackendList;
     strategy: BalancingStrategy;
     rewritePath: PathRewrite;
+    limitRate: RateLimiting;
 }
 
 // Sem proxy, o frevo atende as rotas da própria aplicação.
@@ -48,6 +60,14 @@ type ParsedValues = ParsedArguments["values"];
 type ArgumentToken = ParsedArguments["tokens"][number];
 type OptionToken = Extract<ArgumentToken, { kind: typeof OPTION_TOKEN_KIND }>;
 type OptionValue = NonNullable<ParsedValues[typeof STRIP_PREFIX_OPTION]>;
+type ProxyOnlyOption = (typeof PROXY_ONLY_OPTIONS)[number];
+
+// Uma opção do proxy: o valor quando ela não aparece (o padrão sensato) e como interpretar o texto quando aparece.
+interface OptionReader<Value> {
+    option: ProxyOnlyOption;
+    absent: Value;
+    parse: (text: string) => Result<Value, string>;
+}
 
 // Um erro de digitação na linha de comando é esperado, não uma falha do programa: vira uma mensagem de uso.
 export function parseCommandLine(args: string[]): Result<CommandLine, string> {
@@ -100,32 +120,30 @@ function describeOptionWithoutTarget(option: string): string {
 }
 
 function parseProxyOptions(backends: BackendList, values: ParsedValues): Result<CommandLine, string> {
-    const rewritePath = parsePathRewrite(values[STRIP_PREFIX_OPTION]);
+    const rewritePath = readOption(values, PATH_REWRITE_READER);
+    const strategy = readOption(values, STRATEGY_READER);
+    const limitRate = readOption(values, RATE_LIMITING_READER);
     if (!rewritePath.ok) {
         return rewritePath;
     }
-
-    const strategy = parseStrategy(values[BALANCE_OPTION]);
-    return strategy.ok ? succeed({ proxy: { backends, strategy: strategy.value, rewritePath: rewritePath.value } }) : strategy;
-}
-
-function parseStrategy(balance: OptionValue | undefined): Result<BalancingStrategy, string> {
-    if (balance === undefined) {
-        return succeed(DEFAULT_BALANCING_STRATEGY);
+    if (!strategy.ok) {
+        return strategy;
+    }
+    if (!limitRate.ok) {
+        return limitRate;
     }
 
-    const text = requireText(BALANCE_OPTION, balance);
-    return text.ok ? parseBalancingStrategy(text.value) : text;
+    return succeed({ proxy: { backends, strategy: strategy.value, rewritePath: rewritePath.value, limitRate: limitRate.value } });
 }
 
-// Sem --strip-prefix, o caminho segue como o cliente pediu.
-function parsePathRewrite(stripPrefix: OptionValue | undefined): Result<PathRewrite, string> {
-    if (stripPrefix === undefined) {
-        return succeed(KEEP_PATH);
+function readOption<Value>(values: ParsedValues, reader: OptionReader<Value>): Result<Value, string> {
+    const value = values[reader.option];
+    if (value === undefined) {
+        return succeed(reader.absent);
     }
 
-    const text = requireText(STRIP_PREFIX_OPTION, stripPrefix);
-    return text.ok ? createPrefixStripper(text.value) : text;
+    const text = requireText(reader.option, value);
+    return text.ok ? reader.parse(text.value) : text;
 }
 
 // Fora do modo estrito, uma opção sem valor chega como true, e não como texto.
