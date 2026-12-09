@@ -1,8 +1,8 @@
-import { STREAM_EVENT } from "@frevo/events";
 import { Readable } from "node:stream";
 import type { OpenEndedBody } from "../http/response.js";
 import { serializeServerSentEvent } from "../http/server-sent-events.js";
-import type { StreamEntry, TrafficHub, Unsubscribe } from "./traffic-hub.js";
+import { optionalField } from "../shared/optional-field.js";
+import type { StreamMessage, TrafficHub, Unsubscribe } from "./traffic-hub.js";
 
 const MEBIBYTE = 1024 * 1024;
 // Folga para o reenvio das 500 trocas guardadas, mais o que chega enquanto o painel lê.
@@ -30,7 +30,7 @@ export class EventSubscription implements OpenEndedBody {
         const stream = new Readable({ read: () => undefined, highWaterMark: this.options.bufferBytes });
         stream.on("close", this.discard);
         this.hub.entriesAfter(this.options.after).forEach((entry) => this.push(stream, entry));
-        this.unsubscribe = this.hub.subscribe((entry) => this.push(stream, entry));
+        this.unsubscribe = this.hub.subscribe((message) => this.push(stream, message));
         return stream;
     };
 
@@ -39,8 +39,8 @@ export class EventSubscription implements OpenEndedBody {
     };
 
     // O push devolve false quando o que espera para ser lido passou do limite: o painel ficou para trás.
-    private push(stream: Readable, entry: StreamEntry): void {
-        if (stream.push(serializeEntry(entry))) {
+    private push(stream: Readable, message: StreamMessage): void {
+        if (stream.push(serializeMessage(message))) {
             return;
         }
         this.disconnectSlowReader(stream);
@@ -52,6 +52,7 @@ export class EventSubscription implements OpenEndedBody {
     }
 }
 
-function serializeEntry({ position, event }: StreamEntry): string {
-    return serializeServerSentEvent({ id: String(position), event: STREAM_EVENT.EXCHANGE, data: JSON.stringify(event) });
+function serializeMessage({ position, event }: StreamMessage): string {
+    const data = JSON.stringify(event.data);
+    return serializeServerSentEvent({ ...optionalField("id", position?.toString()), event: event.name, data });
 }

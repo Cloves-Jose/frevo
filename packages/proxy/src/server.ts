@@ -8,3 +8,13 @@ export function createHttpServer(handle: RequestHandler, timeouts: ConnectionTim
         new HttpConnection(socket, { handle, timeouts }).start();
     });
 }
+
+// Conta as conexões abertas pelo próprio servidor, sem perguntar ao sistema: o getConnections do Node é assíncrono.
+export function trackOpenConnections(server: net.Server): () => number {
+    let open = 0;
+    server.on("connection", (socket) => {
+        open += 1;
+        socket.once("close", () => (open -= 1));
+    });
+    return () => open;
+}

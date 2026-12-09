@@ -6,6 +6,7 @@ import { createRouter, type Router } from "../http/routing.js";
 import { EVENT_STREAM_CONTENT_TYPE } from "../http/server-sent-events.js";
 import { STATUS_CODE } from "../http/status.js";
 import { DEFAULT_SUBSCRIBER_BUFFER_BYTES, EventSubscription } from "./event-stream.js";
+import { buildSnapshot, type DashboardSources } from "./dashboard-sources.js";
 import type { TrafficHub } from "./traffic-hub.js";
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -22,16 +23,16 @@ export interface DashboardRoutesOptions {
 
 export const DEFAULT_DASHBOARD_ROUTES_OPTIONS: DashboardRoutesOptions = { subscriberBufferBytes: DEFAULT_SUBSCRIBER_BUFFER_BYTES };
 
-export function createDashboardRoutes(hub: TrafficHub, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): Router {
+export function createDashboardRoutes(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): Router {
     return createRouter([
-        { method: METHOD.GET, path: DASHBOARD_PATH.SNAPSHOT, handle: () => serveSnapshot(hub) },
-        { method: METHOD.GET, path: DASHBOARD_PATH.EVENTS, handle: (request) => streamEvents(hub, { request, options }) },
-        { method: METHOD.GET, path: DASHBOARD_PATH.TRAFFIC_EXPORT, handle: () => exportTraffic(hub) },
+        { method: METHOD.GET, path: DASHBOARD_PATH.SNAPSHOT, handle: () => serveSnapshot(sources) },
+        { method: METHOD.GET, path: DASHBOARD_PATH.EVENTS, handle: (request) => streamEvents(sources.traffic, { request, options }) },
+        { method: METHOD.GET, path: DASHBOARD_PATH.TRAFFIC_EXPORT, handle: () => exportTraffic(sources.traffic) },
     ]);
 }
 
-function serveSnapshot(hub: TrafficHub): HttpResponse {
-    return { status: STATUS_CODE.OK, headers: new Map([[HEADER.CONTENT_TYPE, JSON_CONTENT_TYPE]]), body: JSON.stringify(hub.snapshot()) };
+function serveSnapshot(sources: DashboardSources): HttpResponse {
+    return { status: STATUS_CODE.OK, headers: new Map([[HEADER.CONTENT_TYPE, JSON_CONTENT_TYPE]]), body: JSON.stringify(buildSnapshot(sources)) };
 }
 
 interface EventsRequest {
@@ -70,7 +71,7 @@ function exportTraffic(hub: TrafficHub): HttpResponse {
             [HEADER.CONTENT_TYPE, JSON_LINES_CONTENT_TYPE],
             [HEADER.CONTENT_DISPOSITION, EXPORT_DISPOSITION],
         ]),
-        body: hub.snapshot().exchanges.map(serializeJsonLine).join(""),
+        body: hub.listExchanges().map(serializeJsonLine).join(""),
     };
 }
 

@@ -1,9 +1,11 @@
 import type { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { createDashboardHandler } from "../../src/dashboard/dashboard-server.js";
+import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js";
 import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { APPLICATION_CONFIGURATION, buildBackendStatus, buildMetricsSample, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
 import { buildExchangeEvent } from "../support/exchange-event.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
@@ -17,8 +19,12 @@ interface DashboardRequest {
   headers?: Record<string, string>;
 }
 
-async function requestDashboard(hub: TrafficHub, { target, headers = LOCAL_HOST }: DashboardRequest): Promise<HttpResponse> {
-  return expectHttpResponse(await createDashboardHandler(hub)(buildRequest({ target, headers }), CONNECTION));
+async function requestDashboard(hub: TrafficHub, request: DashboardRequest): Promise<HttpResponse> {
+  return requestFrom(sourcesFor(hub), request);
+}
+
+async function requestFrom(sources: DashboardSources, { target, headers = LOCAL_HOST }: DashboardRequest): Promise<HttpResponse> {
+  return expectHttpResponse(await createDashboardHandler(sources)(buildRequest({ target, headers }), CONNECTION));
 }
 
 function hubWithEvents(...ids: string[]): TrafficHub {
@@ -38,11 +44,25 @@ function streamedIds(stream: Readable): string[] {
 
 describe("rotas do dashboard", () => {
   describe("GET /api/snapshot", () => {
-    it("responde as trocas recentes e a última posição, em JSON", async () => {
-      const response = await requestDashboard(hubWithEvents("a"), { target: "/api/snapshot" });
+    it("responde em JSON", async () => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/snapshot" });
 
       expect(response.headers?.get("content-type")).toBe("application/json; charset=utf-8");
-      expect(JSON.parse(String(response.body))).toEqual({ exchanges: [buildExchangeEvent("a")], lastEventId: "1" });
+    });
+
+    it("traz a configuração, os backends, as métricas do momento, as trocas recentes e a última posição", async () => {
+      const backend = buildBackendStatus("localhost:3001", { inFlight: 2 });
+      const sources = sourcesFor(hubWithEvents("a"), { backends: new FakeBackends([backend]), openConnections: () => 3 });
+
+      const response = await requestFrom(sources, { target: "/api/snapshot" });
+
+      expect(JSON.parse(String(response.body))).toEqual({
+        config: APPLICATION_CONFIGURATION,
+        backends: [backend],
+        metrics: buildMetricsSample({ openConnections: 3, inFlightByBackend: { "localhost:3001": 2 } }),
+        exchanges: [buildExchangeEvent("a")],
+        lastEventId: "1",
+      });
     });
   });
 

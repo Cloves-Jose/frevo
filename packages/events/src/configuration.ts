@@ -1,0 +1,37 @@
+// O frevo atende as rotas da própria aplicação, ou encaminha a backends.
+export const FREVO_MODE = {
+    APPLICATION: "application",
+    PROXY: "proxy",
+} as const;
+
+export type FrevoMode = (typeof FREVO_MODE)[keyof typeof FREVO_MODE];
+
+// Fixos na v1; configuráveis com o frevo.config.ts.
+export interface SizeLimits {
+    requestHeadBytes: number;
+    requestBodyBytes: number;
+}
+
+// Com "10/s": cabem 10 requisições de uma vez, e elas voltam a 10 por segundo.
+export interface RateLimitConfiguration {
+    capacity: number;
+    refillPerSecond: number;
+}
+
+export interface ProxyConfiguration {
+    backends: readonly string[];
+    strategy: string;
+    // Ausente quando o caminho segue como o cliente pediu.
+    strippedPrefix?: string;
+    // Ausente quando não há limite.
+    rateLimit?: RateLimitConfiguration;
+    timeouts: { connectMs: number; responseMs: number };
+}
+
+// A configuração ativa, só para leitura: o que a linha de comando escolheu, com os padrões no que ela não disse.
+export interface DashboardConfiguration {
+    mode: FrevoMode;
+    limits: SizeLimits;
+    // Só no modo proxy.
+    proxy?: ProxyConfiguration;
+}

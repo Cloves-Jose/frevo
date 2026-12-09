@@ -1,4 +1,7 @@
+import type { BackendStatus } from "./backend-status.js";
+import type { DashboardConfiguration } from "./configuration.js";
 import type { ExchangeEvent } from "./exchange.js";
+import type { MetricsSample } from "./metrics.js";
 
 // Os caminhos que o servidor do dashboard atende e que o painel chama.
 export const DASHBOARD_PATH = {
@@ -7,9 +10,12 @@ export const DASHBOARD_PATH = {
     TRAFFIC_EXPORT: "/api/traffic.jsonl",
 } as const;
 
-// O nome de cada tipo de evento no stream (o campo "event" do SSE). Os de backends e de métricas chegam depois.
+// O nome de cada tipo de evento no stream (o campo "event" do SSE). As trocas e os backends têm id e são reenviados
+// depois de uma queda da conexão; as métricas vão sem id, porque a próxima chega em 1 s.
 export const STREAM_EVENT = {
     EXCHANGE: "exchange",
+    BACKEND: "backend",
+    METRICS: "metrics",
 } as const;
 
 export type StreamEventName = (typeof STREAM_EVENT)[keyof typeof STREAM_EVENT];
@@ -18,9 +24,12 @@ export type StreamEventName = (typeof STREAM_EVENT)[keyof typeof STREAM_EVENT];
 // continuar depois do snapshot, para não perder o que aconteceu entre as duas chamadas.
 export const SINCE_PARAM = "since";
 
-// O que o painel recebe ao abrir: as trocas recentes (o estado mais novo de cada uma, na ordem em que chegaram) e a
-// posição do último evento, de onde o stream continua.
+// O que o painel recebe ao abrir: a configuração, os backends, as métricas do momento, as trocas recentes (o estado
+// mais novo de cada uma, na ordem em que chegaram) e a posição do último evento, de onde o stream continua.
 export interface TrafficSnapshot {
+    config: DashboardConfiguration;
+    backends: readonly BackendStatus[];
+    metrics: MetricsSample;
     exchanges: readonly ExchangeEvent[];
     lastEventId: string;
 }

@@ -1,21 +1,47 @@
-import { RESPONSE_ORIGIN } from "@frevo/events";
+import { BACKEND_STATE, RESPONSE_ORIGIN, STREAM_EVENT } from "@frevo/events";
 import net from "node:net";
+import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js";
 import { createDashboardHandler, startDashboard } from "../../src/dashboard/dashboard-server.js";
-import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
+import { TrafficHub, type StreamMessage } from "../../src/dashboard/traffic-hub.js";
 import { route } from "../../src/router.js";
 import { createHttpServer } from "../../src/server.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
+import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
 import { HOST } from "../support/http-request.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, silenceServerLogs } from "../support/tcp-server.js";
+
+const ANY_FREE_PORT = 0;
+const SHORT_METRICS_INTERVAL_MS = 10;
+// Tempo para vários intervalos de métricas passarem.
+const SEVERAL_INTERVALS_MS = 60;
 
 const servers: net.Server[] = [];
 
 async function start(server: net.Server): Promise<number> {
   servers.push(server);
   return listenOnFreePort(server);
+}
+
+// O dashboard como o frevo o sobe, numa porta livre e com as métricas a cada 10 ms.
+async function startDashboardOnFreePort(sources: DashboardSources): Promise<number> {
+  const dashboard = startDashboard(sources, { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS });
+  servers.push(dashboard);
+  await new Promise((resolve) => dashboard.once("listening", resolve));
+  return (dashboard.address() as net.AddressInfo).port;
+}
+
+function countMetrics(hub: TrafficHub): () => number {
+  const received: StreamMessage[] = [];
+  hub.subscribe((message) => received.push(message));
+  return () => received.filter(({ event }) => event.name === STREAM_EVENT.METRICS).length;
+}
+
+function requestEvents(port: number): { port: number; pieces: string[] } {
+  return { port, pieces: [`GET /api/events HTTP/1.1\r\n${HOST}\r\n\r\n`] };
 }
 
 describe("servidor do dashboard", () => {
@@ -27,7 +53,7 @@ describe("servidor do dashboard", () => {
   it("transmite em SSE o tráfego que passou pelo frevo", async () => {
     const hub = new TrafficHub();
     const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor(hub, RESPONSE_ORIGIN.APPLICATION))));
-    const dashboardPort = await start(createHttpServer(createDashboardHandler(hub)));
+    const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 
     await sendRaw(appPort, Buffer.from(`GET /health HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
     const received = await receiveUntilContains(
@@ -38,10 +64,40 @@ describe("servidor do dashboard", () => {
     expect(received).toMatch(/event: exchange\ndata: \{[^\n]*"target":"\/health"/);
   });
 
+  it("envia as métricas a cada intervalo, sem id", async () => {
+    const port = await startDashboardOnFreePort(sourcesFor(new TrafficHub(), { openConnections: () => 7 }));
+
+    const received = await receiveUntilContains(requestEvents(port), '"openConnections":7');
+
+    expect([received.includes("event: metrics\ndata: {"), received.includes("id:")]).toEqual([true, false]);
+  });
+
+  it("para de enviar as métricas quando o servidor fecha", async () => {
+    const hub = new TrafficHub();
+    await startDashboardOnFreePort(sourcesFor(hub));
+    const metricsSent = countMetrics(hub);
+
+    await Promise.all(servers.splice(0).map(closeServer));
+    const afterClosing = metricsSent();
+    await delay(SEVERAL_INTERVALS_MS);
+
+    expect(metricsSent()).toBe(afterClosing);
+  });
+
+  it("registra no stream as quedas e as voltas dos backends", async () => {
+    const hub = new TrafficHub();
+    const backends = new FakeBackends([]);
+    await startDashboardOnFreePort(sourcesFor(hub, { backends }));
+
+    backends.announce(buildBackendStatus("localhost:3001", { state: BACKEND_STATE.DOWN }));
+
+    expect(hub.entriesAfter(0).map(({ event }) => event.name)).toEqual([STREAM_EVENT.BACKEND]);
+  });
+
   it("avisa, sem derrubar o frevo, quando a porta está ocupada", async () => {
     const busyPort = await start(net.createServer());
 
-    const dashboard = startDashboard(new TrafficHub(), busyPort);
+    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: busyPort, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS });
     await new Promise((resolve) => dashboard.once("error", resolve));
 
     expect(console.error).toHaveBeenCalledWith(expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`));

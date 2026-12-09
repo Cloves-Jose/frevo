@@ -6,6 +6,11 @@ export interface TrafficRecorder {
     record(event: ExchangeEvent): void;
 }
 
+// Cada evento vai a todos, na ordem dada: ao dashboard, por exemplo, que os guarda, e às métricas, que os contam.
+export function recordToAll(recorders: readonly TrafficRecorder[]): TrafficRecorder {
+    return { record: (event) => recorders.forEach((recorder) => recorder.record(event)) };
+}
+
 export interface TrafficSettings {
     recorder: TrafficRecorder;
     // Quem produz a resposta quando o handler não diz: as rotas da aplicação, ou o próprio proxy numa falha dele.
