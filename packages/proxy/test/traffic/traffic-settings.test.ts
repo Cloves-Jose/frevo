@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { createExchangeIds, recordSafely, recordToAll } from "../../src/traffic/traffic-settings.js";
 import { buildExchangeEvent } from "../support/exchange-event.js";
+import { LogBook } from "../support/log-book.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { TrafficLog } from "../support/traffic.js";
 
@@ -22,7 +23,7 @@ describe("recordSafely", () => {
   it("entrega o evento ao receptor", () => {
     const log = new TrafficLog();
 
-    recordSafely(log, buildExchangeEvent("a"));
+    recordSafely({ recorder: log, logger: new LogBook() }, buildExchangeEvent("a"));
 
     expect(log.events.map(({ id }) => id)).toEqual(["a"]);
   });
@@ -34,7 +35,24 @@ describe("recordSafely", () => {
       },
     };
 
-    expect(() => recordSafely(broken, buildExchangeEvent("a"))).not.toThrow();
+    expect(() => recordSafely({ recorder: broken, logger: new LogBook() }, buildExchangeEvent("a"))).not.toThrow();
+  });
+
+  it("loga a falha do receptor como erro, com o requestId da troca", () => {
+    const logger = new LogBook();
+    const broken = {
+      record: () => {
+        throw new Error("receptor com defeito");
+      },
+    };
+
+    recordSafely({ recorder: broken, logger }, buildExchangeEvent("a"));
+
+    expect(logger.last()).toMatchObject({
+      level: "error",
+      message: "Falha ao registrar o tráfego",
+      fields: { requestId: buildExchangeEvent("a").requestId, error: "receptor com defeito" },
+    });
   });
 });
 

@@ -5,6 +5,7 @@ import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import { discardBody, type HandlerResponse, type HttpResponse, type OpenEndedBody, type ResponseBody } from "../../src/http/response.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { expectHttpResponse } from "../support/handler-response.js";
+import { LogBook } from "../support/log-book.js";
 import { buildRequest } from "../support/http-request.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { expectOpenEndedBody, readBodyStream } from "../support/response-body.js";
@@ -169,17 +170,38 @@ describe("recordTraffic", () => {
     await vi.waitFor(() => expect(source.destroyed).toBe(true));
   });
 
-  it("registra a falha do handler como um 500 do próprio frevo, e deixa a exceção seguir", async () => {
+  it("responde 500 à falha do handler, com o X-Request-Id", async () => {
+    const handle = recordTraffic(() => Promise.reject(new Error("bug")), settingsRecordingTo(new TrafficLog()));
+
+    const response = expectHttpResponse(await handle(GET_PAGE, BROWSER));
+
+    expect([response.status, response.headers?.get("x-request-id")]).toEqual([500, expect.any(String)]);
+  });
+
+  it("registra a falha do handler como uma troca terminada num 500 do próprio frevo", async () => {
     const log = new TrafficLog();
     const handle = recordTraffic(() => Promise.reject(new Error("bug")), settingsRecordingTo(log));
 
-    await expect(handle(GET_PAGE, BROWSER)).rejects.toThrow("bug");
+    await handle(GET_PAGE, BROWSER);
 
-    expect(log.events).toEqual([expect.objectContaining({
-      phase: EXCHANGE_PHASE.FINISHED,
-      response: expect.objectContaining({ status: 500, origin: RESPONSE_ORIGIN.APPLICATION }),
+    expect(log.phases()).toEqual([EXCHANGE_PHASE.STARTED, EXCHANGE_PHASE.FINISHED]);
+    expect(log.finished()).toMatchObject({
+      response: { status: 500, origin: RESPONSE_ORIGIN.APPLICATION },
       error: { type: FREVO_ERROR.INTERNAL_ERROR, origin: RESPONSE_ORIGIN.APPLICATION, hop: FAILED_HOP.FREVO, status: 500 },
-    })]);
+    });
+  });
+
+  it("loga a falha do handler como erro, com o requestId e o stack trace", async () => {
+    const logger = new LogBook();
+    const handle = recordTraffic(() => Promise.reject(new Error("bug")), settingsRecordingTo(new TrafficLog(), { logger }));
+
+    const response = expectHttpResponse(await handle(GET_PAGE, BROWSER));
+
+    expect(logger.last()).toEqual({
+      level: "error",
+      message: "Falha ao atender a requisição",
+      fields: { requestId: response.headers?.get("x-request-id"), error: "bug", stack: expect.stringContaining("Error: bug") },
+    });
   });
 
   it("usa o que o handler relata: origem, backend, tentativas, requisição enviada e tempo de conexão", async () => {

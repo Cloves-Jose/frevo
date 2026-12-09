@@ -12,6 +12,7 @@ import { rawResponse } from "../support/http-response.js";
 import { stripperOf } from "../support/path-rewrite.js";
 import { settingsAcross, settingsFor } from "../support/proxy-settings.js";
 import { readBodyStream } from "../support/response-body.js";
+import { LogBook } from "../support/log-book.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { settingsRecordingTo, TrafficLog } from "../support/traffic.js";
@@ -107,7 +108,7 @@ describe("o proxy no registro do tráfego", () => {
   it("relata o 429 como uma decisão do próprio proxy, antes de qualquer backend", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const log = new TrafficLog();
-    const limited = limitRateTo({ capacity: 1, refillPerSecond: 1 }, new ManualClock().read)(createProxyHandler(settingsFor(backend.port)));
+    const limited = limitRateTo({ capacity: 1, refillPerSecond: 1 }, new ManualClock().read)(createProxyHandler(settingsFor(backend.port)), new LogBook());
     const handle = recordTraffic(limited, settingsRecordingTo(log, { origin: RESPONSE_ORIGIN.PROXY }));
 
     discardResponse(await handle(GET_USERS, BROWSER));

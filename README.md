@@ -95,6 +95,20 @@ O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com li
 
 Cada requisição recebe um `X-Request-Id`, que segue para o backend e volta na resposta: com ele, a requisição vista no DevTools do navegador é encontrada nos logs do backend. Se o cliente já enviar um identificador aceitável (sem espaços nem vírgulas, até 200 caracteres), o frevo o mantém; senão, gera um UUID. Uma requisição recusada também recebe o seu, sempre novo.
 
+O terminal mostra uma linha por requisição, com o mesmo identificador, e a explicação de cada erro do proxy logo antes:
+
+```
+14:03:12.481 INFO  GET /api/users → 200 em 12 ms, 4213 B, por localhost:3000  req=3f2a9c1e-…
+14:03:13.020 WARN  Resposta 429 do proxy: O frevo recusou a requisição antes de encaminhá-la: …  req=8b10e4d2-…
+14:03:13.020 WARN  GET /pedido → 429 http_request_denied (frevo) em 0 ms, 132 B  req=8b10e4d2-…
+```
+
+Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`: cada linha vira um objeto com `time`, `level`, `msg` e os dados da requisição em campos (`requestId`, `method`, `target`, `status`, `durationMs`, `bytes`, `backend`, `error`). Com `--log-level debug`, aparece também o detalhe de cada conexão; com `warn`, só os avisos e os erros. O log não leva cabeçalhos nem corpos.
+
+```bash
+npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
+```
+
 O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel ainda está por vir, mas a API dele já responde:
 
 ```bash
@@ -142,7 +156,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Fluxo de eventos de tráfego em formato aberto (JSON Lines), com snapshot e SSE na porta 8081
 - [x] `X-Request-Id` propagado ao backend e devolvido na resposta, inclusive nas recusas
 - [x] Recusas da conexão (`400`, `408`, `413`, `431`, `501`, `505`) registradas como trocas, com `Proxy-Status` no modo proxy
-- [ ] Logs estruturados correlacionados pelo `X-Request-Id`
+- [x] Logs estruturados correlacionados pelo `X-Request-Id`, em texto ou JSON Lines, com níveis
 - [x] Métricas: conexões ativas, req/s, latência, estado dos backends, servidas pela API do dashboard
 - [ ] Painel web com atualização via WebSocket/SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)

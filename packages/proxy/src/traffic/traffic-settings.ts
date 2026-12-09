@@ -1,5 +1,6 @@
 import type { ExchangeEvent, ResponseOrigin } from "@frevo/events";
 import { MONOTONIC_CLOCK, SYSTEM_WALL_CLOCK, type Clock, type WallClock } from "../shared/clock.js";
+import { describeError, type Logger } from "../shared/logger.js";
 
 // Quem recebe os eventos de tráfego. Precisa ser rápido: ele é chamado no caminho da requisição.
 export interface TrafficRecorder {
@@ -11,12 +12,18 @@ export function recordToAll(recorders: readonly TrafficRecorder[]): TrafficRecor
     return { record: (event) => recorders.forEach((recorder) => recorder.record(event)) };
 }
 
+// Para onde vai o tráfego: os eventos, ao receptor, e as falhas do próprio registro, ao log.
+export interface TrafficOutput {
+    recorder: TrafficRecorder;
+    logger: Logger;
+}
+
 // Registrar nunca falha a requisição: um receptor com defeito fica no log, e a troca segue.
-export function recordSafely(recorder: TrafficRecorder, event: ExchangeEvent): void {
+export function recordSafely({ recorder, logger }: TrafficOutput, event: ExchangeEvent): void {
     try {
         recorder.record(event);
     } catch (error) {
-        console.error("Falha ao registrar o tráfego:", error);
+        logger.error("Falha ao registrar o tráfego", { requestId: event.requestId, ...describeError(error) });
     }
 }
 
@@ -29,8 +36,7 @@ export function createExchangeIds(): ExchangeIds {
     return () => String(++last);
 }
 
-export interface TrafficSettings {
-    recorder: TrafficRecorder;
+export interface TrafficSettings extends TrafficOutput {
     nextId: ExchangeIds;
     // Quem produz a resposta quando o handler não diz: as rotas da aplicação, ou o próprio proxy numa falha dele.
     origin: ResponseOrigin;
@@ -38,6 +44,6 @@ export interface TrafficSettings {
     wallClock: WallClock;
 }
 
-export function trafficSettingsFor(recorder: TrafficRecorder, origin: ResponseOrigin): TrafficSettings {
-    return { recorder, nextId: createExchangeIds(), origin, clock: MONOTONIC_CLOCK, wallClock: SYSTEM_WALL_CLOCK };
+export function trafficSettingsFor(output: TrafficOutput, origin: ResponseOrigin): TrafficSettings {
+    return { ...output, nextId: createExchangeIds(), origin, clock: MONOTONIC_CLOCK, wallClock: SYSTEM_WALL_CLOCK };
 }

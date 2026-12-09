@@ -2,15 +2,16 @@ import { PROXY_ERROR, type Attempt } from "@frevo/events";
 import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
 import { groupFields, type FieldValue } from "../http/fields.js";
-import type { RequestHandler } from "../http/handler.js";
+import { scopeLoggerTo, type RequestHandler } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import { findDeclaredLength, type ResponseHead } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
 import type { HandlerResponse, HttpResponse, OpenEndedBody, ProtocolSwitch, ResponseReport, StreamedBody } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { offersWebSocket, WEBSOCKET_PROTOCOL } from "../http/upgrade.js";
+import type { Logger } from "../shared/logger.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
-import type { BackendAddress } from "./backend-address.js";
+import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import {
     exchangeWithBackend,
     RESPONSE_KIND,
@@ -42,6 +43,7 @@ export interface ProxySettings {
     health: BackendHealth;
     timeouts: BackendTimeouts;
     rewritePath: PathRewrite;
+    logger: Logger;
 }
 
 // A requisição de saída depende do backend escolhido (o Host, para um cliente HTTP/1.0 que não o enviou).
@@ -65,7 +67,7 @@ export function createProxyHandler(settings: ProxySettings): RequestHandler {
         const prepare: PrepareRequest = (backend) => settings.rewritePath(buildForwardedRequest(request, { client, backend }));
         const forwarding = new Forwarding(settings, prepare);
         const result = await forwarding.toAvailableBackend(NO_FAILED_ATTEMPT);
-        return { ...respondFromBackend(result), report: forwarding.describe(result) };
+        return { ...respondFromBackend(result, scopeLoggerTo(request, settings.logger)), report: forwarding.describe(result) };
     };
 }
 
@@ -147,8 +149,8 @@ function prepareBackendRequest(request: OutgoingRequest): BackendRequest {
     return { method: request.method, bytes: serializeRequest(request), upgradesToWebSocket: offersWebSocket(request.headers) };
 }
 
-function respondFromBackend(result: ForwardResult): HandlerResponse {
-    return result.ok ? relay(result.value) : logAndBuildGatewayError(result.error);
+function respondFromBackend(result: ForwardResult, logger: Logger): HandlerResponse {
+    return result.ok ? relay(result.value) : logAndBuildGatewayError(result.error, logger);
 }
 
 // A resposta chega ao cliente com o status, a reason phrase e os campos de ponta a ponta do backend; o
@@ -184,8 +186,10 @@ function relayBody(head: ResponseHead, body: Readable): StreamedBody | OpenEnded
     return length === undefined ? source : { ...source, length };
 }
 
-function logAndBuildGatewayError(error: GatewayError): HttpResponse {
-    console.warn(`Resposta ${error.status} do proxy:`, error.message);
+// A linha de acesso já diz o tipo do erro; esta traz a explicação, a mesma do corpo da resposta.
+function logAndBuildGatewayError(error: GatewayError, logger: Logger): HttpResponse {
+    const backend = error.nextHop === undefined ? undefined : serializeAuthority(error.nextHop);
+    logger.warn(`Resposta ${error.status} do proxy: ${error.message}`, { status: error.status, error: error.error, backend });
     const headers = new Map([[HEADER.PROXY_STATUS, serializeGeneratedStatus(error)]]);
     return { status: error.status, headers, body: error.message + LF };
 }

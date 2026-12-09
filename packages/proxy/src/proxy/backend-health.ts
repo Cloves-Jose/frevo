@@ -1,6 +1,7 @@
 import type { ProxyErrorType } from "@frevo/events";
 import { LF } from "../http/constants.js";
 import { SYSTEM_WALL_CLOCK, type WallClock } from "../shared/clock.js";
+import { DEFAULT_LOGGER, type Logger } from "../shared/logger.js";
 import { optionalField } from "../shared/optional-field.js";
 import { serializeAuthority, type BackendAddress, type BackendList } from "./backend-address.js";
 
@@ -22,6 +23,14 @@ export interface BackendCondition {
 // Avisado a cada vez que um backend cai ou volta, e não a cada falha de um backend que já estava fora.
 export type TransitionListener = (backend: BackendAddress) => void;
 
+// O horário de cada transição, e onde escrevê-la.
+export interface HealthEnvironment {
+    wallClock: WallClock;
+    logger: Logger;
+}
+
+export const DEFAULT_HEALTH_ENVIRONMENT: HealthEnvironment = { wallClock: SYSTEM_WALL_CLOCK, logger: DEFAULT_LOGGER };
+
 // O que o proxy sabe de cada backend: de pé, e recebendo a sua vez no rodízio, ou fora, com o motivo.
 // Todos começam de pé: a primeira requisição ou a primeira sonda é que descobre um backend fora do ar.
 export class BackendHealth {
@@ -32,9 +41,9 @@ export class BackendHealth {
 
     constructor(
         private readonly backends: BackendList,
-        private readonly wallClock: WallClock = SYSTEM_WALL_CLOCK,
+        private readonly environment: HealthEnvironment = DEFAULT_HEALTH_ENVIRONMENT,
     ) {
-        this.startedAt = wallClock();
+        this.startedAt = environment.wallClock();
     }
 
     listAll(): BackendList {
@@ -80,18 +89,19 @@ export class BackendHealth {
     }
 
     private announceDown(backend: BackendAddress, outage: BackendOutage): void {
-        console.warn(`Fora do rodízio. ${outage.message}`);
+        this.environment.logger.warn(`Fora do rodízio. ${outage.message}`, { backend: serializeAuthority(backend), error: outage.error });
         this.recordTransition(backend);
     }
 
     private announceUp(backend: BackendAddress): void {
-        console.log(`O backend em ${serializeAuthority(backend)} voltou ao rodízio`);
+        const authority = serializeAuthority(backend);
+        this.environment.logger.info(`O backend em ${authority} voltou ao rodízio`, { backend: authority });
         this.recordTransition(backend);
     }
 
     // O estado já mudou quando o ouvinte é avisado: quem pergunta pelo backend recebe o estado novo.
     private recordTransition(backend: BackendAddress): void {
-        this.changedAt.set(backend, this.wallClock());
+        this.changedAt.set(backend, this.environment.wallClock());
         this.listeners.forEach((listener) => listener(backend));
     }
 }

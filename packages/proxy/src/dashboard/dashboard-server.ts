@@ -6,6 +6,7 @@ import type { HttpRequest } from "../http/request.js";
 import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { createHttpServer } from "../server.js";
+import { DEFAULT_LOGGER, type Logger } from "../shared/logger.js";
 import { createDashboardRoutes, DEFAULT_DASHBOARD_ROUTES_OPTIONS } from "./dashboard-routes.js";
 import { sampleMetrics, type DashboardSources } from "./dashboard-sources.js";
 
@@ -13,11 +14,12 @@ export interface DashboardSettings {
     port: number;
     // De quanto em quanto tempo as métricas vão para o stream.
     metricsIntervalMs: number;
+    logger: Logger;
 }
 
 // Decisões do dashboard: uma porta própria, separada da do proxy, para não tomar rotas da aplicação; e as métricas a
 // cada segundo.
-export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = { port: 8081, metricsIntervalMs: 1_000 };
+export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = { port: 8081, metricsIntervalMs: 1_000, logger: DEFAULT_LOGGER };
 // Só a própria máquina: os eventos levam os cabeçalhos como chegaram, inclusive Authorization e Cookie.
 const LOOPBACK_ADDRESS = "127.0.0.1";
 // O nome pedido no Host, com a porta opcional. RFC 3986 §3.2.2: o nome não diferencia maiúsculas de minúsculas.
@@ -30,10 +32,11 @@ export function createDashboardHandler(sources: DashboardSources, options = DEFA
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
 export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): net.Server {
-    const server = createHttpServer(createDashboardHandler(sources));
-    server.on("error", (error) => console.error(`O dashboard não subiu na porta ${settings.port} (${error.message}); o frevo continua sem ele`));
+    const { port, logger } = settings;
+    const server = createHttpServer(createDashboardHandler(sources), { logger });
+    server.on("error", (error) => logger.warn(`O dashboard não subiu na porta ${port} (${error.message}); o frevo continua sem ele`, { port }));
     server.on("listening", () => feedStream(sources, { server, metricsIntervalMs: settings.metricsIntervalMs }));
-    server.listen(settings.port, LOOPBACK_ADDRESS, () => console.log(`Dashboard em http://${LOOPBACK_ADDRESS}:${settings.port}`));
+    server.listen(port, LOOPBACK_ADDRESS, () => logger.info(`Dashboard em http://${LOOPBACK_ADDRESS}:${port}`, { port }));
     return server;
 }
 

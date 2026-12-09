@@ -1,7 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
-import type { BackendAddress } from "../../src/proxy/backend-address.js";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
+import { SYSTEM_WALL_CLOCK } from "../../src/shared/clock.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { LogBook } from "../support/log-book.js";
+import { silenceServerLogs } from "../support/tcp-server.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3000 };
 const SECOND: BackendAddress = { host: "localhost", port: 3001 };
@@ -16,18 +19,20 @@ function clockReading(...dates: Date[]): () => Date {
   return () => dates.shift() ?? STARTED_AT;
 }
 
-let warn: MockInstance<typeof console.warn>;
-let log: MockInstance<typeof console.log>;
+let logger: LogBook;
 
-// As transições vão para o log: silenciadas aqui, e verificadas pelos testes que tratam delas.
+// As transições vão para o log: silenciadas nos testes sem o LogBook, e verificadas pelos que tratam delas.
+beforeAll(() => {
+  silenceServerLogs();
+});
+
 beforeEach(() => {
-  warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-  log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+  logger = new LogBook();
 });
 
-afterEach(() => {
-  vi.restoreAllMocks();
-});
+function healthLoggingTransitions(backends: BackendList): BackendHealth {
+  return new BackendHealth(backends, { wallClock: SYSTEM_WALL_CLOCK, logger });
+}
 
 describe("BackendHealth", () => {
   it("começa com todos os backends de pé, na ordem recebida", () => {
@@ -62,38 +67,40 @@ describe("BackendHealth", () => {
   });
 
   it("avisa no log só quando o backend sai do rodízio, e não a cada falha seguinte", () => {
-    const health = new BackendHealth([FIRST, SECOND]);
+    const health = healthLoggingTransitions([FIRST, SECOND]);
     health.markDown(SECOND, REFUSED);
     health.markDown(SECOND, REFUSED);
 
-    expect(warn.mock.calls).toEqual([[`Fora do rodízio. ${REFUSED.message}`]]);
+    expect(logger.lines).toEqual([
+      { level: "warn", message: `Fora do rodízio. ${REFUSED.message}`, fields: { backend: "localhost:3001", error: REFUSED.error } },
+    ]);
   });
 
-  it("avisa no log só quando o backend volta, e não para um que já estava de pé", () => {
-    const health = new BackendHealth([FIRST, SECOND]);
+  it("informa no log só quando o backend volta, e não para um que já estava de pé", () => {
+    const health = healthLoggingTransitions([FIRST, SECOND]);
     health.markUp(FIRST);
     health.markDown(SECOND, REFUSED);
     health.markUp(SECOND);
 
-    expect(log.mock.calls).toEqual([["O backend em localhost:3001 voltou ao rodízio"]]);
+    expect(logger.at("info")).toEqual([{ level: "info", message: "O backend em localhost:3001 voltou ao rodízio", fields: { backend: "localhost:3001" } }]);
   });
 
   describe("describe", () => {
     it("conta um backend de pé desde a partida", () => {
-      const health = new BackendHealth([FIRST], clockReading(STARTED_AT));
+      const health = new BackendHealth([FIRST], { wallClock: clockReading(STARTED_AT), logger });
 
       expect(health.describe(FIRST)).toEqual({ since: STARTED_AT });
     });
 
     it("conta um backend fora desde a queda, com o motivo", () => {
-      const health = new BackendHealth([SECOND], clockReading(STARTED_AT, FELL_AT));
+      const health = new BackendHealth([SECOND], { wallClock: clockReading(STARTED_AT, FELL_AT), logger });
       health.markDown(SECOND, REFUSED);
 
       expect(health.describe(SECOND)).toEqual({ since: FELL_AT, outage: REFUSED });
     });
 
     it("mantém o horário da queda nas falhas seguintes", () => {
-      const health = new BackendHealth([SECOND], clockReading(STARTED_AT, FELL_AT, new Date()));
+      const health = new BackendHealth([SECOND], { wallClock: clockReading(STARTED_AT, FELL_AT, new Date()), logger });
       health.markDown(SECOND, REFUSED);
       health.markDown(SECOND, REFUSED);
 

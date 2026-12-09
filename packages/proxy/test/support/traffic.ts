@@ -1,5 +1,7 @@
 import { EXCHANGE_PHASE, RESPONSE_ORIGIN, type ExchangeEvent, type ExchangePhase, type ResponseOrigin } from "@frevo/events";
 import { createExchangeIds, type TrafficRecorder, type TrafficSettings } from "../../src/traffic/traffic-settings.js";
+import type { Logger } from "../../src/shared/logger.js";
+import { LogBook } from "./log-book.js";
 import { ManualClock } from "./manual-clock.js";
 
 // Um horário fixo, para comparar o startedAt.
@@ -34,13 +36,14 @@ export class TrafficLog implements TrafficRecorder {
   }
 }
 
-// Quem produz a resposta quando o handler não diz, e o relógio das durações.
+// Quem produz a resposta quando o handler não diz, o relógio das durações e o log das falhas.
 export interface RecordingOptions {
   origin?: ResponseOrigin;
   clock?: ManualClock;
+  logger?: Logger;
 }
 
 export function settingsRecordingTo(log: TrafficRecorder, options: RecordingOptions = {}): TrafficSettings {
-  const { origin = RESPONSE_ORIGIN.APPLICATION, clock = new ManualClock() } = options;
-  return { recorder: log, nextId: createExchangeIds(), origin, clock: clock.read, wallClock: () => STARTED_AT };
+  const { origin = RESPONSE_ORIGIN.APPLICATION, clock = new ManualClock(), logger = new LogBook() } = options;
+  return { recorder: log, logger, nextId: createExchangeIds(), origin, clock: clock.read, wallClock: () => STARTED_AT };
 }

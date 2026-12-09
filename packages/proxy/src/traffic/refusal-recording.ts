@@ -39,8 +39,8 @@ export function recordRefusals(respond: RefusalHandler, settings: TrafficSetting
         const requestId = randomUUID();
         const response = withRequestIdHeader(respond(refusal), requestId);
         const started = describeRefusal({ id: settings.nextId(), requestId, refusal, response }, settings);
-        recordSafely(settings.recorder, started);
-        recordSafely(settings.recorder, describeEnd(started, response));
+        recordSafely(settings, started);
+        recordSafely(settings, describeEnd(started, response));
         return response;
     };
 }
