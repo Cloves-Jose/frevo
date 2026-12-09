@@ -31,7 +31,7 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
-    return createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
+    return proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS }));
 }
 
 function describeBackend(backend: BackendAddress): string {

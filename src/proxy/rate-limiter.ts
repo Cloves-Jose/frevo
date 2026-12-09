@@ -2,8 +2,15 @@ import { HEADER, LF } from "../http/constants.js";
 import type { RequestHandler } from "../http/handler.js";
 import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
-import { fail, type Result } from "../shared/result.js";
+import { fail, succeed, type Result } from "../shared/result.js";
 import { MONOTONIC_CLOCK, MS_PER_SECOND, TokenBucket, type Clock, type RateLimit } from "./token-bucket.js";
+
+// O período de cada unidade aceita no limite, em segundos.
+const PERIOD_SECONDS = { s: 1, m: 60 } as const;
+// Um número positivo de requisições, sem zeros à esquerda, por segundo ou por minuto: "10/s", "600/m".
+const RATE_LIMIT_PATTERN = /^([1-9]\d{0,5})\/(s|m)$/;
+
+type PeriodUnit = keyof typeof PERIOD_SECONDS;
 
 // Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não.
 export type RateLimiting = (handle: RequestHandler) => RequestHandler;
@@ -15,6 +22,26 @@ export const UNLIMITED: RateLimiting = (handle) => handle;
 export interface Rejection {
     retryAfterSeconds: number;
     message: string;
+}
+
+// A capacidade é o próprio número: com "10/s", cabem 10 requisições de uma vez, e elas voltam ao longo de 1 s.
+export function parseRateLimit(text: string): Result<RateLimit, string> {
+    const [, requests, unit] = RATE_LIMIT_PATTERN.exec(text) ?? [];
+    if (requests === undefined || !isPeriodUnit(unit)) {
+        return fail(`Limite inválido: "${text}". Use requisições por segundo ou por minuto, como 10/s ou 600/m`);
+    }
+
+    const capacity = Number(requests);
+    return succeed({ capacity, refillPerSecond: capacity / PERIOD_SECONDS[unit] });
+}
+
+export function parseRateLimiting(text: string): Result<RateLimiting, string> {
+    const limit = parseRateLimit(text);
+    return limit.ok ? succeed(limitRateTo(limit.value)) : limit;
+}
+
+function isPeriodUnit(unit: string | undefined): unit is PeriodUnit {
+    return unit !== undefined && Object.hasOwn(PERIOD_SECONDS, unit);
 }
 
 export function limitRateTo(limit: RateLimit, clock: Clock = MONOTONIC_CLOCK): RateLimiting {

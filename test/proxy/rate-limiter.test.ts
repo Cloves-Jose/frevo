@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { limitRateTo, RateLimiter, UNLIMITED } from "../../src/proxy/rate-limiter.js";
+import { limitRateTo, parseRateLimit, RateLimiter, UNLIMITED } from "../../src/proxy/rate-limiter.js";
 import type { RateLimit } from "../../src/proxy/token-bucket.js";
 import { buildRequest } from "../support/http-request.js";
 import { ManualClock } from "../support/manual-clock.js";
@@ -91,5 +91,22 @@ describe("RateLimiter", () => {
     limiter.take(OTHER_BROWSER.remoteAddress);
 
     expect(limiter.countTrackedClients()).toBe(2);
+  });
+});
+
+describe("parseRateLimit", () => {
+  it.each([
+    { text: "10/s", limit: { capacity: 10, refillPerSecond: 10 } },
+    { text: "600/m", limit: { capacity: 600, refillPerSecond: 10 } },
+    { text: "1/m", limit: { capacity: 1, refillPerSecond: 1 / 60 } },
+  ])("lê $text como uma rajada do tamanho do número, reposta ao longo do período", ({ text, limit }) => {
+    expect(parseRateLimit(text)).toEqual({ ok: true, value: limit });
+  });
+
+  it.each(["10", "0/s", "010/s", "10/h", "-1/s", "1.5/s", "10/s ", "1000000/s"])("recusa %j", (text) => {
+    expect(parseRateLimit(text)).toEqual({
+      ok: false,
+      error: `Limite inválido: "${text}". Use requisições por segundo ou por minuto, como 10/s ou 600/m`,
+    });
   });
 });
