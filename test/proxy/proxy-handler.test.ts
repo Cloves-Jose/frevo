@@ -6,13 +6,10 @@ import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import { discardBody, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
-import type { BackendTimeouts } from "../../src/proxy/backend-exchange.js";
+import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
-import { createLoadBalancer, type BalancingStrategy, type LoadBalancer } from "../../src/proxy/load-balancer.js";
-import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
-import { succeed } from "../../src/shared/result.js";
-import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
+import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
+import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
 import { serializeChunkedBody } from "../support/chunked.js";
@@ -35,19 +32,16 @@ import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
 import { expectComplete } from "../support/parse-result.js";
 import { stripperOf } from "../support/path-rewrite.js";
+import { lendingOnce, settingsAcross, settingsFor, settingsWith } from "../support/proxy-settings.js";
 import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../support/response-body.js";
 import { converse, receiveUntilClosed, receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
-// Curtos para que os testes de timeout não esperem os 5 s e os 30 s de produção.
-const SHORT_TIMEOUTS: BackendTimeouts = { connectMs: 100, responseMs: 100 };
 // Dentro do prazo de resposta de SHORT_TIMEOUTS, mas depois de o cliente ter ido embora.
 const HEAD_DELAY_MS = 50;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
-// Só para preencher a saúde nos testes com um balanceador próprio: nenhuma conexão é aberta com ele.
-const UNUSED_BACKEND: BackendAddress = { host: LOCALHOST, port: 1 };
 // 192.0.2.0/24 é reservado para documentação (RFC 5737) e não é roteado: o SYN fica sem resposta, como num host fora da
 // rede. Numa máquina sem rota padrão, a conexão falha na hora; nos dois casos, o backend é inalcançável.
 const UNROUTABLE_BACKEND: BackendAddress = { host: "192.0.2.1", port: 80 };
@@ -443,30 +437,6 @@ async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_
   const handle = proxyHandler(settingsFor(backend.port));
 
   return handle(request, BROWSER);
-}
-
-function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return settingsAcross("round-robin", [port], rewritePath);
-}
-
-function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  const health = new BackendHealth(localBackendsAt(ports));
-  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath };
-}
-
-function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {
-  const localBackendAt = (port: number): BackendAddress => ({ host: LOCALHOST, port });
-  return [localBackendAt(first), ...rest.map(localBackendAt)];
-}
-
-// Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
-function settingsWith(balancer: LoadBalancer): ProxySettings {
-  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH };
-}
-
-// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
-function lendingOnce(port: number, release: () => void): LoadBalancer {
-  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }) };
 }
 
 function receivedByBackend(): HttpRequest {
