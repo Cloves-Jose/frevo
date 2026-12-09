@@ -1,14 +1,8 @@
-import { performance } from "node:perf_hooks";
+import type { Clock } from "../shared/clock.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 
 const ONE_TOKEN = 1;
 export const MS_PER_SECOND = 1_000;
-
-// Milissegundos de um relógio que só anda para frente. O relógio de parede (Date.now) pode voltar num ajuste do NTP,
-// o que criaria fichas do nada ou travaria o balde até ele alcançar o horário antigo.
-export type Clock = () => number;
-
-export const MONOTONIC_CLOCK: Clock = () => performance.now();
 
 export interface RateLimit {
     // Quantas requisições cabem numa rajada: o balde começa cheio, com essa quantidade de fichas.

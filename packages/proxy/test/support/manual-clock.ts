@@ -1,4 +1,4 @@
-import type { Clock } from "../../src/proxy/token-bucket.js";
+import type { Clock } from "../../src/shared/clock.js";
 
 // Um relógio que só anda quando o teste manda: nada de esperar o tempo passar de verdade.
 export class ManualClock {
