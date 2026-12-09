@@ -1,3 +1,4 @@
+import { PROXY_ERROR } from "@frevo/events";
 import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
 import { groupFields, type FieldValue } from "../http/fields.js";
@@ -28,7 +29,6 @@ import type { PathRewrite } from "./path-rewrite.js";
 import { openTunnel } from "./tunnel.js";
 import {
     appendProxyStatus,
-    PROXY_ERROR,
     serializeGeneratedStatus,
     serializeRelayedStatus,
     type GatewayError,

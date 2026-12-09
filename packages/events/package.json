@@ -1,0 +1,24 @@
+{
+  "name": "@frevo/events",
+  "version": "0.1.0",
+  "description": "The open format of frevo's traffic events, shared by the proxy, the dashboard and future consumers.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "@frevo/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "MIT"
+}

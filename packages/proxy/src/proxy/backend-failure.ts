@@ -1,7 +1,8 @@
 import type { ProtocolError } from "../http/parse-result.js";
 import { STATUS_CODE } from "../http/status.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
-import { PROXY_ERROR, type GatewayError, type ProxyErrorType } from "./proxy-status.js";
+import { PROXY_ERROR, type ProxyErrorType } from "@frevo/events";
+import type { GatewayError } from "./proxy-status.js";
 
 // Uma falha com o backend: o status que o proxy dá ao cliente (502 ou 504), o tipo de erro da RFC 9209 e o
 // backend com que o frevo tentou falar.

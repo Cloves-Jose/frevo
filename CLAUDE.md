@@ -14,7 +14,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - Em cada etapa, siga esta ordem:
   1. **Conceito:** o que é, por que existe e como funciona. Relacione com TCP, sockets, SO e com a RFC sempre que fizer sentido.
   2. **Código completo:** o conteúdo inteiro de cada arquivo da etapa, pronto para o autor digitar, seguido da explicação das partes importantes.
-- **Informe sempre o caminho de cada arquivo** a partir da raiz (ex.: `src/http/request.ts`), no título logo acima do bloco de código. Indique se o arquivo é novo ou se altera um existente. Mantenha a arquitetura de pastas do projeto e justifique qualquer pasta nova.
+- **Informe sempre o caminho de cada arquivo** a partir da raiz do repositório (ex.: `packages/proxy/src/http/request.ts`), no título logo acima do bloco de código. Indique se o arquivo é novo ou se altera um existente. Mantenha a arquitetura de pastas do projeto e justifique qualquer pasta nova.
 - Não proponha tarefas nem roteiros de experimentos ao fim de cada etapa: o autor estuda por vários livros e prefere avançar direto na implementação.
 - Ao revisar o código do autor, aponte problemas e explique o motivo, mas deixe que ele faça a correção. Dê dicas progressivas antes de mostrar a solução.
 - Se notar uma lacuna de base (sockets, buffers, encoding, formato HTTP), pare e explique o conceito antes de seguir. Indique leitura quando ajudar: MDN (HTTP), *Redes de Computadores* (Tanenbaum, capítulos de transporte e aplicação), *High Performance Browser Networking* (hpbn.co).
@@ -53,6 +53,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 8.8, proxy de WebSocket:**
   - [x] **Parte 1, troca de protocolo na conexão:** o handler responde com uma resposta HTTP ou com a troca de protocolo (`HandlerResponse = HttpResponse | ProtocolSwitch`, distinguidos por `isProtocolSwitch`); a `HttpConnection` escreve o 101 (`serializeSwitchHead`, com `Connection: upgrade` e o `Upgrade` do protocolo) e entrega o socket a quem pediu a troca (`takeOver`), sem o próprio ouvinte de `data`, sem prazos e com os bytes que já tinham chegado depois da requisição (`RequestStream.takePendingBytes`); a troca descartada (`discardResponse`) libera o que ela segura quando o cliente foi embora antes do 101.
   - [x] **Parte 2, túnel no proxy:** pedido de WebSocket reconhecido (`requestsWebSocket`: `Connection: upgrade` e `Upgrade: websocket`, fora do HTTP/1.0) e encaminhado com os campos de upgrade refeitos pelo proxy e os `Sec-WebSocket-*` de ponta a ponta; pedido de troca para outro protocolo segue como requisição comum; 101 aceito só quando a requisição pediu e o backend escolheu o WebSocket (`offersWebSocket`), e senão recusado como antes; conexão com o backend entregue pausada, com os bytes que vieram depois da cabeça (`SwitchedConnection`); o 101 vai ao cliente com o `Proxy-Status`, e as duas conexões viram as pontas de um túnel (`openTunnel`: `pipe` nos dois sentidos, com *backpressure* e o fim propagado, e a falha de um lado derrubando o outro); backend devolvido ao balanceador quando a troca termina (`finished`: o corpo passou ou foi descartado, ou o túnel fechou), e um WebSocket aberto conta como requisição em andamento no least-connections. Com isso, a Fase 2 está completa.
+- [ ] **Etapa 9, dashboard em tempo real:**
+  - [x] **Parte 1, monorepo:** npm workspaces com dois pacotes, `packages/proxy` (o pacote `frevo`, com o `src/`, o `test/` e o `public/` de antes, sem mudança de comportamento) e `packages/events` (`@frevo/events`, o formato compartilhado, que começa pelo vocabulário de erros da RFC 9209, `PROXY_ERROR`, tirado do `proxy-status.ts`); regras de compilação comuns em `tsconfig.base.json`; o `events` compila sem os tipos do Node e sem os do navegador e só expõe a entrada pública (`exports`); nos testes, na verificação de tipos e no desenvolvimento, o proxy lê o `events` pela fonte (*condition* `@frevo/source`), e no build e em produção, pelo `dist/`; scripts da raiz delegam aos pacotes, e o build compila o `events` antes do proxy.
 
 ## Escopo da v1
 
@@ -72,7 +74,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
-9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
+9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado (feito), fluxo de eventos de tráfego em formato aberto (JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React numa porta própria com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
@@ -101,10 +103,46 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 - Critério: funcionalidade que precisa **alterar ou desviar** a requisição fica no proxy; funcionalidade que só **observa** o tráfego fica no analisador.
 - Motivos: manter análises pesadas fora do caminho crítico (latência), dependências diferentes (OpenAPI, Zod, Playwright não entram no proxy), menor superfície de ataque no proxy, testabilidade isolada e reaproveitamento do analisador com HAR de outras fontes.
 - A fronteira entre os dois é o fluxo de eventos de tráfego em formato aberto, criado na Fase 3 da v1 para o dashboard. Projete esse formato pensando em consumidores futuros.
-- Separação no código (monorepo com pacotes de proxy, analisador e dashboard), integração na experiência do usuário (uma instalação, um dashboard). O monorepo só é criado quando o analisador sair das ideias futuras.
+- Separação no código (monorepo com pacotes de proxy, analisador e dashboard), integração na experiência do usuário (uma instalação, um dashboard). O monorepo foi antecipado para a Fase 3, porque o dashboard já precisa de um contrato compartilhado com o proxy (`@frevo/events`); o analisador, quando sair das ideias futuras, entra como mais um pacote que depende só do `events`.
 - O mesmo critério vale para o laboratório de segurança: análise passiva vai para o analisador; testes ativos e filtros em trânsito ficam no proxy.
 
+## Decisões do dashboard (Fase 3)
+
+Confirmadas antes do design das telas; a especificação completa está no PDF de referência do autor (fora do repositório).
+
+1. **Porta própria:** o dashboard roda em `localhost:8081` por padrão, separado do proxy (um prefixo na 8080 tomaria rotas da aplicação e misturaria o tráfego do painel ao observado).
+2. **Snapshot + SSE:** `GET /api/snapshot` ao abrir (configuração, backends, métricas e as últimas trocas, num buffer circular) e `GET /api/events` em SSE depois, com os eventos `exchange` (`started` e `finished`), `backend` (transições) e `metrics` (a cada 1 s), e reconexão pelo `Last-Event-ID`. Os comandos da Fase 4 (chaos, deploy) serão requisições HTTP comuns.
+3. **Sem corpos na v1:** só os tamanhos da requisição e da resposta.
+4. **Cabeçalhos sensíveis mascarados** por padrão (`Authorization`, `Cookie`, `Set-Cookie`), com a opção de revelar.
+5. **Telas:** visão geral, tráfego ao vivo, detalhe de uma troca e os estados especiais; a área de chaos fica reservada para a Fase 4.
+
+O erro de um evento é um código estável (`type`, `origin`, `hop`, `status`); o texto e o link de cada erro ficam num catálogo no dashboard.
+
 ## Arquitetura
+
+### Pacotes
+
+```
+frevo/
+├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
+├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
+├── vitest.config.ts     roda os testes de todos os pacotes (projects)
+└── packages/
+    ├── events/          @frevo/events: o formato aberto dos eventos de tráfego, sem Node e sem DOM
+    │   └── src/
+    │       ├── index.ts        a entrada pública: só o que o pacote expõe
+    │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), escritos no Proxy-Status e usados pelo painel
+    └── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
+```
+
+- **Dependências entre pacotes:** `proxy → events`; o dashboard e o analisador, quando vierem, também só dependem do `events`. O `events` não depende de nenhum, e o proxy nunca importa o dashboard: ele só serve a pasta do build.
+- **Fronteiras:** imports entre pacotes sempre pelo nome (`@frevo/events`), nunca por caminho relativo; cada pacote expõe só a sua entrada pública (`exports`); cada `tsconfig` declara o ambiente do pacote (`events` sem Node nem DOM, `proxy` com Node, o dashboard com DOM).
+- **Fonte × build:** nos testes, na verificação de tipos e no `npm run dev`, os pacotes se leem pela fonte (*condition* `@frevo/source`, no `exports`, no `tsconfig.json` e no `vitest.config.ts`); no build e em produção, pelo `dist/` de cada um.
+- Um pacote novo precisa de justificativa, como uma pasta nova.
+
+### Pacote do proxy (`packages/proxy`)
+
+Os caminhos abaixo, e as menções a `src/` e `test/` no resto deste arquivo, são relativos a `packages/proxy`.
 
 ```
 src/
@@ -150,7 +188,7 @@ src/
 │   ├── token-bucket.ts  TokenBucket: fichas gastas por requisição e repostas a uma taxa fixa, com relógio monotônico injetado (Clock)
 │   ├── rate-limiter.ts  limite de requisições escolhido na partida (RateLimiting, UNLIMITED): um balde por cliente, 429 com Retry-After, e o --rate-limit lido como texto
 │   ├── load-balancer.ts  LoadBalancer escolhido na partida: empresta um backend de pé por requisição (round-robin ou least-connections) e o recebe de volta
-│   ├── proxy-status.ts  Proxy-Status (RFC 9209): tipos de erro do proxy (PROXY_ERROR, GatewayError) e serialização da resposta gerada ou repassada
+│   ├── proxy-status.ts  Proxy-Status (RFC 9209): o erro de uma resposta gerada (GatewayError, com o tipo do @frevo/events) e a serialização da resposta gerada ou repassada
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir
@@ -184,7 +222,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
 
-public/                  arquivos servidos em /static/* (futuro build do dashboard)
+public/                  arquivos servidos em /static/* pelas rotas da aplicação
 ```
 
 - As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`) e escolhe o handler: `router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`. Nunca o contrário (ex.: `http/` não importa `router.ts` nem `proxy/`, e a `connection.ts` não sabe qual handler recebeu).
@@ -282,12 +320,15 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 ## Comandos
 
 ```bash
-npm run dev        # tsx watch src/index.ts (porta 8080, rotas da aplicação)
+npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação), lendo os outros pacotes pela fonte
 npm run dev -- --target localhost:3000  # reverse proxy para o backend em localhost:3000
-npm test           # Vitest
-npm run typecheck  # tsc --noEmit
-npm run build      # compila para dist/
+npm test           # Vitest, os testes de todos os pacotes
+npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um
+npm run build      # compila o @frevo/events e depois o proxy, cada um para o seu dist/
+npm start          # roda o proxy compilado
 ```
+
+Os comandos rodam a partir da raiz; para um pacote só, use `--workspace` (ex.: `npm run typecheck --workspace @frevo/events`) ou rode dentro da pasta dele.
 
 No Windows, rode o Vitest a partir de `D:\Projetos\frevo` (drive em maiúsculo): com `d:\` o Node carrega duas cópias do Vitest e todos os testes falham com "failed to find the runner".
 

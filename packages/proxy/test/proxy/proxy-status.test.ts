@@ -1,8 +1,8 @@
+import { PROXY_ERROR } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import {
   appendProxyStatus,
-  PROXY_ERROR,
   serializeGeneratedStatus,
   serializeRelayedStatus,
 } from "../../src/proxy/proxy-status.js";

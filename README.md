@@ -17,9 +17,11 @@ npm install
 npm run dev        # servidor em http://localhost:8080 com recarregamento automático
 npm run dev -- --target localhost:3000   # reverse proxy: encaminha tudo para o backend em localhost:3000
 npm test           # testes unitários e de integração (Vitest)
-npm run build      # compila para dist/
+npm run build      # compila os pacotes, cada um para o seu dist/
 npm start          # roda a versão compilada
 ```
+
+O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), e o formato dos eventos de tráfego, compartilhado com o dashboard que está por vir, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
 
 Teste com requisições reais:
 
