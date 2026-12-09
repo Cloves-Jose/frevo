@@ -37,6 +37,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [x] **Etapa 8.2, `X-Forwarded-*` e reescrita de caminho:**
   - [x] **Parte 1, `X-Forwarded-*`:** o handler recebe, além da requisição, o endereço de onde veio a conexão (`ConnectionInfo`, "unknown" se o socket já fechou); `X-Forwarded-For` acrescido ao fim da lista recebida, com o IPv4 mapeado em IPv6 (`::ffff:127.0.0.1`) desfeito; `X-Forwarded-Proto` (sempre `http`) e `X-Forwarded-Host` (o `Host` pedido, omitido sem ele) substituídos, com os valores enviados pelo cliente descartados.
   - [x] **Parte 2, reescrita de caminho:** `--strip-prefix /api` remove o prefixo antes de encaminhar (`/api/users` → `/users`), só em limite de segmento (`/apis` segue igual), com `X-Forwarded-Prefix` contando ao backend o que foi removido; reescrita escolhida uma vez na partida (`PathRewrite`, `KEEP_PATH` como padrão); a CLI recusa `--strip-prefix` sem `--target`, sem valor ou inválido. O `Location` de um redirecionamento do backend não é reescrito: montar links com o prefixo cabe ao backend, a partir do `X-Forwarded-Prefix`.
+- [x] **Etapa 8.3, balanceamento de carga:**
+  - [x] **Parte 1, round-robin:** `--target` repetido lista vários backends (`BackendList`, uma lista não vazia pelo tipo, `NonEmptyArray`); o handler pede um backend emprestado ao `LoadBalancer` a cada requisição (`acquire`) e o devolve num `finally` (`release`), em qualquer desfecho; o round-robin percorre a ordem de vez (`Rotation`); um endereço inválido em qualquer `--target` recusa a linha de comando.
+  - [x] **Parte 2, least-connections:** `--balance least-connections` (round-robin é o padrão) empresta o backend com menos requisições em andamento, com desempate pela ordem de vez (sem ele, requisições uma de cada vez iriam sempre ao primeiro) e devolução contada uma só vez (`releaseOnce`); estratégia escolhida num lugar só, por um mapa de nome para fábrica (`createLoadBalancer`); a CLI recusa `--balance` sem `--target`, sem valor ou com estratégia desconhecida. Um backend fora do ar continua recebendo a sua vez e responde 502: tirá-lo do rodízio fica para os health checks.
 
 ## Escopo da v1
 
@@ -55,7 +58,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 ## Próximas etapas (v1)
 
-8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
+8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections) (feitos), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, proxy de WebSocket e SSE.
 9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
@@ -93,7 +96,8 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 ```
 src/
 ├── shared/              utilitários genéricos, sem conhecimento de HTTP nem da aplicação
-│   └── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
+│   ├── result.ts        tipo Result (sucesso ou falha) e os construtores succeed/fail
+│   └── non-empty-array.ts  NonEmptyArray: lista com pelo menos um item garantida pelo tipo, e o isNonEmpty que a prova
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
 │   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, opções de Connection e métodos)
 │   ├── limits.ts        limites de tamanho da cabeça, do corpo da requisição e do corpo da resposta do backend
@@ -126,10 +130,11 @@ src/
 │   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close, Host
 │   ├── forwarding-fields.ts  X-Forwarded-For (acrescido), -Proto e -Host (substituídos): o que a conexão própria do proxy esconde do backend
 │   ├── path-rewrite.ts  reescrita do caminho escolhida na partida: manter (padrão) ou remover um prefixo, com X-Forwarded-Prefix
+│   ├── load-balancer.ts  LoadBalancer escolhido na partida: empresta um backend por requisição (round-robin ou least-connections) e o recebe de volta
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend (ExchangeSettings): envia, lê a resposta e traduz falhas em 502 ou 504
-│   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): encaminha com o caminho reescrito, repassa a resposta de ponta a ponta e loga os erros do gateway
+│   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito, repassa a resposta de ponta a ponta e loga os erros do gateway
 ├── router.ts            tabela de rotas da aplicação e seus handlers
-├── cli.ts               argumentos da linha de comando (--target, --strip-prefix) → opções do proxy ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance) → opções do proxy ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive e timeouts
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
 └── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação e inicia o servidor
@@ -146,9 +151,9 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde, trava ou derruba a conexão
-├── shared/              espelha src/shared/ (ex.: combineResults)
+├── shared/              espelha src/shared/ (ex.: combineResults, isNonEmpty)
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso
-├── cli.test.ts          linha de comando: --target, argumento solto, opção desconhecida e --target sem valor
+├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
