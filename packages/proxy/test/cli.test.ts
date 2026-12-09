@@ -3,6 +3,7 @@ import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
 import type { ConnectionInfo } from "../src/http/handler.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 import { UNLIMITED } from "../src/proxy/rate-limiter.js";
+import { DEFAULT_LOG_OPTIONS, type LogOptions } from "../src/shared/logger.js";
 import { buildRequest } from "./support/http-request.js";
 import { silenceServerLogs } from "./support/tcp-server.js";
 import { expectingHttpResponses } from "./support/handler-response.js";
@@ -15,7 +16,18 @@ beforeAll(() => {
 
 describe("parseCommandLine", () => {
   it("sem argumentos, atende as rotas da aplicação", () => {
-    expect(parseCommandLine([])).toEqual({ ok: true, value: {} });
+    expect(parseCommandLine([])).toEqual({ ok: true, value: { log: DEFAULT_LOG_OPTIONS } });
+  });
+
+  it("sem opções de log, escreve em texto no nível info", () => {
+    expect(logOptionsOf([])).toEqual({ format: "text", level: "info" });
+  });
+
+  it.each([
+    { mode: "nas rotas da aplicação", args: ["--log-format", "json", "--log-level", "debug"] },
+    { mode: "no proxy", args: ["--target", "3000", "--log-format", "json", "--log-level", "debug"] },
+  ])("lê o formato e o nível do log $mode", ({ args }) => {
+    expect(logOptionsOf(args)).toEqual({ format: "json", level: "debug" });
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
@@ -92,6 +104,10 @@ describe("parseCommandLine", () => {
     { scenario: "um --timeout sem --target", args: ["--timeout", "5m"], message: "O --timeout só vale para um backend" },
     { scenario: "uma duração inválida", args: ["--target", "3000", "--timeout", "5"], message: 'Duração inválida: "5"' },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
+    { scenario: "um --log-format sem formato", args: ["--log-format"], message: "Falta o valor depois de --log-format" },
+    { scenario: "um formato de log desconhecido", args: ["--log-format", "xml"], message: 'Formato de log desconhecido: "xml"' },
+    { scenario: "um --log-level sem nível", args: ["--log-level"], message: "Falta o valor depois de --log-level" },
+    { scenario: "um nível de log desconhecido", args: ["--target", "3000", "--log-level", "trace"], message: 'Nível de log desconhecido: "trace"' },
   ])("recusa $scenario", ({ args, message }) => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
   });
@@ -110,4 +126,12 @@ function proxyOptionsOf(args: string[]): ProxyOptions {
     throw new Error(`Esperava as opções do proxy para ${args.join(" ")}`);
   }
   return commandLine.value.proxy;
+}
+
+function logOptionsOf(args: string[]): LogOptions {
+  const commandLine = parseCommandLine(args);
+  if (!commandLine.ok) {
+    throw new Error(`Esperava as opções de log para ${args.join(" ")}`);
+  }
+  return commandLine.value.log;
 }
