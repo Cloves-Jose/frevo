@@ -3,6 +3,7 @@ import type { ConnectionInfo } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import type { OutgoingRequest } from "../http/outgoing-request.js";
 import type { HttpRequest } from "../http/request.js";
+import { requestsWebSocket, WEBSOCKET_PROTOCOL } from "../http/upgrade.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import { describeForwarding, FORWARDING_FIELDS } from "./forwarding-fields.js";
 
@@ -31,11 +32,23 @@ function selectForwardableFields(headers: ReadonlyMap<string, string>): Map<stri
 
 function describeNextHop(request: HttpRequest, hops: Hops): Map<string, string> {
     return new Map([
-        // Uma conexão por requisição, por enquanto: o backend fecha depois de responder.
-        [HEADER.CONNECTION, CONNECTION_OPTION.CLOSE],
+        ...describeConnection(request),
         // O Host do cliente segue como veio, para que redirecionamentos e links gerados pelo backend apontem para o
         // proxy. Só um cliente HTTP/1.0 pode chegar sem ele, e o HTTP/1.1 do backend o exige (RFC 9112 §3.2).
         [HEADER.HOST, request.headers.get(HEADER.HOST) ?? serializeAuthority(hops.backend)],
         ...describeForwarding(request, hops.client),
     ]);
+}
+
+// Uma conexão por requisição, por enquanto: o backend fecha depois de responder. O pedido de WebSocket é a exceção:
+// os campos de upgrade são deste salto, e o proxy os refaz para que o backend aceite ou recuse a troca. Os pedidos
+// de upgrade para outros protocolos seguem como requisições comuns.
+function describeConnection(request: HttpRequest): [string, string][] {
+    if (requestsWebSocket(request)) {
+        return [
+            [HEADER.CONNECTION, CONNECTION_OPTION.UPGRADE],
+            [HEADER.UPGRADE, WEBSOCKET_PROTOCOL],
+        ];
+    }
+    return [[HEADER.CONNECTION, CONNECTION_OPTION.CLOSE]];
 }

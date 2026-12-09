@@ -1,26 +1,31 @@
 import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
-import { groupFields } from "../http/fields.js";
+import { groupFields, type FieldValue } from "../http/fields.js";
 import type { RequestHandler } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import { findDeclaredLength, type ResponseHead } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
-import type { HttpResponse, OpenEndedBody, StreamedBody } from "../http/response.js";
+import type { HandlerResponse, HttpResponse, OpenEndedBody, ProtocolSwitch, StreamedBody } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
+import { offersWebSocket, WEBSOCKET_PROTOCOL } from "../http/upgrade.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import {
     exchangeWithBackend,
+    RESPONSE_KIND,
     type BackendRequest,
     type BackendTimeouts,
     type ExchangeFailure,
     type ExchangeResult,
     type IncomingResponse,
+    type ResponseWithBody,
+    type SwitchedConnection,
 } from "./backend-exchange.js";
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import type { BackendLease, LoadBalancer } from "./load-balancer.js";
 import type { PathRewrite } from "./path-rewrite.js";
+import { openTunnel } from "./tunnel.js";
 import {
     appendProxyStatus,
     PROXY_ERROR,
@@ -47,6 +52,8 @@ interface BackendResponse {
     incoming: IncomingResponse;
     backend: BackendAddress;
 }
+
+type RelayedHeaders = ReadonlyMap<string, FieldValue>;
 
 // Sem nenhuma tentativa que tenha falhado nesta requisição, o 503 diz só que não há backend disponível.
 const NO_FAILED_ATTEMPT: GeneratedStatus = { error: PROXY_ERROR.DESTINATION_UNAVAILABLE };
@@ -94,7 +101,7 @@ class Forwarding {
 }
 
 // O backend volta ao balanceador em qualquer desfecho. Na falha (502, 504 ou uma exceção inesperada), logo; na
-// resposta, só quando o corpo termina de passar ou é descartado, porque um stream longo (SSE) ainda ocupa o backend.
+// resposta, só quando o corpo termina de passar ou o túnel fecha, porque um SSE ou um WebSocket ainda o ocupam.
 async function holdingBackend(lease: BackendLease, exchange: (backend: BackendAddress) => Promise<ExchangeResult>): Promise<ExchangeResult> {
     try {
         return releaseAfterExchange(await exchange(lease.backend), lease);
@@ -106,7 +113,7 @@ async function holdingBackend(lease: BackendLease, exchange: (backend: BackendAd
 
 function releaseAfterExchange(exchange: ExchangeResult, lease: BackendLease): ExchangeResult {
     if (exchange.ok) {
-        exchange.value.body.once("close", () => lease.release());
+        void exchange.value.finished.then(() => lease.release());
     } else {
         lease.release();
     }
@@ -122,22 +129,38 @@ function describeNoBackendAvailable(outage: string, lastFailure: GeneratedStatus
     return { ...lastFailure, status: STATUS_CODE.SERVICE_UNAVAILABLE, message: outage };
 }
 
+// O Upgrade só chega à requisição de saída quando o cliente pediu um WebSocket, e só então um 101 é esperado.
 function prepareBackendRequest(request: OutgoingRequest): BackendRequest {
-    return { method: request.method, bytes: serializeRequest(request) };
+    return { method: request.method, bytes: serializeRequest(request), upgradesToWebSocket: offersWebSocket(request.headers) };
 }
 
-function respondFromBackend(result: ForwardResult): HttpResponse {
-    return result.ok ? relayResponse(result.value) : logAndBuildGatewayError(result.error);
+function respondFromBackend(result: ForwardResult): HandlerResponse {
+    return result.ok ? relay(result.value) : logAndBuildGatewayError(result.error);
 }
 
 // A resposta chega ao cliente com o status, a reason phrase e os campos de ponta a ponta do backend; o
-// enquadramento e o Connection são da conexão com o cliente, e o ResponseWriter os refaz. O Proxy-Status
+// enquadramento e o Connection são da conexão com o cliente, e quem escreve a resposta os refaz. O Proxy-Status
 // com received-status diz que o status veio do backend: um 502 assim não é do frevo.
-function relayResponse({ incoming, backend }: BackendResponse): HttpResponse {
-    const { head, body } = incoming;
-    const proxyStatus = serializeRelayedStatus({ receivedStatus: head.status, nextHop: backend });
-    const headers = appendProxyStatus(selectEndToEndFields(groupFields(head.fields)), proxyStatus);
+function relay({ incoming, backend }: BackendResponse): HandlerResponse {
+    const proxyStatus = serializeRelayedStatus({ receivedStatus: incoming.head.status, nextHop: backend });
+    const headers = appendProxyStatus(selectEndToEndFields(groupFields(incoming.head.fields)), proxyStatus);
+    return incoming.kind === RESPONSE_KIND.SWITCHED ? relaySwitch(incoming, headers) : relayResponse(incoming, headers);
+}
+
+function relayResponse({ head, body }: ResponseWithBody, headers: RelayedHeaders): HttpResponse {
     return { status: head.status, reason: head.reason, headers, body: relayBody(head, body) };
+}
+
+// O 101 do backend chega ao cliente, e as duas conexões viram as pontas de um túnel. Se o cliente tiver ido embora
+// antes do 101, a conexão com o backend é encerrada.
+function relaySwitch({ head, socket, received }: SwitchedConnection, headers: RelayedHeaders): ProtocolSwitch {
+    return {
+        reason: head.reason,
+        headers,
+        protocol: WEBSOCKET_PROTOCOL,
+        takeOver: (clientSocket, clientReceived) => openTunnel({ socket: clientSocket, received: clientReceived }, { socket, received }),
+        discard: () => socket.destroy(),
+    };
 }
 
 // Com o tamanho anunciado pelo backend, o cliente recebe o mesmo Content-Length (na resposta a HEAD também, que

@@ -53,6 +53,29 @@ export function replyInPieces(pieces: Buffer[], pauseMs: number): BackendBehavio
   };
 }
 
+// O 101 com que um backend aceita o WebSocket. O Sec-WebSocket-Accept é o do exemplo da RFC 6455 §1.3: o frevo não o
+// confere, só o repassa.
+export const SWITCH_TO_WEBSOCKET = rawResponse([
+  "HTTP/1.1 101 Switching Protocols",
+  "Connection: Upgrade",
+  "Upgrade: websocket",
+  "Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=",
+]);
+
+// Aceita o WebSocket, envia a saudação no mesmo pacote do 101 e devolve tudo o que receber depois. Os bytes não
+// precisam ser frames de verdade: o túnel não os interpreta.
+export function acceptWebSocketAndEcho(greeting: string): BackendBehavior {
+  return (socket) => {
+    socket.write(Buffer.concat([SWITCH_TO_WEBSOCKET, Buffer.from(greeting)]));
+    socket.on("data", (chunk: Buffer) => socket.write(chunk));
+  };
+}
+
+// Aceita o WebSocket, envia a despedida e fecha a conexão.
+export function acceptWebSocketAndClose(farewell: string): BackendBehavior {
+  return (socket) => socket.end(Buffer.concat([SWITCH_TO_WEBSOCKET, Buffer.from(farewell)]));
+}
+
 export const neverReply: BackendBehavior = () => undefined;
 
 export const resetConnection: BackendBehavior = (socket) => socket.resetAndDestroy();
@@ -66,12 +89,18 @@ export async function findUnusedPort(): Promise<number> {
   return port;
 }
 
+// Uma requisição por conexão, como o proxy envia: depois dela, os bytes são do comportamento, que os lê se quiser (os
+// frames de um WebSocket, por exemplo).
 function receiveRequest(socket: net.Socket, onRequest: (request: HttpRequest) => void): void {
   let buffer = Buffer.alloc(0);
-  socket.on("data", (chunk: Buffer) => {
+  const receiveChunk = (chunk: Buffer): void => {
     buffer = Buffer.concat([buffer, chunk]);
-    deliverIfComplete(parseRequest(buffer), onRequest);
-  });
+    deliverIfComplete(parseRequest(buffer), (request) => {
+      socket.off("data", receiveChunk);
+      onRequest(request);
+    });
+  };
+  socket.on("data", receiveChunk);
   // O proxy derruba a conexão assim que tem um desfecho; um ECONNRESET aqui não é falha do teste.
   socket.on("error", () => undefined);
 }

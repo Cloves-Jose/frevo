@@ -28,6 +28,28 @@ describe("buildForwardedRequest", () => {
     expect(buildForwardedRequest(request, HOPS).headers.get("connection")).toBe("close");
   });
 
+  it("refaz o pedido de WebSocket para a conexão com o backend", () => {
+    const request = buildRequest({ headers: { host: "localhost", connection: "keep-alive, Upgrade", upgrade: "websocket" } });
+
+    expect(Object.fromEntries(buildForwardedRequest(request, HOPS).headers)).toMatchObject({ connection: "upgrade", upgrade: "websocket" });
+  });
+
+  it("repassa os campos Sec-WebSocket-*, que são de ponta a ponta", () => {
+    const headers = { host: "localhost", connection: "Upgrade", upgrade: "websocket", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==", "sec-websocket-version": "13" };
+
+    expect(Object.fromEntries(buildForwardedRequest(buildRequest({ headers }), HOPS).headers)).toMatchObject({
+      "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+      "sec-websocket-version": "13",
+    });
+  });
+
+  it("encaminha como requisição comum o pedido de troca para outro protocolo", () => {
+    const request = buildRequest({ headers: { host: "localhost", connection: "Upgrade", upgrade: "h2c" } });
+    const forwarded = buildForwardedRequest(request, HOPS);
+
+    expect([forwarded.headers.get("connection"), forwarded.headers.has("upgrade")]).toEqual(["close", false]);
+  });
+
   it("não repassa os campos de salto nem o Expect", () => {
     const headers = { host: "localhost", connection: "x-salto", "x-salto": "1", "keep-alive": "timeout=5", expect: "100-continue", accept: "*/*" };
 

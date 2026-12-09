@@ -1,7 +1,14 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { exchangeWithBackend, type BackendTimeouts, type ExchangeResult, type IncomingResponse } from "../../src/proxy/backend-exchange.js";
+import {
+  exchangeWithBackend,
+  RESPONSE_KIND,
+  type BackendRequest,
+  type ExchangeResult,
+  type ResponseWithBody,
+  type SwitchedConnection,
+} from "../../src/proxy/backend-exchange.js";
 import {
   FIRST_EVENT,
   LONG_PAUSE_MS,
@@ -11,14 +18,15 @@ import {
   replyWithoutClosing,
   SECOND_EVENT,
   startFakeBackend,
+  SWITCH_TO_WEBSOCKET,
   type BackendBehavior,
   type FakeBackend,
 } from "../support/fake-backend.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { rawResponse } from "../support/http-response.js";
+import { SHORT_TIMEOUTS } from "../support/proxy-settings.js";
 import { LOCALHOST } from "../support/tcp-server.js";
 
-const SHORT_TIMEOUTS: BackendTimeouts = { connectMs: 100, responseMs: 100 };
 // O dobro do prazo de resposta de SHORT_TIMEOUTS.
 const PAUSE_LONGER_THAN_RESPONSE_TIMEOUT_MS = 200;
 // Bem maior que os buffers do stream e do kernel: sem backpressure, quase tudo se acumularia no stream do corpo.
@@ -87,6 +95,29 @@ describe("exchangeWithBackend", () => {
     });
   });
 
+  describe("com a troca de protocolo", () => {
+    it("entrega a conexão pausada, com os bytes que vieram depois do 101, quando o backend aceita o WebSocket", async () => {
+      const switched = await switchVia(replyWithoutClosing(Buffer.concat([SWITCH_TO_WEBSOCKET, Buffer.from("primeiro frame")])));
+
+      expect(switched.received.toString()).toBe("primeiro frame");
+      expect(switched.socket.isPaused()).toBe(true);
+      switched.socket.destroy();
+    });
+
+    it.each([
+      { scenario: "a uma requisição que não pediu a troca", response: SWITCH_TO_WEBSOCKET, upgradesToWebSocket: false },
+      {
+        scenario: "que troca para outro protocolo",
+        response: rawResponse(["HTTP/1.1 101 Switching Protocols", "Connection: Upgrade", "Upgrade: h2c"]),
+        upgradesToWebSocket: true,
+      },
+    ])("responde 502 a um 101 $scenario", async ({ response, upgradesToWebSocket }) => {
+      const outcome = await exchangeOutcomeVia(replyWithoutClosing(response), { method: "GET", upgradesToWebSocket });
+
+      expect(expectFailure(outcome).status).toBe(STATUS_CODE.BAD_GATEWAY);
+    });
+  });
+
   describe("quando o corpo não chega inteiro", () => {
     it("interrompe o corpo, explicando o motivo, quando o backend fecha a conexão antes do fim", async () => {
       const response = await exchangeVia(replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")));
@@ -102,17 +133,27 @@ describe("exchangeWithBackend", () => {
   });
 });
 
-async function exchangeOutcomeVia(behave: BackendBehavior, method = "GET"): Promise<ExchangeResult> {
+type RequestShape = Omit<BackendRequest, "bytes">;
+
+async function exchangeOutcomeVia(behave: BackendBehavior, shape: RequestShape = { method: "GET", upgradesToWebSocket: false }): Promise<ExchangeResult> {
   backend = await startFakeBackend(behave);
-  const request = { method, bytes: rawRequest([`${method} / HTTP/1.1`, HOST]) };
+  const request = { ...shape, bytes: rawRequest([`${shape.method} / HTTP/1.1`, HOST]) };
 
   return exchangeWithBackend({ backend: { host: LOCALHOST, port: backend.port }, timeouts: SHORT_TIMEOUTS }, request);
 }
 
-async function exchangeVia(behave: BackendBehavior, method = "GET"): Promise<IncomingResponse> {
-  const outcome = await exchangeOutcomeVia(behave, method);
-  if (!outcome.ok) {
-    throw new Error(`A troca falhou: ${outcome.error.message}`);
+async function exchangeVia(behave: BackendBehavior, method = "GET"): Promise<ResponseWithBody> {
+  const outcome = await exchangeOutcomeVia(behave, { method, upgradesToWebSocket: false });
+  if (!outcome.ok || outcome.value.kind !== RESPONSE_KIND.WITH_BODY) {
+    throw new Error("Esperava uma resposta com corpo");
+  }
+  return outcome.value;
+}
+
+async function switchVia(behave: BackendBehavior): Promise<SwitchedConnection> {
+  const outcome = await exchangeOutcomeVia(behave, { method: "GET", upgradesToWebSocket: true });
+  if (!outcome.ok || outcome.value.kind !== RESPONSE_KIND.SWITCHED) {
+    throw new Error("Esperava a conexão entregue depois de um 101");
   }
   return outcome.value;
 }
@@ -124,7 +165,7 @@ function expectFailure(outcome: ExchangeResult): Extract<ExchangeResult, { ok: f
   return outcome.error;
 }
 
-async function readBody({ body }: IncomingResponse): Promise<string> {
+async function readBody({ body }: ResponseWithBody): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of body as AsyncIterable<Buffer>) {
     chunks.push(chunk);
