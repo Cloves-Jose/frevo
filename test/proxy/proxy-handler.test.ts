@@ -1,9 +1,10 @@
 import type net from "node:net";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { createRoundRobin, type LoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
@@ -144,6 +145,25 @@ describe("createProxyHandler", () => {
   });
 });
 
+describe("createProxyHandler e o balanceador", () => {
+  it("devolve o backend ao balanceador depois da resposta", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const release = vi.fn();
+
+    await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
+
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("devolve o backend ao balanceador também quando responde 502", async () => {
+    const release = vi.fn();
+
+    await createProxyHandler(settingsWith(lendingOnce(await findUnusedPort(), release)))(GET_FROM_BROWSER, BROWSER);
+
+    expect(release).toHaveBeenCalledOnce();
+  });
+});
+
 describe("frevo como reverse proxy", () => {
   it("entrega ao cliente a resposta do backend, com o enquadramento refeito para a conexão dele", async () => {
     const chunked = rawResponse(["HTTP/1.1 200 OK", "Content-Type: text/html", "Transfer-Encoding: chunked"], serializeChunkedBody(["<p>", "frevo</p>"]));
@@ -185,7 +205,16 @@ async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_
 }
 
 function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return { backend: { host: LOCALHOST, port }, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
+  return settingsWith(createRoundRobin([{ host: LOCALHOST, port }]), rewritePath);
+}
+
+function settingsWith(balancer: LoadBalancer, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
+  return { balancer, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
+}
+
+// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
+function lendingOnce(port: number, release: () => void): LoadBalancer {
+  return { acquire: () => ({ backend: { host: LOCALHOST, port }, release }) };
 }
 
 function receivedByBackend(): HttpRequest {
