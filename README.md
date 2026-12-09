@@ -74,7 +74,17 @@ npm run dev -- --target localhost:3000 --rate-limit 10/s    # ou 600/m, por minu
 
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
-O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`.
+O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`. Para depurar o backend parado num *breakpoint* sem levar um `504`, aumente o prazo com `--timeout 5m` (aceita `ms`, `s` e `m`); a conexão que não abre em 5 s é tratada como backend fora do ar.
+
+Para saber se um erro veio do frevo ou do backend, olhe o cabeçalho `Proxy-Status` ([RFC 9209](https://www.rfc-editor.org/rfc/rfc9209)), presente em toda resposta do modo proxy:
+
+```
+Proxy-Status: frevo; error=connection_refused; next-hop="localhost:3000"   ← o frevo gerou: o backend recusou a conexão
+Proxy-Status: frevo; error=http_response_timeout; next-hop="localhost:3000" ← o frevo desistiu de esperar
+Proxy-Status: frevo; received-status=502; next-hop="localhost:3000"         ← o 502 veio do backend; o frevo só repassou
+```
+
+As recusas que acontecem antes do proxy (`400`, `408`, `413`, `431`, `501` e `505`, por requisição malformada, lenta ou grande demais) ainda saem sem `Proxy-Status`: elas vêm da camada de conexão, que também atende sem proxy e não sabe que está na frente de um.
 
 ## Roadmap — v1
 
@@ -103,7 +113,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Load balancing (round-robin e least-connections), com `--target` repetido e `--balance`
 - [x] Health checks: sonda TCP a cada 2 s, saída do rodízio ao recusar a conexão, com a requisição repetida no próximo backend, e `503` quando nenhum está de pé
 - [x] Rate limiting por IP (token bucket), com `--rate-limit` e `429` com `Retry-After`
-- [ ] Limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
+- [x] Erros do proxy distinguidos dos do backend com `Proxy-Status` (RFC 9209) e prazos de conexão (5 s) e de resposta (`--timeout`) separados
 - [ ] Proxy de WebSocket e SSE
 
 **Fase 3 — Dashboard em tempo real**
