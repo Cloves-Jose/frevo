@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace frevo --",
-    "build": "npm run build --workspaces --if-present",
+    "build": "npm run build --workspace @frevo/events && npm run build --workspace frevo",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest"

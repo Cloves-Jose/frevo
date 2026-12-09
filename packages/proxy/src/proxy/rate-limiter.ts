@@ -1,9 +1,10 @@
+import { PROXY_ERROR } from "@frevo/events";
 import { HEADER, LF } from "../http/constants.js";
 import type { RequestHandler } from "../http/handler.js";
 import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { fail, succeed, type Result } from "../shared/result.js";
-import { PROXY_ERROR, serializeGeneratedStatus } from "./proxy-status.js";
+import { serializeGeneratedStatus } from "./proxy-status.js";
 import { MONOTONIC_CLOCK, MS_PER_SECOND, TokenBucket, type Clock, type RateLimit } from "./token-bucket.js";
 
 // O período de cada unidade aceita no limite, em segundos.

@@ -1,6 +1,8 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
+    // No build, os pacotes do monorepo são lidos como serão publicados: pelo dist/ de cada um.
+    "customConditions": [],
     "rootDir": "src"
   },
   "include": ["src"]
