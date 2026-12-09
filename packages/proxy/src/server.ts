@@ -1,11 +1,17 @@
 import net from "node:net";
-import { DEFAULT_TIMEOUTS, HttpConnection, type ConnectionTimeouts } from "./connection.js";
+import { DEFAULT_TIMEOUTS, HttpConnection, type ConnectionSettings } from "./connection.js";
 import type { RequestHandler } from "./http/handler.js";
+import { RESPOND_TO_REFUSAL } from "./http/refusal.js";
+import { MONOTONIC_CLOCK } from "./shared/clock.js";
 
-export function createHttpServer(handle: RequestHandler, timeouts: ConnectionTimeouts = DEFAULT_TIMEOUTS): net.Server {
+// O que, além do handler, muda de um servidor para outro; o resto fica com os padrões.
+export type ServerOptions = Partial<Omit<ConnectionSettings, "handle">>;
+
+export function createHttpServer(handle: RequestHandler, options: ServerOptions = {}): net.Server {
+    const settings: ConnectionSettings = { refuse: RESPOND_TO_REFUSAL, timeouts: DEFAULT_TIMEOUTS, clock: MONOTONIC_CLOCK, ...options, handle };
     return net.createServer((socket) => {
         console.log("Nova conexão de", socket.remoteAddress);
-        new HttpConnection(socket, { handle, timeouts }).start();
+        new HttpConnection(socket, settings).start();
     });
 }
 
