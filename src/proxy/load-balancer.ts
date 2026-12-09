@@ -1,9 +1,7 @@
-import { isNonEmpty, type NonEmptyArray } from "../shared/non-empty-array.js";
+import { isNonEmpty } from "../shared/non-empty-array.js";
 import { fail, succeed, type Result } from "../shared/result.js";
-import type { BackendAddress } from "./backend-address.js";
-
-// Pelo menos um backend: sem nenhum, o frevo não é um proxy, e atende as rotas da própria aplicação.
-export type BackendList = NonEmptyArray<BackendAddress>;
+import type { BackendAddress, BackendList } from "./backend-address.js";
+import type { BackendHealth } from "./backend-health.js";
 
 // Um backend emprestado a uma requisição. Quem o pega o devolve ao terminar, qualquer que seja o desfecho:
 // uma estratégia que conta as requisições em andamento depende disso.
@@ -14,14 +12,15 @@ export interface BackendLease {
 
 // Escolhido uma vez, na partida: a cada requisição, o handler só pede um backend.
 export interface LoadBalancer {
-    // Consome a vez: duas chamadas seguidas podem emprestar backends diferentes.
-    acquire(): BackendLease;
+    // Consome a vez: duas chamadas seguidas podem emprestar backends diferentes. Sem nenhum backend de pé, a
+    // falha explica por que cada um está fora.
+    acquire(): Result<BackendLease, string>;
 }
 
 // A escolha da estratégia acontece só aqui: quem pede um backend não sabe qual delas o emprestou.
 const BALANCING_STRATEGIES = {
-    "round-robin": (backends: BackendList): LoadBalancer => new RoundRobin(backends),
-    "least-connections": (backends: BackendList): LoadBalancer => new LeastConnections(backends),
+    "round-robin": (health: BackendHealth): LoadBalancer => new RoundRobin(health),
+    "least-connections": (health: BackendHealth): LoadBalancer => new LeastConnections(health),
 };
 const NOTHING_TO_RELEASE = (): void => undefined;
 const IDLE = 0;
@@ -37,8 +36,9 @@ export function parseBalancingStrategy(name: string): Result<BalancingStrategy, 
     return isBalancingStrategy(name) ? succeed(name) : fail(describeUnknownStrategy(name));
 }
 
-export function createLoadBalancer(strategy: BalancingStrategy, backends: BackendList): LoadBalancer {
-    return BALANCING_STRATEGIES[strategy](backends);
+// O balanceador só empresta os backends que a saúde diz estarem de pé.
+export function createLoadBalancer(strategy: BalancingStrategy, health: BackendHealth): LoadBalancer {
+    return BALANCING_STRATEGIES[strategy](health);
 }
 
 function isBalancingStrategy(name: string): name is BalancingStrategy {
@@ -53,13 +53,13 @@ function describeUnknownStrategy(name: string): string {
 class RoundRobin implements LoadBalancer {
     private readonly rotation: Rotation;
 
-    constructor(backends: BackendList) {
-        this.rotation = new Rotation(backends);
+    constructor(health: BackendHealth) {
+        this.rotation = new Rotation(health);
     }
 
-    acquire(): BackendLease {
-        const [backend] = this.rotation.takeTurn();
-        return { backend, release: NOTHING_TO_RELEASE };
+    acquire(): Result<BackendLease, string> {
+        const order = this.rotation.takeTurn();
+        return order.ok ? succeed({ backend: order.value[0], release: NOTHING_TO_RELEASE }) : order;
     }
 }
 
@@ -70,12 +70,16 @@ class LeastConnections implements LoadBalancer {
     private readonly rotation: Rotation;
     private readonly inFlight = new Map<BackendAddress, number>();
 
-    constructor(backends: BackendList) {
-        this.rotation = new Rotation(backends);
+    constructor(health: BackendHealth) {
+        this.rotation = new Rotation(health);
     }
 
-    acquire(): BackendLease {
-        const backend = this.findLeastBusy(this.rotation.takeTurn());
+    acquire(): Result<BackendLease, string> {
+        const order = this.rotation.takeTurn();
+        return order.ok ? succeed(this.lend(this.findLeastBusy(order.value))) : order;
+    }
+
+    private lend(backend: BackendAddress): BackendLease {
         this.countInFlight(backend, ONE_MORE);
         return { backend, release: releaseOnce(() => this.countInFlight(backend, ONE_LESS)) };
     }
@@ -106,16 +110,22 @@ function releaseOnce(release: () => void): () => void {
     };
 }
 
-// A ordem de vez dos backends: a cada chamada, ela começa um backend adiante.
+// A ordem de vez entre os backends de pé: a cada chamada, ela começa um backend adiante. Contar a vez sobre os de
+// pé, e não sobre a lista inteira, mantém o rodízio justo: a vez de um backend fora não cai sempre no seguinte.
 class Rotation {
     private turn = 0;
 
-    constructor(private readonly backends: BackendList) {}
+    constructor(private readonly health: BackendHealth) {}
 
-    takeTurn(): BackendList {
-        const start = this.turn;
-        this.turn = (start + 1) % this.backends.length;
-        return rotate(this.backends, start);
+    takeTurn(): Result<BackendList, string> {
+        const available = this.health.listAvailable();
+        return isNonEmpty(available) ? succeed(this.rotateFromTurn(available)) : fail(this.health.describeOutage());
+    }
+
+    private rotateFromTurn(available: BackendList): BackendList {
+        const start = this.turn % available.length;
+        this.turn = start + 1;
+        return rotate(available, start);
     }
 }
 

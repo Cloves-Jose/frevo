@@ -26,8 +26,13 @@ export interface BackendRequest {
     bytes: Buffer;
 }
 
-// A falha já vem com o status que o proxy deve dar ao cliente: 502 ou 504.
-export type ExchangeResult = Result<IncomingResponse, ProtocolError>;
+// A falha já vem com o status que o proxy deve dar ao cliente, 502 ou 504, e diz se a conexão chegou a abrir:
+// se não abriu, nenhum byte da requisição chegou ao backend, e repeti-la em outro backend é seguro.
+export interface ExchangeFailure extends ProtocolError {
+    connected: boolean;
+}
+
+export type ExchangeResult = Result<IncomingResponse, ExchangeFailure>;
 
 type SettleExchange = (result: ExchangeResult) => void;
 type DecidedResult = Exclude<ResponseParseResult, IncompleteResult>;
@@ -40,12 +45,15 @@ export function exchangeWithBackend(settings: ExchangeSettings, request: Backend
 class BackendExchange {
     private readonly socket: net.Socket;
     private received = Buffer.alloc(0);
+    private connected = false;
 
     constructor(
         private readonly settings: ExchangeSettings,
         private readonly settle: SettleExchange,
     ) {
-        this.socket = net.connect(settings.backend.port, settings.backend.host);
+        this.socket = net.connect(settings.backend.port, settings.backend.host, () => {
+            this.connected = true;
+        });
         this.finishOnFailure();
     }
 
@@ -59,9 +67,9 @@ class BackendExchange {
     // Registrado junto com a conexão, e não no send: desde o connect, toda troca tem um desfecho garantido, e um
     // erro de conexão nunca fica sem ouvinte (o que derrubaria o processo).
     private finishOnFailure(): void {
-        this.socket.setTimeout(this.settings.timeoutMs, () => this.finish(fail(describeTimeout(this.settings))));
-        this.socket.on("error", (error) => this.finish(fail(describeConnectionError(error, this.settings.backend))));
-        this.socket.on("close", () => this.finish(fail(describeUnexpectedClose(this.settings.backend))));
+        this.socket.setTimeout(this.settings.timeoutMs, () => this.finishWithFailure(describeTimeout(this.settings)));
+        this.socket.on("error", (error) => this.finishWithFailure(describeConnectionError(error, this.settings.backend)));
+        this.socket.on("close", () => this.finishWithFailure(describeUnexpectedClose(this.settings.backend)));
     }
 
     private appendAndParse(chunk: Buffer, requestMethod: string): ResponseParseResult {
@@ -75,8 +83,20 @@ class BackendExchange {
 
     private finishIfDecided(result: ResponseParseResult): void {
         if (isDecided(result)) {
-            this.finish(toExchangeResult(result, this.settings.backend));
+            this.finishWithParsed(result);
         }
+    }
+
+    private finishWithParsed(result: DecidedResult): void {
+        if (isComplete(result)) {
+            this.finish(succeed(result.response));
+        } else {
+            this.finishWithFailure(describeUnreadableResponse(this.settings.backend, result.error));
+        }
+    }
+
+    private finishWithFailure(error: ProtocolError): void {
+        this.finish(fail({ ...error, connected: this.connected }));
     }
 
     // Uma promessa só se resolve uma vez: os eventos que o socket ainda emitir depois do desfecho
@@ -91,16 +111,12 @@ function isDecided(result: ResponseParseResult): result is DecidedResult {
     return result.kind !== PARSE_STATUS.INCOMPLETE;
 }
 
-function toExchangeResult(result: DecidedResult, backend: BackendAddress): ExchangeResult {
-    if (isComplete(result)) {
-        return succeed(result.response);
-    }
-
-    // O motivo vem do parser como uma frase própria, e cobre tanto a resposta malformada quanto a cortada.
-    return fail(describeFailure(backend, `enviou uma resposta que o frevo não conseguiu ler. ${result.error.message}`));
+// O motivo vem do parser como uma frase própria, e cobre tanto a resposta malformada quanto a cortada.
+function describeUnreadableResponse(backend: BackendAddress, error: ProtocolError): ProtocolError {
+    return describeFailure(backend, `enviou uma resposta que o frevo não conseguiu ler. ${error.message}`);
 }
 
-function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): ProtocolError {
+export function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): ProtocolError {
     return describeFailure(backend, CONNECTION_ERROR_HINTS.get(error.code ?? NO_ERROR_CODE) ?? `falhou: ${error.message}`);
 }
 

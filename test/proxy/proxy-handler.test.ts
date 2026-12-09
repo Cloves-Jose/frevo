@@ -4,7 +4,11 @@ import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { createLoadBalancer, type LoadBalancer } from "../../src/proxy/load-balancer.js";
+import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
+import { BackendHealth } from "../../src/proxy/backend-health.js";
+import { createLoadBalancer, type BalancingStrategy, type LoadBalancer } from "../../src/proxy/load-balancer.js";
+import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
+import { succeed } from "../../src/shared/result.js";
 import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
@@ -30,6 +34,8 @@ const SHORT_BACKEND_TIMEOUT_MS = 100;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
+// Só para preencher a saúde nos testes com um balanceador próprio: nenhuma conexão é aberta com ele.
+const UNUSED_BACKEND: BackendAddress = { host: LOCALHOST, port: 1 };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
 
 let backend: FakeBackend | undefined;
@@ -117,14 +123,6 @@ describe("createProxyHandler", () => {
   });
 
   describe("quando o backend falha", () => {
-    it("responde 502 explicando que o backend recusou a conexão", async () => {
-      const handle = createProxyHandler(settingsFor(await findUnusedPort()));
-      const response = await handle(GET_FROM_BROWSER, BROWSER);
-
-      expect(response.status).toBe(STATUS_CODE.BAD_GATEWAY);
-      expect(String(response.body)).toContain("recusou a conexão");
-    });
-
     it("responde 504 quando o backend não responde dentro do prazo", async () => {
       expect((await proxyTo(neverReply)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
     });
@@ -148,6 +146,52 @@ describe("createProxyHandler", () => {
   });
 });
 
+describe("createProxyHandler quando um backend não aceita a conexão", () => {
+  it("responde 503 explicando que o backend recusou a conexão", async () => {
+    const response = await createProxyHandler(settingsFor(await findUnusedPort()))(GET_FROM_BROWSER, BROWSER);
+
+    expect(response.status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
+    expect(String(response.body)).toMatch(/^Nenhum backend está disponível.*\n- O backend em .+ recusou a conexão/);
+  });
+
+  it("repete a requisição no próximo backend de pé", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+
+    const response = await createProxyHandler(settingsAcross("round-robin", [await findUnusedPort(), backend.port]))(GET_FROM_BROWSER, BROWSER);
+
+    expect(response.status).toBe(201);
+    expect(backend.received).toHaveLength(1);
+  });
+
+  it("tira do rodízio o backend que recusou a conexão", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const settings = settingsAcross("round-robin", [await findUnusedPort(), backend.port]);
+
+    await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
+
+    expect(settings.health.listAvailable()).toEqual([{ host: LOCALHOST, port: backend.port }]);
+  });
+
+  it("não repete a requisição num backend que já aceitou a conexão", async () => {
+    backend = await startFakeBackend(resetConnection);
+    secondBackend = await startFakeBackend(replyWith(CREATED));
+
+    const response = await createProxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port]))(GET_FROM_BROWSER, BROWSER);
+
+    expect(response.status).toBe(STATUS_CODE.BAD_GATEWAY);
+    expect(secondBackend.received).toHaveLength(0);
+  });
+
+  it("responde 503 sem tentar quando nenhum backend está de pé", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const settings = settingsFor(backend.port);
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+
+    expect((await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
+    expect(backend.received).toHaveLength(0);
+  });
+});
+
 describe("createProxyHandler e o balanceador", () => {
   it("devolve o backend ao balanceador depois da resposta", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
@@ -161,8 +205,7 @@ describe("createProxyHandler e o balanceador", () => {
   it("com least-connections, desvia do backend que ainda não respondeu", async () => {
     backend = await startFakeBackend(neverReply);
     secondBackend = await startFakeBackend(replyWith(CREATED));
-    const balancer = createLoadBalancer("least-connections", [{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
-    const handle = createProxyHandler(settingsWith(balancer));
+    const handle = createProxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
 
     const stuck = handle(GET_FROM_BROWSER, BROWSER);
     await handle(GET_FROM_BROWSER, BROWSER);
@@ -173,9 +216,10 @@ describe("createProxyHandler e o balanceador", () => {
   });
 
   it("devolve o backend ao balanceador também quando responde 502", async () => {
+    backend = await startFakeBackend(resetConnection);
     const release = vi.fn();
 
-    await createProxyHandler(settingsWith(lendingOnce(await findUnusedPort(), release)))(GET_FROM_BROWSER, BROWSER);
+    await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
 
     expect(release).toHaveBeenCalledOnce();
   });
@@ -207,8 +251,7 @@ describe("frevo como reverse proxy", () => {
   it("distribui as requisições entre os backends em rodízio", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     secondBackend = await startFakeBackend(replyWith(CREATED));
-    const balancer = createLoadBalancer("round-robin", [{ host: LOCALHOST, port: backend.port }, { host: LOCALHOST, port: secondBackend.port }]);
-    const proxy = createHttpServer(createProxyHandler(settingsWith(balancer)));
+    const proxy = createHttpServer(createProxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port])));
 
     await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));
 
@@ -233,16 +276,27 @@ async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_
 }
 
 function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return settingsWith(createLoadBalancer("round-robin", [{ host: LOCALHOST, port }]), rewritePath);
+  return settingsAcross("round-robin", [port], rewritePath);
 }
 
-function settingsWith(balancer: LoadBalancer, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return { balancer, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
+function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
+  const health = new BackendHealth(localBackendsAt(ports));
+  return { balancer: createLoadBalancer(strategy, health), health, timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath };
+}
+
+function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {
+  const localBackendAt = (port: number): BackendAddress => ({ host: LOCALHOST, port });
+  return [localBackendAt(first), ...rest.map(localBackendAt)];
+}
+
+// Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
+function settingsWith(balancer: LoadBalancer): ProxySettings {
+  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeoutMs: SHORT_BACKEND_TIMEOUT_MS, rewritePath: KEEP_PATH };
 }
 
 // Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
 function lendingOnce(port: number, release: () => void): LoadBalancer {
-  return { acquire: () => ({ backend: { host: LOCALHOST, port }, release }) };
+  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }) };
 }
 
 function receivedByBackend(): HttpRequest {
