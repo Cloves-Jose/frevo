@@ -1,8 +1,10 @@
-import type net from "node:net";
+import net from "node:net";
+import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { decodeChunkedBody } from "../../src/http/chunked.js";
 import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
-import type { HttpResponse } from "../../src/http/response.js";
+import { discardBody, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
 import type { BackendTimeouts } from "../../src/proxy/backend-exchange.js";
@@ -15,23 +17,30 @@ import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-ha
 import { createHttpServer } from "../../src/server.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import {
+  EVENT_STREAM_HEAD,
   findUnusedPort,
+  FIRST_EVENT,
+  LONG_PAUSE_MS,
   neverReply,
+  replyInPieces,
   replyWith,
-  replyWithoutClosing,
   resetConnection,
+  SECOND_EVENT,
   startFakeBackend,
   type BackendBehavior,
   type FakeBackend,
 } from "../support/fake-backend.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
+import { expectComplete } from "../support/parse-result.js";
 import { stripperOf } from "../support/path-rewrite.js";
-import { converse, sendRaw } from "../support/tcp-client.js";
+import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../support/response-body.js";import { converse, receiveUntilClosed, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
 // Curtos para que os testes de timeout não esperem os 5 s e os 30 s de produção.
 const SHORT_TIMEOUTS: BackendTimeouts = { connectMs: 100, responseMs: 100 };
+// Dentro do prazo de resposta de SHORT_TIMEOUTS, mas depois de o cliente ter ido embora.
+const HEAD_DELAY_MS = 50;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
@@ -41,6 +50,7 @@ const UNUSED_BACKEND: BackendAddress = { host: LOCALHOST, port: 1 };
 // rede. Numa máquina sem rota padrão, a conexão falha na hora; nos dois casos, o backend é inalcançável.
 const UNROUTABLE_BACKEND: BackendAddress = { host: "192.0.2.1", port: 80 };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
+const CUT_HEAD = Buffer.from("HTTP/1.1 200 OK\r\nContent-");
 
 let backend: FakeBackend | undefined;
 let secondBackend: FakeBackend | undefined;
@@ -93,8 +103,23 @@ describe("createProxyHandler", () => {
   });
 
   describe("ao repassar a resposta", () => {
-    it("mantém o status, a reason phrase e o corpo do backend", async () => {
-      expect(await proxyTo(replyWith(CREATED))).toMatchObject({ status: 201, reason: "Created", body: Buffer.from("ok") });
+    it("mantém o status e a reason phrase do backend", async () => {
+      expect(await proxyTo(replyWith(CREATED))).toMatchObject({ status: 201, reason: "Created" });
+    });
+
+    it("repassa o corpo com o tamanho anunciado pelo backend", async () => {
+      const body = (await proxyTo(replyWith(CREATED))).body;
+
+      expect(expectStreamedBody(body)).toHaveLength(2);
+      expect((await readBodyStream(body)).toString()).toBe("ok");
+    });
+
+    it("mantém o Content-Length na resposta a HEAD, que descreve o corpo do GET", async () => {
+      const head = buildRequest({ method: "HEAD", headers: { host: "localhost:8080" } });
+
+      const response = await proxyTo(replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 5"])), head);
+
+      expect(expectStreamedBody(response.body)).toHaveLength(5);
     });
 
     it("repassa um status que o frevo não conhece", async () => {
@@ -115,14 +140,24 @@ describe("createProxyHandler", () => {
       expect([...headersOf(await proxyTo(replyWith(response))).keys()]).toEqual(["content-length", "proxy-status"]);
     });
 
-    it("entrega o corpo chunked já decodificado", async () => {
+    it("entrega o corpo chunked já decodificado, sem tamanho anunciado", async () => {
       const chunked = rawResponse(["HTTP/1.1 200 OK", "Transfer-Encoding: chunked"], serializeChunkedBody(["fre", "vo"]));
 
-      expect((await proxyTo(replyWith(chunked))).body).toEqual(Buffer.from("frevo"));
+      const body = (await proxyTo(replyWith(chunked))).body;
+
+      expect((await readBodyStream(expectOpenEndedBody(body))).toString()).toBe("frevo");
     });
 
-    it("não espera o backend fechar a conexão quando a resposta já chegou inteira", async () => {
-      expect((await proxyTo(replyWithoutClosing(CREATED))).status).toBe(201);
+    it("fecha a conexão com o backend quando o corpo é descartado", async () => {
+      const backendClosed = Promise.withResolvers<void>();
+      const behave: BackendBehavior = (socket) => {
+        socket.write(EVENT_STREAM_HEAD);
+        socket.on("close", () => backendClosed.resolve());
+      };
+
+      discardBody((await proxyTo(behave)).body);
+
+      await expect(backendClosed.promise).resolves.toBeUndefined();
     });
   });
 
@@ -133,18 +168,15 @@ describe("createProxyHandler", () => {
 
     it.each([
       { scenario: "uma resposta que não é HTTP", behave: replyWith(Buffer.from("lixo\r\n\r\n")) },
-      { scenario: "uma resposta cortada pelo fechamento", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")) },
+      { scenario: "uma cabeça cortada pelo fechamento", behave: replyWith(CUT_HEAD) },
       { scenario: "uma conexão derrubada", behave: resetConnection },
     ])("responde 502 para $scenario", async ({ behave }) => {
       expect((await proxyTo(behave)).status).toBe(STATUS_CODE.BAD_GATEWAY);
     });
 
     it("explica por que a resposta do backend não pôde ser lida", async () => {
-      const truncated = replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto"));
-
-      expect(String((await proxyTo(truncated)).body)).toBe(
-        `O backend em ${LOCALHOST}:${backend?.port} enviou uma resposta que o frevo não conseguiu ler. O servidor fechou a conexão antes de terminar a resposta
-`,
+      expect(String((await proxyTo(replyWith(Buffer.from("lixo\r\n\r\n")))).body)).toBe(
+        `O backend em ${LOCALHOST}:${backend?.port} enviou uma resposta que o frevo não conseguiu ler. Status line malformatada: "lixo"\n`,
       );
     });
   });
@@ -165,7 +197,7 @@ describe("createProxyHandler e o Proxy-Status", () => {
 
   it.each([
     { scenario: "uma conexão derrubada", behave: resetConnection, error: "connection_terminated" },
-    { scenario: "uma resposta cortada", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")), error: "http_response_incomplete" },
+    { scenario: "uma resposta cortada", behave: replyWith(CUT_HEAD), error: "http_response_incomplete" },
     { scenario: "uma resposta que não é HTTP", behave: replyWith(Buffer.from("lixo\r\n\r\n")), error: "http_protocol_error" },
     { scenario: "uma cabeça acima de 16 KiB", behave: replyWith(rawResponse(["HTTP/1.1 200 OK", `X-Grande: ${"a".repeat(17 * 1024)}`])), error: "http_response_header_section_size" },
     { scenario: "um backend que não responde a tempo", behave: neverReply, error: "http_response_timeout" },
@@ -262,12 +294,15 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
 });
 
 describe("createProxyHandler e o balanceador", () => {
-  it("devolve o backend ao balanceador depois da resposta", async () => {
+  it("só devolve o backend ao balanceador quando o corpo da resposta termina de passar", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const release = vi.fn();
 
-    await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
+    const response = await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
+    expect(release).not.toHaveBeenCalled();
 
+    await readBodyStream(response.body);
+    await nextTurn();
     expect(release).toHaveBeenCalledOnce();
   });
 
@@ -277,8 +312,9 @@ describe("createProxyHandler e o balanceador", () => {
     const handle = createProxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
 
     const stuck = handle(GET_FROM_BROWSER, BROWSER);
-    await handle(GET_FROM_BROWSER, BROWSER);
-    await handle(GET_FROM_BROWSER, BROWSER);
+    await readBodyStream((await handle(GET_FROM_BROWSER, BROWSER)).body);
+    await nextTurn();
+    await readBodyStream((await handle(GET_FROM_BROWSER, BROWSER)).body);
     await stuck;
 
     expect([backend.received.length, secondBackend.received.length]).toEqual([1, 2]);
@@ -300,12 +336,69 @@ describe("frevo como reverse proxy", () => {
     backend = await startFakeBackend(replyWith(chunked));
     const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
 
-    const response = await sendThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
+    const response = await receiveThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
 
     expect(statusOf(response)).toBe("200");
     expect(response).toContain("content-type: text/html");
-    expect(response).toContain("content-length: 12");
-    expect(bodyOf(response)).toBe("<p>frevo</p>");
+    expect(response).toContain("transfer-encoding: chunked");
+    expect(decodeChunkedText(bodyOf(response))).toBe("<p>frevo</p>");
+  });
+
+  it("entrega ao cliente o primeiro evento antes de o backend terminar o stream", async () => {
+    backend = await startFakeBackend(replyInPieces([FIRST_EVENT, SECOND_EVENT], LONG_PAUSE_MS));
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const port = await listenOnFreePort(proxy);
+
+    try {
+      expect(await receiveUntilContains(port, "data: um")).toContain("text/event-stream");
+    } finally {
+      await closeServer(proxy);
+    }
+  });
+
+  it("fecha a conexão com o backend quando o cliente vai embora no meio do stream", async () => {
+    const backendClosed = Promise.withResolvers<void>();
+    backend = await startFakeBackend((socket) => {
+      socket.write(FIRST_EVENT);
+      socket.on("close", () => backendClosed.resolve());
+    });
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const port = await listenOnFreePort(proxy);
+
+    try {
+      await receiveUntilContains(port, "data: um");
+      await expect(backendClosed.promise).resolves.toBeUndefined();
+    } finally {
+      await closeServer(proxy);
+    }
+  });
+
+  it("fecha a conexão com o backend quando o cliente vai embora antes de a resposta começar", async () => {
+    const backendClosed = Promise.withResolvers<void>();
+    backend = await startFakeBackend((socket) => {
+      setTimeout(() => socket.write(FIRST_EVENT), HEAD_DELAY_MS);
+      socket.on("close", () => backendClosed.resolve());
+    });
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const port = await listenOnFreePort(proxy);
+
+    try {
+      const client = net.connect(port, LOCALHOST, () => client.end(rawRequest(["GET /eventos HTTP/1.1", HOST])));
+      client.on("error", () => undefined);
+      await expect(backendClosed.promise).resolves.toBeUndefined();
+    } finally {
+      await closeServer(proxy);
+    }
+  });
+
+  it("derruba a conexão do cliente quando o backend cai no meio do corpo", async () => {
+    backend = await startFakeBackend(replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")));
+    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+
+    const response = await receiveThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST]));
+
+    expect(statusOf(response)).toBe("200");
+    expect(bodyOf(response)).toBe("curto");
   });
 
   it("conta ao backend o endereço de onde veio a conexão TCP do cliente", async () => {
@@ -378,6 +471,36 @@ function receivedByBackend(): HttpRequest {
 
 function headersOf(response: HttpResponse): ReadonlyMap<string, unknown> {
   return response.headers ?? new Map();
+}
+
+// Conversa com o proxy até o texto esperado chegar, e vai embora sem esperar o fim da resposta.
+function receiveUntilContains(port: number, expected: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let received = "";
+    const client = net.connect(port, LOCALHOST, () => client.write(rawRequest(["GET /eventos HTTP/1.1", HOST])));
+    client.on("data", (chunk: Buffer) => {
+      received += chunk.toString();
+      if (received.includes(expected)) {
+        client.destroy();
+        resolve(received);
+      }
+    });
+    client.on("error", reject);
+  });
+}
+
+function decodeChunkedText(raw: string): string {
+  return expectComplete(decodeChunkedBody(Buffer.from(raw))).value.toString();
+}
+
+// Sem enquadrar a resposta: guarda tudo até a conexão fechar, para respostas em chunks ou interrompidas.
+async function receiveThrough(proxy: net.Server, raw: Buffer): Promise<string> {
+  const port = await listenOnFreePort(proxy);
+  try {
+    return await receiveUntilClosed({ port, pieces: [raw.toString()] });
+  } finally {
+    await closeServer(proxy);
+  }
 }
 
 async function sendThrough(proxy: net.Server, raw: Buffer): Promise<string> {

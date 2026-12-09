@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_BODY_BYTES, MAX_HEAD_BYTES, MAX_RESPONSE_BODY_BYTES } from "../../src/http/limits.js";
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 
 const KIBIBYTE = 1024;
 const MEBIBYTE = 1024 * KIBIBYTE;
@@ -12,9 +12,5 @@ describe("limites de tamanho da mensagem", () => {
 
   it("aceita um corpo de até 1 MiB", () => {
     expect(MAX_BODY_BYTES).toBe(MEBIBYTE);
-  });
-
-  it("aceita do backend uma resposta com corpo de até 64 MiB", () => {
-    expect(MAX_RESPONSE_BODY_BYTES).toBe(64 * MEBIBYTE);
   });
 });

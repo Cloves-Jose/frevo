@@ -1,7 +1,15 @@
 import net from "node:net";
 import { isComplete } from "../../src/http/parse-result.js";
 import { parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
+import { rawResponse } from "./http-response.js";
 import { closeServer, listenOnFreePort } from "./tcp-server.js";
+
+// Um backend de eventos (SSE): a cabeça e o primeiro evento juntos, e o segundo depois de uma pausa.
+export const EVENT_STREAM_HEAD = rawResponse(["HTTP/1.1 200 OK", "Content-Type: text/event-stream", "Cache-Control: no-cache"]);
+export const FIRST_EVENT = Buffer.concat([EVENT_STREAM_HEAD, Buffer.from("data: um\n\n")]);
+export const SECOND_EVENT = Buffer.from("data: dois\n\n");
+// Bem mais longa que um teste: o backend ainda não terminou quando o teste confere o que chegou.
+export const LONG_PAUSE_MS = 10_000;
 
 // O que o backend faz depois de receber a requisição inteira.
 export type BackendBehavior = (socket: net.Socket) => void;
@@ -32,6 +40,17 @@ export function replyWith(raw: Buffer): BackendBehavior {
 // Responde e mantém a conexão aberta: só o enquadramento da resposta diz onde ela termina.
 export function replyWithoutClosing(raw: Buffer): BackendBehavior {
   return (socket) => socket.write(raw);
+}
+
+// Responde em pedaços, com uma pausa antes de cada um depois do primeiro, e fecha depois do último: como um
+// backend que transmite eventos (SSE) conforme eles acontecem.
+export function replyInPieces(pieces: Buffer[], pauseMs: number): BackendBehavior {
+  return (socket) => {
+    const timers = pieces.map((piece, index) => setTimeout(() => socket.write(piece), index * pauseMs));
+    timers.push(setTimeout(() => socket.end(), pieces.length * pauseMs));
+    // Se o proxy fechar a conexão antes, o resto não tem mais para onde ir.
+    socket.on("close", () => timers.forEach(clearTimeout));
+  };
 }
 
 export const neverReply: BackendBehavior = () => undefined;
