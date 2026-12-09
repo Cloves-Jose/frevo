@@ -114,4 +114,22 @@ describe("RequestStream", () => {
     expect(stream.next().kind).toBe(PARSE_STATUS.INVALID);
     expect(stream.next().kind).toBe(PARSE_STATUS.INVALID);
   });
+
+  describe("ao entregar os bytes pendentes", () => {
+    it("entrega o que chegou depois da última requisição lida", () => {
+      const stream = new RequestStream();
+      stream.append(Buffer.concat([HEALTH_REQUEST, Buffer.from("outro protocolo")]));
+      stream.next();
+
+      expect(stream.takePendingBytes().toString()).toBe("outro protocolo");
+    });
+
+    it("fica sem bytes pendentes depois de entregá-los", () => {
+      const stream = new RequestStream();
+      stream.append(Buffer.from("outro protocolo"));
+      stream.takePendingBytes();
+
+      expect(stream.hasPendingBytes()).toBe(false);
+    });
+  });
 });

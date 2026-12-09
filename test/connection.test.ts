@@ -6,11 +6,11 @@ import type { ConnectionTimeouts } from "../src/connection.js";
 import type { RequestHandler } from "../src/http/handler.js";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import type { HttpRequest } from "../src/http/request.js";
-import type { HttpResponse } from "../src/http/response.js";
+import type { HttpResponse, ProtocolSwitch } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { createHttpServer } from "../src/server.js";
 import { bodyOf, splitResponses, statusOf } from "./support/http-response.js";
-import { receiveUntilClosed } from "./support/tcp-client.js";
+import { receiveUntilClosed, receiveUntilContains } from "./support/tcp-client.js";
 import { closeServer, LOCALHOST, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
 // Um handler controlado pelo teste no lugar das rotas da aplicação: falhar, demorar ou devolver
@@ -116,6 +116,44 @@ describe("HttpConnection com corpo de tamanho desconhecido", () => {
   });
 });
 
+describe("HttpConnection com troca de protocolo", () => {
+  it("responde 101 anunciando o protocolo e entrega a conexão a quem a assume", async () => {
+    handle.mockResolvedValue(echoSwitch());
+
+    const received = await receiveUntilContains({ port, pieces: [requestTo("/eco"), "olá"] }, "olá");
+
+    expect(received).toMatch(/^HTTP\/1\.1 101 Switching Protocols\r\nconnection: upgrade\r\nupgrade: eco\r\n\r\n/);
+  });
+
+  it("entrega também os bytes que chegaram junto com a requisição", async () => {
+    handle.mockResolvedValue(echoSwitch());
+
+    expect(await receiveUntilContains({ port, pieces: [requestTo("/eco") + "no mesmo pacote"] }, "no mesmo pacote")).toContain("101");
+  });
+
+  it("deixa de interpretar como requisição o que chega depois do 101", async () => {
+    handle.mockResolvedValue(echoSwitch());
+
+    await receiveUntilContains({ port, pieces: [requestTo("/eco"), requestTo("/outra")] }, "GET /outra");
+
+    expect(handle).toHaveBeenCalledOnce();
+  });
+
+  it("libera a troca, sem entregar a conexão, quando o cliente vai embora antes do 101", async () => {
+    const switchToEcho = { ...echoSwitch(), takeOver: vi.fn(), discard: vi.fn() };
+    handle.mockImplementation(async () => {
+      await delay(SLOW_HANDLER_MS);
+      return switchToEcho;
+    });
+
+    const client = net.connect(port, LOCALHOST, () => client.end(requestTo("/eco")));
+    client.on("error", () => undefined);
+
+    await vi.waitFor(() => expect(switchToEcho.discard).toHaveBeenCalledOnce());
+    expect(switchToEcho.takeOver).not.toHaveBeenCalled();
+  });
+});
+
 describe("HttpConnection com timeouts", () => {
   let timeoutServer: net.Server;
   let timeoutPort: number;
@@ -148,6 +186,14 @@ describe("HttpConnection com timeouts", () => {
     expect(responses.map(bodyOf)).toEqual([`2${CRLF}um${CRLF}4${CRLF}dois${CRLF}0${CRLF}${CRLF}`]);
   });
 
+  it("não derruba por ociosidade a conexão entregue a outro protocolo", async () => {
+    handle.mockResolvedValue(echoSwitch());
+
+    const pieces = [requestTo("/eco"), "depois do silêncio"];
+
+    expect(await receiveUntilContains({ port: timeoutPort, pieces, pauseMs: HANDLER_SLOWER_THAN_IDLE_MS }, "depois do silêncio")).toContain("101");
+  });
+
   it("derruba a conexão do cliente que para de ler no meio de um download (slow read)", async () => {
     handle.mockResolvedValue({ status: STATUS_CODE.OK, body: hugeStreamedBody() });
     const serverSideClosed = nextConnectionClosed(timeoutServer);
@@ -174,6 +220,17 @@ async function* pauseBetweenPieces(): AsyncGenerator<Buffer> {
 async function* failAfterFirstPiece(): AsyncGenerator<Buffer> {
   yield Buffer.from("fre");
   throw new Error("falha no meio do stream");
+}
+
+// Um protocolo de teste: o que o cliente envia depois do 101 volta para ele, inclusive o que já tinha chegado.
+function echoSwitch(): ProtocolSwitch {
+  return {
+    protocol: "eco",
+    takeOver: (socket, received) => {
+      socket.write(received);
+      socket.pipe(socket);
+    },
+  };
 }
 
 function ok(body: string): HttpResponse {

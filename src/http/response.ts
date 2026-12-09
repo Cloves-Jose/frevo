@@ -1,12 +1,14 @@
+import type net from "node:net";
 import type { Readable } from "node:stream";
 import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
 import type { FieldValue } from "./fields.js";
-import { reasonPhraseOf } from "./status.js";
+import { reasonPhraseOf, STATUS_CODE } from "./status.js";
 
 const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
 // Enquadramento e persistência são sempre definidos pelo servidor: um valor errado vindo da aplicação
 // dessincronizaria a conexão.
 const SERVER_DEFINED_FIELDS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING, HEADER.CONNECTION]);
+const NO_DEFAULT_HEADERS: [string, FieldValue][] = [];
 
 // Um corpo lido de uma fonte (um arquivo, a conexão com um backend) só quando chega a hora de enviá-lo.
 interface BodySource {
@@ -27,24 +29,63 @@ export type OpenEndedBody = BodySource;
 export type InMemoryBody = string | Buffer;
 export type ResponseBody = InMemoryBody | StreamedBody | OpenEndedBody;
 
-// O status é um número qualquer, e não só os que o frevo conhece: a resposta pode vir de um backend.
-export interface HttpResponse {
+// O que vai na cabeça de toda resposta. O status é um número qualquer, e não só os que o frevo conhece: a resposta
+// pode vir de um backend.
+interface ResponseStart {
     status: number;
     reason?: string;
-    body: ResponseBody;
     headers?: ReadonlyMap<string, FieldValue>;
 }
+
+export interface HttpResponse extends ResponseStart {
+    body: ResponseBody;
+}
+
+// RFC 9110 §7.8 e §15.2.2: o 101 Switching Protocols é a última resposta HTTP da conexão. Depois da linha vazia, ela
+// passa a falar o protocolo anunciado (um WebSocket, por exemplo), e quem a assume não é mais a camada HTTP.
+export interface ProtocolSwitch {
+    reason?: string;
+    headers?: ReadonlyMap<string, FieldValue>;
+    // O protocolo que a conexão passa a falar, anunciado no Upgrade do 101.
+    protocol: string;
+    // Recebe a conexão logo depois da cabeça do 101, com os bytes que o cliente já tinha enviado depois da requisição.
+    takeOver: (socket: net.Socket, received: Buffer) => void;
+    // Libera o que a troca segura (a conexão com um backend) se a conexão nunca for assumida: o cliente foi embora.
+    discard?: () => void;
+}
+
+// O que um handler pode devolver: uma resposta, ou a troca de protocolo da conexão.
+export type HandlerResponse = HttpResponse | ProtocolSwitch;
 
 export interface HeadOptions {
     keepAlive: boolean;
     framingFields: ReadonlyMap<string, string>;
 }
 
-export function serializeHead(response: HttpResponse, options: HeadOptions): string {
-    const statusLine = `${HTTP_VERSION.V1_1} ${response.status} ${response.reason ?? reasonPhraseOf(response.status)}`;
-    const headerLines = [...buildHeaders(response, options)].flatMap(([name, value]) => serializeFieldLines(name, value));
+// Os campos da cabeça além dos da aplicação: os padrões, que a aplicação pode substituir, e os do servidor, que não.
+interface HeadFields {
+    defaults: [string, FieldValue][];
+    server: ReadonlyMap<string, FieldValue>;
+}
 
-    return [statusLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
+export function serializeHead(response: HttpResponse, options: HeadOptions): string {
+    // Explícito até no HTTP/1.1, onde keep-alive é o padrão: um cliente HTTP/1.0 só mantém a conexão se ler "keep-alive".
+    const connection = options.keepAlive ? CONNECTION_OPTION.KEEP_ALIVE : CONNECTION_OPTION.CLOSE;
+    const server = new Map([...options.framingFields, [HEADER.CONNECTION, connection]]);
+    return serializeResponseStart(response, { defaults: defaultHeaders(response.body), server });
+}
+
+// RFC 9110 §7.6.1: o Upgrade vale só para esta conexão, e o "upgrade" no Connection diz isso a quem estiver no meio.
+export function serializeSwitchHead(response: ProtocolSwitch): string {
+    const server = new Map([
+        [HEADER.CONNECTION, CONNECTION_OPTION.UPGRADE],
+        [HEADER.UPGRADE, response.protocol],
+    ]);
+    return serializeResponseStart({ ...response, status: STATUS_CODE.SWITCHING_PROTOCOLS }, { defaults: NO_DEFAULT_HEADERS, server });
+}
+
+export function isProtocolSwitch(response: HandlerResponse): response is ProtocolSwitch {
+    return "takeOver" in response;
 }
 
 export function isInMemoryBody(body: ResponseBody): body is InMemoryBody {
@@ -55,6 +96,14 @@ export function hasKnownLength(body: StreamedBody | OpenEndedBody): body is Stre
     return "length" in body;
 }
 
+// A resposta que não vai ser enviada (o cliente foi embora enquanto o handler trabalhava) libera o que segura.
+export function discardResponse(response: HandlerResponse): void {
+    if (isProtocolSwitch(response)) {
+        return response.discard?.();
+    }
+    discardBody(response.body);
+}
+
 export function discardBody(body: ResponseBody): void {
     if (isInMemoryBody(body)) {
         return;
@@ -62,20 +111,23 @@ export function discardBody(body: ResponseBody): void {
     body.discard?.();
 }
 
-// Os campos de enquadramento são sempre os do servidor: os da aplicação com o mesmo nome são descartados.
-function buildHeaders(response: HttpResponse, options: HeadOptions): Map<string, FieldValue> {
-    const applicationHeaders = [...(response.headers ?? [])].filter(([name]) => isApplicationHeader(name));
-    const headers = new Map([...defaultHeaders(response.body), ...applicationHeaders, ...options.framingFields]);
-    // Explícito até no HTTP/1.1, onde keep-alive é o padrão: um cliente HTTP/1.0 só mantém a conexão se ler "keep-alive".
-    headers.set(HEADER.CONNECTION, options.keepAlive ? CONNECTION_OPTION.KEEP_ALIVE : CONNECTION_OPTION.CLOSE);
+function serializeResponseStart(start: ResponseStart, fields: HeadFields): string {
+    const statusLine = `${HTTP_VERSION.V1_1} ${start.status} ${start.reason ?? reasonPhraseOf(start.status)}`;
+    const headerLines = [...buildHeaders(start, fields)].flatMap(([name, value]) => serializeFieldLines(name, value));
 
-    return headers;
+    return [statusLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
+}
+
+// Os campos do servidor vêm por último e prevalecem; os da aplicação com o mesmo nome são descartados.
+function buildHeaders(start: ResponseStart, fields: HeadFields): Map<string, FieldValue> {
+    const applicationHeaders = [...(start.headers ?? [])].filter(([name]) => isApplicationHeader(name));
+    return new Map([...fields.defaults, ...applicationHeaders, ...fields.server]);
 }
 
 // Texto sem tipo declarado é anunciado como texto. Bytes sem tipo seguem sem Content-Type, como chegaram
 // (de um backend, por exemplo): adivinhar o tipo cabe a quem recebe (RFC 9110 §8.3).
 function defaultHeaders(body: ResponseBody): [string, FieldValue][] {
-    return typeof body === "string" ? [[HEADER.CONTENT_TYPE, TEXT_PLAIN_UTF8]] : [];
+    return typeof body === "string" ? [[HEADER.CONTENT_TYPE, TEXT_PLAIN_UTF8]] : NO_DEFAULT_HEADERS;
 }
 
 function isApplicationHeader(name: string): boolean {

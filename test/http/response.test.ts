@@ -1,7 +1,16 @@
 import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
-import { hasKnownLength, isInMemoryBody, serializeHead, type HeadOptions, type HttpResponse } from "../../src/http/response.js";
+import {
+  hasKnownLength,
+  isInMemoryBody,
+  isProtocolSwitch,
+  serializeHead,
+  serializeSwitchHead,
+  type HeadOptions,
+  type HttpResponse,
+  type ProtocolSwitch,
+} from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 
 const HEALTHY: HttpResponse = { status: STATUS_CODE.OK, body: "ok" };
@@ -10,6 +19,7 @@ const KEEP_ALIVE: HeadOptions = { keepAlive: true, framingFields: HEALTHY_FRAMIN
 const CLOSE: HeadOptions = { keepAlive: false, framingFields: HEALTHY_FRAMING };
 const CHUNKED: HeadOptions = { keepAlive: true, framingFields: new Map([["transfer-encoding", "chunked"]]) };
 const EMPTY_STREAM = (): Readable => Readable.from([]);
+const TO_WEBSOCKET: ProtocolSwitch = { protocol: "websocket", takeOver: () => undefined };
 
 describe("serializeHead", () => {
   it("monta status line, cabeçalhos e a linha vazia, sem o corpo", () => {
@@ -119,5 +129,35 @@ describe("hasKnownLength", () => {
 
   it("reconhece o stream sem tamanho conhecido", () => {
     expect(hasKnownLength({ open: EMPTY_STREAM })).toBe(false);
+  });
+});
+
+describe("serializeSwitchHead", () => {
+  it("monta o 101 anunciando o novo protocolo, sem campos de enquadramento", () => {
+    expect(serializeSwitchHead(TO_WEBSOCKET)).toBe(
+      ["HTTP/1.1 101 Switching Protocols", "connection: upgrade", "upgrade: websocket"].join(CRLF) + HEAD_TERMINATOR,
+    );
+  });
+
+  it("mantém os cabeçalhos da aplicação, mas não o Connection dela", () => {
+    const headers = new Map([["sec-websocket-accept", "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="], ["connection", "keep-alive"]]);
+
+    const head = serializeSwitchHead({ ...TO_WEBSOCKET, headers });
+
+    expect(head).toContain("sec-websocket-accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo=");
+    expect(head).not.toContain("keep-alive");
+  });
+
+  it("usa a reason phrase recebida", () => {
+    expect(serializeSwitchHead({ ...TO_WEBSOCKET, reason: "Web Socket Protocol Handshake" })).toMatch(/^HTTP\/1\.1 101 Web Socket Protocol Handshake\r\n/);
+  });
+});
+
+describe("isProtocolSwitch", () => {
+  it.each([
+    { scenario: "a troca de protocolo", response: TO_WEBSOCKET, expected: true },
+    { scenario: "uma resposta HTTP", response: HEALTHY, expected: false },
+  ])("reconhece $scenario", ({ response, expected }) => {
+    expect(isProtocolSwitch(response)).toBe(expected);
   });
 });

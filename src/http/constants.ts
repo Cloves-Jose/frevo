@@ -39,6 +39,7 @@ export const HEADER = {
 export const CONNECTION_OPTION = {
     CLOSE: "close",
     KEEP_ALIVE: "keep-alive",
+    UPGRADE: "upgrade",
 } as const;
 
 export const METHOD = {
