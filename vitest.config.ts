@@ -1,8 +1,8 @@
 import { defineConfig } from "vitest/config";
 
+// Cada pacote com testes tem o seu vitest.config.ts; daqui, o npm test roda todos.
 export default defineConfig({
   test: {
-    include: ["test/**/*.test.ts"],
-    environment: "node",
+    projects: ["packages/proxy"],
   },
 });

@@ -1,33 +1,23 @@
 {
-  "name": "frevo",
-  "version": "0.1.0",
-  "description": "HTTP server and reverse proxy built from raw TCP sockets in TypeScript, with no frameworks.",
+  "name": "frevo-monorepo",
+  "private": true,
+  "description": "Monorepo do frevo: o proxy (pacote frevo) e, a partir da Fase 3, o formato dos eventos e o dashboard.",
   "type": "module",
-  "main": "dist/index.js",
+  "workspaces": [
+    "packages/*"
+  ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
-    "start": "node dist/index.js",
-    "typecheck": "tsc --noEmit",
+    "dev": "npm run dev --workspace frevo --",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
     "test:watch": "vitest"
   },
-  "keywords": [
-    "http",
-    "reverse-proxy",
-    "load-balancer",
-    "tcp",
-    "typescript",
-    "networking",
-    "from-scratch"
-  ],
   "license": "MIT",
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }
