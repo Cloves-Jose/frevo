@@ -2,6 +2,7 @@ import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
 import { BackendHealth } from "./proxy/backend-health.js";
+import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { createLoadBalancer } from "./proxy/load-balancer.js";
 import { createProxyHandler, DEFAULT_BACKEND_TIMEOUT_MS } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
@@ -27,6 +28,8 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
 
     console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
     const health = new BackendHealth(proxy.backends);
+    // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
+    new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     return createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
 }
