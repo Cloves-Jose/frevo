@@ -20,6 +20,6 @@ export function withRequestId(request: HttpRequest, requestId: string): HttpRequ
 }
 
 // E volta na resposta, para que o cliente encontre a requisição pelo DevTools do navegador.
-export function withRequestIdHeader(response: HandlerResponse, requestId: string): HandlerResponse {
+export function withRequestIdHeader<Response extends HandlerResponse>(response: Response, requestId: string): Response {
     return { ...response, headers: new Map([...(response.headers ?? []), [HEADER.X_REQUEST_ID, requestId]]) };
 }

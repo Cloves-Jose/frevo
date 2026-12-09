@@ -6,7 +6,9 @@ import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js"
 import { createDashboardHandler, startDashboard } from "../../src/dashboard/dashboard-server.js";
 import { TrafficHub, type StreamMessage } from "../../src/dashboard/traffic-hub.js";
 import { route } from "../../src/router.js";
+import { RESPOND_TO_REFUSAL } from "../../src/http/refusal.js";
 import { createHttpServer } from "../../src/server.js";
+import { recordRefusals } from "../../src/traffic/refusal-recording.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
@@ -62,6 +64,21 @@ describe("servidor do dashboard", () => {
     );
 
     expect(received).toMatch(/event: exchange\ndata: \{[^\n]*"target":"\/health"/);
+  });
+
+  it("transmite em SSE a requisição que a conexão recusou", async () => {
+    const hub = new TrafficHub();
+    const refuse = recordRefusals(RESPOND_TO_REFUSAL, trafficSettingsFor(hub, RESPONSE_ORIGIN.APPLICATION));
+    const appPort = await start(createHttpServer(route, { refuse }));
+    const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
+
+    await sendRaw(appPort, Buffer.from("LIXO\r\n\r\n"));
+    const received = await receiveUntilContains(
+      { port: dashboardPort, pieces: [`GET /api/events?since=0 HTTP/1.1\r\n${HOST}\r\n\r\n`] },
+      '"phase":"finished"',
+    );
+
+    expect(received).toMatch(/"received":\{"firstLine":"LIXO"[^\n]*"type":"http_request_error"/);
   });
 
   it("envia as métricas a cada intervalo, sem id", async () => {
