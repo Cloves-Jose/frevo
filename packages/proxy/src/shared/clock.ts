@@ -5,3 +5,8 @@ import { performance } from "node:perf_hooks";
 export type Clock = () => number;
 
 export const MONOTONIC_CLOCK: Clock = () => performance.now();
+
+// O horário para exibir (quando uma troca começou, desde quando um backend está fora). Durações nunca saem dele.
+export type WallClock = () => Date;
+
+export const SYSTEM_WALL_CLOCK: WallClock = () => new Date();
