@@ -1,3 +1,4 @@
+import type { NonEmptyArray } from "../shared/non-empty-array.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 
 const PORT_ONLY_PATTERN = /^\d+$/;
@@ -14,6 +15,9 @@ export interface BackendAddress {
     host: string;
     port: number;
 }
+
+// Pelo menos um backend: sem nenhum, o frevo não é um proxy, e atende as rotas da própria aplicação.
+export type BackendList = NonEmptyArray<BackendAddress>;
 
 // Zero configuração: "3000", "localhost:3000" e "http://localhost:3000" apontam para o mesmo backend.
 export function parseBackendAddress(text: string): Result<BackendAddress, string> {

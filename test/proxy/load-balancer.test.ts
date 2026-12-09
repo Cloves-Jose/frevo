@@ -1,47 +1,60 @@
-import { describe, expect, it } from "vitest";
-import type { BackendAddress } from "../../src/proxy/backend-address.js";
-import { createLoadBalancer, parseBalancingStrategy, type BackendLease, type LoadBalancer } from "../../src/proxy/load-balancer.js";
+import { beforeAll, describe, expect, it } from "vitest";
+import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
+import { BackendHealth } from "../../src/proxy/backend-health.js";
+import {
+  createLoadBalancer,
+  parseBalancingStrategy,
+  type BackendLease,
+  type BalancingStrategy,
+  type LoadBalancer,
+} from "../../src/proxy/load-balancer.js";
+import { silenceServerLogs } from "../support/tcp-server.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3000 };
 const SECOND: BackendAddress = { host: "localhost", port: 3001 };
 const THIRD: BackendAddress = { host: "localhost", port: 3002 };
 
+interface BalancedBackends {
+  balancer: LoadBalancer;
+  health: BackendHealth;
+}
+
 describe("round-robin", () => {
   it("empresta os backends em rodízio, voltando ao primeiro depois do último", () => {
-    const balancer = createLoadBalancer("round-robin", [FIRST, SECOND, THIRD]);
+    const { balancer } = balance("round-robin", [FIRST, SECOND, THIRD]);
 
     expect(acquireTimes(balancer, 4)).toEqual([FIRST, SECOND, THIRD, FIRST]);
   });
 
   it("com um backend só, empresta sempre ele", () => {
-    expect(acquireTimes(createLoadBalancer("round-robin", [FIRST]), 2)).toEqual([FIRST, FIRST]);
+    expect(acquireTimes(balance("round-robin", [FIRST]).balancer, 2)).toEqual([FIRST, FIRST]);
   });
 
   it("não muda o rodízio quando um backend é devolvido", () => {
-    const balancer = createLoadBalancer("round-robin", [FIRST, SECOND]);
-    balancer.acquire().release();
+    const { balancer } = balance("round-robin", [FIRST, SECOND]);
+    acquire(balancer).release();
 
-    expect(balancer.acquire().backend).toBe(SECOND);
+    expect(acquire(balancer).backend).toBe(SECOND);
   });
 });
 
 describe("least-connections", () => {
   it("empresta o backend com menos requisições em andamento", () => {
-    const balancer = createLoadBalancer("least-connections", [FIRST, SECOND]);
+    const { balancer } = balance("least-connections", [FIRST, SECOND]);
     const [, second] = holdBackends(balancer, 2);
     second?.release();
 
-    expect(balancer.acquire().backend).toBe(SECOND);
+    expect(acquire(balancer).backend).toBe(SECOND);
   });
 
   it("no empate, segue o rodízio", () => {
-    const balancer = createLoadBalancer("least-connections", [FIRST, SECOND, THIRD]);
+    const { balancer } = balance("least-connections", [FIRST, SECOND, THIRD]);
 
     expect(Array.from({ length: 4 }, () => acquireAndRelease(balancer))).toEqual([FIRST, SECOND, THIRD, FIRST]);
   });
 
   it("evita o backend ocupado até que ele seja devolvido", () => {
-    const balancer = createLoadBalancer("least-connections", [FIRST, SECOND]);
+    const { balancer } = balance("least-connections", [FIRST, SECOND]);
     const [busy] = holdBackends(balancer, 1);
 
     expect(Array.from({ length: 2 }, () => acquireAndRelease(balancer))).toEqual([SECOND, SECOND]);
@@ -50,12 +63,41 @@ describe("least-connections", () => {
   });
 
   it("conta só uma vez o mesmo backend devolvido duas vezes", () => {
-    const balancer = createLoadBalancer("least-connections", [FIRST, SECOND]);
+    const { balancer } = balance("least-connections", [FIRST, SECOND]);
     const [first] = holdBackends(balancer, 2);
     first?.release();
     first?.release();
 
     expect(acquireTimes(balancer, 2)).toEqual([FIRST, SECOND]);
+  });
+});
+
+describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s com um backend fora do rodízio", (strategy) => {
+  beforeAll(() => {
+    silenceServerLogs();
+  });
+
+  it("reveza só entre os backends de pé, sem dar duas vezes seguidas ao vizinho do que caiu", () => {
+    const { balancer, health } = balance(strategy, [FIRST, SECOND, THIRD]);
+    health.markDown(SECOND, "recusou a conexão");
+
+    expect(Array.from({ length: 4 }, () => acquireAndRelease(balancer))).toEqual([FIRST, THIRD, FIRST, THIRD]);
+  });
+
+  it("volta a emprestar o backend que voltou ao rodízio", () => {
+    const { balancer, health } = balance(strategy, [FIRST, SECOND]);
+    health.markDown(FIRST, "recusou a conexão");
+    health.markUp(FIRST);
+
+    expect(Array.from({ length: 2 }, () => acquireAndRelease(balancer))).toEqual([FIRST, SECOND]);
+  });
+
+  it("sem nenhum backend de pé, falha explicando por que cada um está fora", () => {
+    const { balancer, health } = balance(strategy, [FIRST, SECOND]);
+    health.markDown(FIRST, "O backend em localhost:3000 recusou a conexão");
+    health.markDown(SECOND, "O backend em localhost:3001 recusou a conexão");
+
+    expect(balancer.acquire()).toEqual({ ok: false, error: health.describeOutage() });
   });
 });
 
@@ -76,18 +118,32 @@ describe("parseBalancingStrategy", () => {
   });
 });
 
+function balance(strategy: BalancingStrategy, backends: BackendList): BalancedBackends {
+  const health = new BackendHealth(backends);
+  return { balancer: createLoadBalancer(strategy, health), health };
+}
+
+// Nos testes com backends de pé, o empréstimo nunca falha: uma falha aqui é erro do próprio teste.
+function acquire(balancer: LoadBalancer): BackendLease {
+  const lease = balancer.acquire();
+  if (!lease.ok) {
+    throw new Error(`Esperava um backend emprestado: ${lease.error}`);
+  }
+  return lease.value;
+}
+
 function acquireTimes(balancer: LoadBalancer, times: number): BackendAddress[] {
   return holdBackends(balancer, times).map((lease) => lease.backend);
 }
 
 // Empréstimos que o teste ainda não devolveu: requisições em andamento.
 function holdBackends(balancer: LoadBalancer, times: number): BackendLease[] {
-  return Array.from({ length: times }, () => balancer.acquire());
+  return Array.from({ length: times }, () => acquire(balancer));
 }
 
 // Uma requisição que já terminou: o backend volta logo ao balanceador.
 function acquireAndRelease(balancer: LoadBalancer): BackendAddress {
-  const lease = balancer.acquire();
+  const lease = acquire(balancer);
   lease.release();
   return lease.backend;
 }

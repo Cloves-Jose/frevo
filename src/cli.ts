@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
-import { parseBackendAddress, type BackendAddress } from "./proxy/backend-address.js";
-import { DEFAULT_BALANCING_STRATEGY, parseBalancingStrategy, type BackendList, type BalancingStrategy } from "./proxy/load-balancer.js";
+import { parseBackendAddress, type BackendAddress, type BackendList } from "./proxy/backend-address.js";
+import { DEFAULT_BALANCING_STRATEGY, parseBalancingStrategy, type BalancingStrategy } from "./proxy/load-balancer.js";
 import { createPrefixStripper, KEEP_PATH, type PathRewrite } from "./proxy/path-rewrite.js";
 import { isNonEmpty } from "./shared/non-empty-array.js";
 import { combineResults, fail, succeed, type Result } from "./shared/result.js";

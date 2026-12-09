@@ -11,6 +11,7 @@ export const STATUS_CODE = {
     INTERNAL_SERVER_ERROR: 500,
     NOT_IMPLEMENTED: 501,
     BAD_GATEWAY: 502,
+    SERVICE_UNAVAILABLE: 503,
     GATEWAY_TIMEOUT: 504,
     HTTP_VERSION_NOT_SUPPORTED: 505,
 } as const;
@@ -34,6 +35,7 @@ export const REASON_PHRASES: Record<StatusCode, string> = {
     [STATUS_CODE.INTERNAL_SERVER_ERROR]: "Internal Server Error",
     [STATUS_CODE.NOT_IMPLEMENTED]: "Not Implemented",
     [STATUS_CODE.BAD_GATEWAY]: "Bad Gateway",
+    [STATUS_CODE.SERVICE_UNAVAILABLE]: "Service Unavailable",
     [STATUS_CODE.GATEWAY_TIMEOUT]: "Gateway Timeout",
     [STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED]: "HTTP Version Not Supported",
 };
