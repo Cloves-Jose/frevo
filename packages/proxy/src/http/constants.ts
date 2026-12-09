@@ -17,12 +17,15 @@ export const HTTP_VERSION = {
 
 export const HEADER = {
     ALLOW: "allow",
+    CACHE_CONTROL: "cache-control",
     CONNECTION: "connection",
+    CONTENT_DISPOSITION: "content-disposition",
     CONTENT_LENGTH: "content-length",
     CONTENT_TYPE: "content-type",
     EXPECT: "expect",
     HOST: "host",
     KEEP_ALIVE: "keep-alive",
+    LAST_EVENT_ID: "last-event-id",
     PROXY_CONNECTION: "proxy-connection",
     PROXY_STATUS: "proxy-status",
     RETRY_AFTER: "retry-after",
