@@ -94,6 +94,16 @@ O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com li
 
 Cada requisição recebe um `X-Request-Id`, que segue para o backend e volta na resposta: com ele, a requisição vista no DevTools do navegador é encontrada nos logs do backend. Se o cliente já enviar um identificador aceitável (sem espaços nem vírgulas, até 200 caracteres), o frevo o mantém; senão, gera um UUID.
 
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel ainda está por vir, mas a API dele já responde:
+
+```bash
+curl http://127.0.0.1:8081/api/snapshot             # as últimas 500 trocas, em JSON
+curl -N "http://127.0.0.1:8081/api/events?since=0"  # cada troca ao vivo, em Server-Sent Events
+curl -O http://127.0.0.1:8081/api/traffic.jsonl     # as trocas recentes em JSON Lines, para outras ferramentas
+```
+
+Cada troca gera dois eventos: um quando a cabeça da resposta fica pronta e outro quando ela termina, com a duração, os bytes e, se algo falhou, o tipo do erro e o salto em que ele aconteceu. Se a porta 8081 estiver ocupada, o frevo avisa e continua funcionando, só sem o dashboard.
+
 WebSocket funciona sem configuração: o pedido de troca (`Upgrade: websocket`) chega ao backend com os campos `Sec-WebSocket-*` do cliente, e o `101 Switching Protocols` do backend volta ao cliente com o `Proxy-Status`. Daí em diante, o frevo não interpreta mais o que passa: copia os bytes entre as duas conexões, nos dois sentidos, sem prazo de ociosidade (um WebSocket pode ficar horas quieto). Quando um lado fecha, o outro é encerrado; quando um lado cai, o outro cai junto. Se o backend recusar a troca, a recusa chega ao cliente como uma resposta comum.
 
 ## Roadmap — v1
@@ -128,7 +138,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Proxy de WebSocket: o `101` repassado e um túnel de bytes nos dois sentidos, com o fechamento e as quedas propagados
 
 **Fase 3 — Dashboard em tempo real**
-- [ ] Fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines)
+- [x] Fluxo de eventos de tráfego em formato aberto (JSON Lines), com snapshot e SSE na porta 8081
 - [ ] `X-Request-Id` propagado ao backend e logs estruturados correlacionados
 - [ ] Métricas: conexões ativas, req/s, latência, estado dos backends
 - [ ] Painel web com atualização via WebSocket/SSE

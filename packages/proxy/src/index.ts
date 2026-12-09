@@ -1,5 +1,7 @@
 import { RESPONSE_ORIGIN } from "@frevo/events";
 import { parseCommandLine, type CommandLine } from "./cli.js";
+import { startDashboard } from "./dashboard/dashboard-server.js";
+import { TrafficHub } from "./dashboard/traffic-hub.js";
 import type { RequestHandler } from "./http/handler.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
 import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
@@ -10,7 +12,7 @@ import { createProxyHandler } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
-import { IGNORE_TRAFFIC, trafficSettingsFor } from "./traffic/traffic-settings.js";
+import { trafficSettingsFor, type TrafficRecorder } from "./traffic/traffic-settings.js";
 
 const PORT = 8080;
 const FAILURE_EXIT_CODE = 1;
@@ -21,13 +23,16 @@ if (!commandLine.ok) {
     exitWithError(commandLine.error);
 }
 
-const server = createHttpServer(chooseRequestHandler(commandLine.value));
+// O dashboard acompanha o tráfego dos dois modos: o das rotas da aplicação e o do proxy.
+const traffic = new TrafficHub();
+const server = createHttpServer(chooseRequestHandler(commandLine.value, traffic));
 server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
+startDashboard(traffic);
 
 // Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
-function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
+function chooseRequestHandler({ proxy }: CommandLine, traffic: TrafficRecorder): RequestHandler {
     if (proxy === undefined) {
-        return recordTraffic(route, trafficSettingsFor(IGNORE_TRAFFIC, RESPONSE_ORIGIN.APPLICATION));
+        return recordTraffic(route, trafficSettingsFor(traffic, RESPONSE_ORIGIN.APPLICATION));
     }
 
     console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
@@ -38,7 +43,7 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
     const handle = proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
     // Por fora do limite de requisições: um 429 também é tráfego.
-    return recordTraffic(handle, trafficSettingsFor(IGNORE_TRAFFIC, RESPONSE_ORIGIN.PROXY));
+    return recordTraffic(handle, trafficSettingsFor(traffic, RESPONSE_ORIGIN.PROXY));
 }
 
 function describeBackend(backend: BackendAddress): string {

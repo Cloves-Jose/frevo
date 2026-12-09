@@ -11,9 +11,6 @@ export type WallClock = () => Date;
 
 export const SYSTEM_WALL_CLOCK: WallClock = () => new Date();
 
-// Enquanto ninguém consome os eventos (o dashboard chega na próxima parte), o X-Request-Id já funciona.
-export const IGNORE_TRAFFIC: TrafficRecorder = { record: () => undefined };
-
 export interface TrafficSettings {
     recorder: TrafficRecorder;
     // Quem produz a resposta quando o handler não diz: as rotas da aplicação, ou o próprio proxy numa falha dele.

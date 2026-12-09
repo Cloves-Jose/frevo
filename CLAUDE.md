@@ -56,7 +56,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 - [ ] **Etapa 9, dashboard em tempo real:**
   - [x] **Parte 1, monorepo:** npm workspaces com dois pacotes, `packages/proxy` (o pacote `frevo`, com o `src/`, o `test/` e o `public/` de antes, sem mudança de comportamento) e `packages/events` (`@frevo/events`, o formato compartilhado, que começa pelo vocabulário de erros da RFC 9209, `PROXY_ERROR`, tirado do `proxy-status.ts`); regras de compilação comuns em `tsconfig.base.json`; o `events` compila sem os tipos do Node e sem os do navegador e só expõe a entrada pública (`exports`); nos testes, na verificação de tipos e no desenvolvimento, o proxy lê o `events` pela fonte (*condition* `@frevo/source`), e no build e em produção, pelo `dist/`; scripts da raiz delegam aos pacotes, e o build compila o `events` antes do proxy.
   - [ ] **Parte 2, eventos de tráfego:**
-    - [x] **2.1, o formato e a coleta:** o evento de uma troca no `@frevo/events` (`ExchangeEvent`, com `started` quando a cabeça da resposta fica pronta e `finished` quando a troca termina): a requisição como chegou e como foi enviada ao backend, as tentativas, a resposta e quem a produziu (`RESPONSE_ORIGIN`), o enquadramento, as durações a partir do fim da leitura da requisição, o desfecho (inteira, interrompida ou abandonada), os bytes e, num WebSocket, os bytes de cada sentido e quem fechou; o erro como código estável, com a origem e o salto (`FAILED_HOP`); `X-Request-Id` mantido do cliente quando aceitável, ou um UUID, enviado ao backend e devolvido na resposta; a coleta como decorador de qualquer handler (`recordTraffic`, por fora do limite de requisições), que mede o corpo enquanto passa (`BodyMeter`, com `pipeline`) e o túnel pelos contadores do socket, e nunca falha a requisição; o handler conta o que só ele sabe num relato anexado à resposta (`ResponseReport`), e o proxy relata tentativas, requisição enviada e os erros 502, 503, 504 e 429; relógio monotônico em `shared/clock.ts`. Até a 2.2, os eventos são ignorados (`IGNORE_TRAFFIC`).
+    - [x] **2.1, o formato e a coleta:** o evento de uma troca no `@frevo/events` (`ExchangeEvent`, com `started` quando a cabeça da resposta fica pronta e `finished` quando a troca termina): a requisição como chegou e como foi enviada ao backend, as tentativas, a resposta e quem a produziu (`RESPONSE_ORIGIN`), o enquadramento, as durações a partir do fim da leitura da requisição, o desfecho (inteira, interrompida ou abandonada), os bytes e, num WebSocket, os bytes de cada sentido e quem fechou; o erro como código estável, com a origem e o salto (`FAILED_HOP`); `X-Request-Id` mantido do cliente quando aceitável, ou um UUID, enviado ao backend e devolvido na resposta; a coleta como decorador de qualquer handler (`recordTraffic`, por fora do limite de requisições), que mede o corpo enquanto passa (`BodyMeter`, com `pipeline`) e o túnel pelos contadores do socket, e nunca falha a requisição; o handler conta o que só ele sabe num relato anexado à resposta (`ResponseReport`), e o proxy relata tentativas, requisição enviada e os erros 502, 503, 504 e 429; relógio monotônico em `shared/clock.ts`.
+    - [x] **2.2, o servidor do dashboard:** contrato da API no `@frevo/events` (`DASHBOARD_PATH`, `TrafficSnapshot`, `STREAM_EVENT`, `SINCE_PARAM`); os eventos dos dois modos (rotas da aplicação e proxy) chegam ao `TrafficHub`, que guarda o estado mais novo das últimas 500 trocas, no lugar em que cada uma chegou, e numera cada evento com uma posição no stream (o id do SSE, separado do id da troca); servidor próprio em `127.0.0.1:8081`, sobre a mesma `HttpConnection` e o mesmo `createRouter`, sem registrar o próprio tráfego: `GET /api/snapshot` (JSON com as trocas e a última posição), `GET /api/events` (SSE, `text/event-stream` com `no-cache`; reenvia o que veio depois do `Last-Event-ID` ou, na primeira conexão, do `?since=`, e depois cada evento novo, como um corpo sem fim, `EventSubscription`) e `GET /api/traffic.jsonl` (JSON Lines para baixar); uma posição à frente da última vem de um frevo reiniciado e recebe tudo; o painel que não lê no ritmo dos eventos passa do limite do buffer (4 MiB) e é desconectado, para reconectar pelo `Last-Event-ID`; a assinatura é cancelada quando o corpo é descartado ou o stream fecha; `Host` diferente de `localhost` ou `127.0.0.1` recebe 403, contra DNS rebinding; porta ocupada vira um aviso no log, e o proxy continua; serialização do `text/event-stream` em `http/server-sent-events.ts`.
 
 ## Escopo da v1
 
@@ -76,7 +77,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
-9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado (feito), fluxo de eventos de tráfego em formato aberto (JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React numa porta própria com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
+9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) e `X-Request-Id` (feitos), logs estruturados correlacionados, métricas, painel React numa porta própria com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
@@ -134,6 +135,7 @@ frevo/
     │   └── src/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
     │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel
+    │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos, snapshot, nomes dos eventos do stream e o ?since
     │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), escritos no Proxy-Status e usados pelo painel
     └── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
 ```
@@ -156,7 +158,7 @@ src/
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
 │   └── non-empty-array.ts  NonEmptyArray: lista com pelo menos um item garantida pelo tipo, e o isNonEmpty que a prova
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
-│   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, inclusive o X-Request-Id, opções de Connection, inclusive upgrade, e métodos)
+│   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, inclusive o X-Request-Id e os do SSE, opções de Connection, inclusive upgrade, e métodos)
 │   ├── limits.ts        limites de tamanho da cabeça e do corpo da requisição
 │   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
 │   ├── received-text.ts texto da cabeça lido em latin1 → UTF-8, para citá-lo legível nas mensagens de erro
@@ -174,8 +176,9 @@ src/
 │   ├── keep-alive.ts    regra de persistência (a conexão continua depois desta requisição?) e leitura das opções do Connection
 │   ├── hop-by-hop.ts    separa os campos de ponta a ponta dos que só valem para uma conexão (RFC 9110 §7.6.1)
 │   ├── outgoing-request.ts  requisição que o frevo envia como cliente: serialização com Content-Length calculado pelo corpo
-│   ├── status.ts        códigos de status (inclusive o 101 e os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
+│   ├── status.ts        códigos de status (inclusive o 101, o 403 do dashboard e os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
 │   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o endereço da conexão (ConnectionInfo), e responde com HTTP ou com a troca de protocolo
+│   ├── server-sent-events.ts  formato text/event-stream (WHATWG HTML §9.2): um evento com id, nome e dados em várias linhas
 │   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
 │   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard), a troca de protocolo (ProtocolSwitch, com takeOver), o relato do handler para o registro do tráfego (ResponseReport) e a serialização das duas cabeças
 │   ├── response-framing.ts  enquadramento da resposta: sem corpo (204, 304), Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
@@ -201,7 +204,7 @@ src/
 │   ├── forwarding-report.ts  o relato do proxy para o registro do tráfego: cada tentativa, a última requisição enviada, e quem respondeu ou o erro do gateway
 │   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta com o Proxy-Status e o corpo em stream, ou o 101 com o túnel (devolvendo o backend quando a troca termina), e loga os erros do gateway (502, 503, 504)
 ├── traffic/             registro do tráfego de qualquer handler (rotas da aplicação ou proxy): o evento de cada troca e o X-Request-Id
-│   ├── traffic-settings.ts  TrafficSettings: quem recebe os eventos (TrafficRecorder), a origem padrão e os relógios; IGNORE_TRAFFIC
+│   ├── traffic-settings.ts  TrafficSettings: quem recebe os eventos (TrafficRecorder), a origem padrão e os relógios
 │   ├── traffic-recording.ts  recordTraffic: o decorador que dá o X-Request-Id, registra a falha do handler e entrega a resposta ao ExchangeTrace
 │   ├── exchange-trace.ts  ExchangeTrace: uma troca, do fim da leitura da requisição ao fim da resposta; monta os eventos e nunca deixa o registro falhar a requisição
 │   ├── request-id.ts    X-Request-Id: o do cliente, se aceitável, ou um UUID; acrescentado à requisição e à resposta
@@ -209,11 +212,16 @@ src/
 │   ├── response-meter.ts  escolhe o medidor: túnel, corpo, ou nenhum quando não há corpo a enviar (HEAD, 204, 304)
 │   ├── body-meter.ts    BodyMeter: conta os bytes do corpo enquanto passam e percebe se terminou inteiro, interrompido ou abandonado
 │   └── tunnel-meter.ts  TunnelMeter: bytes de cada sentido de um túnel, pelos contadores do socket, e quem o fechou
+├── dashboard/           o servidor do dashboard, na porta 8081: entrega ao painel o tráfego registrado
+│   ├── traffic-hub.ts   TrafficHub, o TrafficRecorder do frevo: as últimas 500 trocas, a posição de cada evento no stream e quem assina
+│   ├── event-stream.ts  EventSubscription: o corpo sem fim do /api/events, com o reenvio do que o painel perdeu e a desconexão de quem ficou para trás
+│   ├── dashboard-routes.ts  as rotas da API: snapshot em JSON, eventos em SSE (Last-Event-ID ou since) e exportação em JSON Lines
+│   └── dashboard-server.ts  o handler só para Host local (403 contra DNS rebinding) e a partida em 127.0.0.1:8081, que não derruba o proxy se a porta estiver ocupada
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout) → opções do proxy ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
-└── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação, envolve o handler no registro do tráfego e inicia o servidor
+└── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação, envolve o handler no registro do tráfego, entregue ao dashboard, e inicia os dois servidores
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/
@@ -229,10 +237,12 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
 │   ├── proxy-settings.ts  configurações do proxy para os testes: prazos curtos, um backend ou vários, balanceador de teste (lendingOnce)
 │   ├── manual-clock.ts  ManualClock: relógio que só anda quando o teste manda, para o token bucket, o limitador e as durações do tráfego
+│   ├── exchange-event.ts  buildExchangeEvent: um evento de troca completo, sem passar pela coleta, para quem os consome
 │   ├── traffic.ts       TrafficLog, que guarda os eventos registrados, e settingsRecordingTo, com horário fixo e relógio manual
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde (de uma vez ou em pedaços, como um stream de eventos), aceita um WebSocket, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults, isNonEmpty, parseDuration)
 ├── traffic/             espelha src/traffic/; tunnel-meter.test.ts mede um túnel de eco sobre TCP real
+├── dashboard/           espelha src/dashboard/; dashboard-server.test.ts sobe a aplicação e o dashboard e lê pelo SSE a troca que passou
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, backend-exchange.test.ts o corpo em stream e o 101, tunnel.test.ts o WebSocket pelo proxy, e forwarding-report.test.ts o relato do proxy ao registro do tráfego
 ├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
@@ -242,7 +252,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 public/                  arquivos servidos em /static/* pelas rotas da aplicação
 ```
 
-- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`), escolhe o handler (`router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`) e o envolve no registro do tráfego (`traffic/` → `http/` → `shared/`). O `proxy/` usa o `traffic/` só para descrever os campos no formato do evento. Nunca o contrário (ex.: `http/` não importa `router.ts`, `proxy/` nem `traffic/`, o `traffic/` não importa `proxy/`, e a `connection.ts` não sabe qual handler recebeu).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`), escolhe o handler (`router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`) e o envolve no registro do tráfego (`traffic/` → `http/` → `shared/`), que entrega os eventos ao dashboard (`dashboard/` → `traffic/`, `http/` e `server.ts`). O `proxy/` usa o `traffic/` só para descrever os campos no formato do evento. Nunca o contrário (ex.: `http/` não importa `router.ts`, `proxy/` nem `traffic/`, o `traffic/` não importa `proxy/` nem `dashboard/`, e a `connection.ts` não sabe qual handler recebeu).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
@@ -337,7 +347,7 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 ## Comandos
 
 ```bash
-npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação), lendo os outros pacotes pela fonte
+npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação; API do dashboard na 8081), lendo os outros pacotes pela fonte
 npm run dev -- --target localhost:3000  # reverse proxy para o backend em localhost:3000
 npm test           # Vitest, os testes de todos os pacotes
 npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um
