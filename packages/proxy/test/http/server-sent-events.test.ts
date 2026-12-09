@@ -9,4 +9,8 @@ describe("serializeServerSentEvent", () => {
   it("divide um dado com várias linhas em várias linhas data", () => {
     expect(serializeServerSentEvent({ id: "1", event: "nota", data: "um\ndois" })).toBe("id: 1\nevent: nota\ndata: um\ndata: dois\n\n");
   });
+
+  it("sem id, escreve só o nome e o dado, sem mudar o id que o navegador guarda", () => {
+    expect(serializeServerSentEvent({ event: "metrics", data: "{}" })).toBe("event: metrics\ndata: {}\n\n");
+  });
 });
