@@ -145,7 +145,7 @@ export interface ExchangeOutcome {
 }
 
 export interface ExchangeEvent {
-    // A posição no fluxo de eventos.
+    // Identifica a troca: os dois eventos dela têm o mesmo. A posição de cada evento no stream é outra, a do SSE.
     id: string;
     // O X-Request-Id enviado ao backend e devolvido ao cliente.
     requestId: string;

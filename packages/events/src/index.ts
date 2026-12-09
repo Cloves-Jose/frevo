@@ -29,4 +29,5 @@ export {
     type TunnelCloser,
     type TunnelTotals,
 } from "./exchange.js";
+export { DASHBOARD_PATH, SINCE_PARAM, STREAM_EVENT, type StreamEventName, type TrafficSnapshot } from "./dashboard-api.js";
 export { PROXY_ERROR, type ProxyErrorType } from "./proxy-error.js";
