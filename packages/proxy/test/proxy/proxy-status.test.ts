@@ -1,11 +1,15 @@
 import { PROXY_ERROR } from "@frevo/events";
 import { describe, expect, it } from "vitest";
+import { RESPOND_TO_REFUSAL } from "../../src/http/refusal.js";
+import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import {
   appendProxyStatus,
+  markRefusalsAsProxy,
   serializeGeneratedStatus,
   serializeRelayedStatus,
 } from "../../src/proxy/proxy-status.js";
+import { buildRefusal } from "../support/refusal.js";
 
 const BACKEND: BackendAddress = { host: "localhost", port: 3000 };
 const MEMBER = "frevo; received-status=200";
@@ -49,5 +53,21 @@ describe("appendProxyStatus", () => {
 
   it("mantém os outros campos", () => {
     expect(appendProxyStatus(new Map([["content-type", "text/html"]]), MEMBER).get("content-type")).toBe("text/html");
+  });
+});
+
+describe("markRefusalsAsProxy", () => {
+  it("diz que a recusa da conexão veio do frevo, por uma requisição inválida", () => {
+    const response = markRefusalsAsProxy(RESPOND_TO_REFUSAL)(buildRefusal());
+
+    expect(response.headers?.get("proxy-status")).toBe("frevo; error=http_request_error");
+  });
+
+  it("mantém o status, o corpo e os campos da resposta que decorou", () => {
+    const respond = () => ({ status: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE, headers: new Map([["x-extra", "1"]]), body: "grande" });
+
+    const response = markRefusalsAsProxy(respond)(buildRefusal());
+
+    expect(response).toMatchObject({ status: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE, body: "grande", headers: new Map([["x-extra", "1"], ["proxy-status", "frevo; error=http_request_error"]]) });
   });
 });

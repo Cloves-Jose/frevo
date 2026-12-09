@@ -1,7 +1,8 @@
-import type { ProxyErrorType } from "@frevo/events";
+import { PROXY_ERROR, type ProxyErrorType } from "@frevo/events";
 import { HEADER } from "../http/constants.js";
 import type { FieldValue } from "../http/fields.js";
 import type { ProtocolError } from "../http/parse-result.js";
+import type { RefusalHandler } from "../http/refusal.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 
 // Como o frevo se identifica na lista do Proxy-Status (RFC 9209 §2): um token, que dispensa aspas.
@@ -35,6 +36,16 @@ export function appendProxyStatus(headers: ReadonlyMap<string, FieldValue>, memb
 
 export function serializeGeneratedStatus(status: GeneratedStatus): string {
     return serializeMember([`error=${status.error}`, ...serializeNextHop(status.nextHop)]);
+}
+
+// No modo proxy, as recusas da conexão também são do frevo: ele é o intermediário que não encaminhou uma requisição
+// inválida, grande ou lenta demais. O status da resposta diz qual dos casos.
+export function markRefusalsAsProxy(respond: RefusalHandler): RefusalHandler {
+    return (refusal) => {
+        const response = respond(refusal);
+        const status = serializeGeneratedStatus({ error: PROXY_ERROR.HTTP_REQUEST_ERROR });
+        return { ...response, headers: appendProxyStatus(response.headers ?? new Map(), status) };
+    };
 }
 
 export function serializeRelayedStatus(status: RelayedStatus): string {
