@@ -1,14 +1,14 @@
 import { readFile } from "node:fs/promises";
-import type net from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import net from "node:net";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
 import { route } from "../src/router.js";
-import { createHttpServer } from "../src/server.js";
+import { createHttpServer, trackOpenConnections } from "../src/server.js";
 import { serializeChunk, serializeChunkedBody } from "./support/chunked.js";
 import { HOST, rawRequest } from "./support/http-request.js";
 import { splitResponses } from "./support/http-response.js";
 import { connectAndReset, converse, receiveUntilClosed, sendRaw, statusCodesOf, type Conversation } from "./support/tcp-client.js";
-import { closeServer, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
+import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "./support/tcp-server.js";
 
 const CONNECTION_PATTERN = /connection: (\S+)/i;
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", HOST]);
@@ -214,6 +214,27 @@ describe("servidor HTTP via socket TCP real", () => {
 
 function receiveFrom(raw: Buffer): Promise<string> {
   return receiveUntilClosed({ port, pieces: [raw.toString()] });
+}
+
+describe("trackOpenConnections", () => {
+  it("conta as conexões enquanto estão abertas", async () => {
+    const counted = createHttpServer(route);
+    const openConnections = trackOpenConnections(counted);
+    const countedPort = await listenOnFreePort(counted);
+
+    const client = await connectTo(countedPort);
+    await vi.waitFor(() => expect(openConnections()).toBe(1));
+    client.destroy();
+    await vi.waitFor(() => expect(openConnections()).toBe(0));
+    await closeServer(counted);
+  });
+});
+
+function connectTo(targetPort: number): Promise<net.Socket> {
+  return new Promise((resolve, reject) => {
+    const socket = net.connect(targetPort, LOCALHOST, () => resolve(socket));
+    socket.on("error", reject);
+  });
 }
 
 function connectionHeadersOf(conversation: Conversation): string[] {

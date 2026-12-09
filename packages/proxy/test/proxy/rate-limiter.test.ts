@@ -21,6 +21,10 @@ beforeAll(() => {
 });
 
 describe("limitRateTo", () => {
+  it("guarda o limite, para a configuração mostrada no painel", () => {
+    expect(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read).limit).toEqual(ONE_EVERY_TWO_SECONDS);
+  });
+
   it("encaminha a requisição enquanto o cliente tem fichas", async () => {
     const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
 
@@ -73,6 +77,10 @@ describe("limitRateTo", () => {
 });
 
 describe("UNLIMITED", () => {
+  it("não tem limite a mostrar", () => {
+    expect(UNLIMITED.limit).toBeUndefined();
+  });
+
   it("devolve o próprio handler, sem limite", () => {
     expect(UNLIMITED(ANSWER_OK)).toBe(ANSWER_OK);
   });

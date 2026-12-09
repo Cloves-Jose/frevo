@@ -4,6 +4,10 @@ import { createPrefixStripper, KEEP_PATH } from "../../src/proxy/path-rewrite.js
 import { stripperOf } from "../support/path-rewrite.js";
 
 describe("KEEP_PATH", () => {
+  it("não tem prefixo removido", () => {
+    expect(KEEP_PATH.strippedPrefix).toBeUndefined();
+  });
+
   it("devolve a requisição sem mudança", () => {
     const request = requestTo("/api/users");
 
@@ -29,6 +33,10 @@ describe("createPrefixStripper", () => {
 
   it("remove um prefixo de vários segmentos", () => {
     expect(stripperOf("/api/v1")(requestTo("/api/v1/users")).target).toBe("/users");
+  });
+
+  it("guarda o prefixo removido, sem a barra final, para a configuração mostrada no painel", () => {
+    expect(stripperOf("/api/").strippedPrefix).toBe("/api");
   });
 
   it("aceita o prefixo com barra final", () => {

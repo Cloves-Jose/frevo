@@ -7,26 +7,47 @@ import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { createHttpServer } from "../server.js";
 import { createDashboardRoutes, DEFAULT_DASHBOARD_ROUTES_OPTIONS } from "./dashboard-routes.js";
-import type { TrafficHub } from "./traffic-hub.js";
+import { sampleMetrics, type DashboardSources } from "./dashboard-sources.js";
 
-// Decisão do dashboard: uma porta própria, separada da do proxy, para não tomar rotas da aplicação.
-export const DASHBOARD_PORT = 8081;
+export interface DashboardSettings {
+    port: number;
+    // De quanto em quanto tempo as métricas vão para o stream.
+    metricsIntervalMs: number;
+}
+
+// Decisões do dashboard: uma porta própria, separada da do proxy, para não tomar rotas da aplicação; e as métricas a
+// cada segundo.
+export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = { port: 8081, metricsIntervalMs: 1_000 };
 // Só a própria máquina: os eventos levam os cabeçalhos como chegaram, inclusive Authorization e Cookie.
 const LOOPBACK_ADDRESS = "127.0.0.1";
 // O nome pedido no Host, com a porta opcional. RFC 3986 §3.2.2: o nome não diferencia maiúsculas de minúsculas.
 const LOCAL_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
 const MISSING_HOST = "(nenhum)";
 
-export function createDashboardHandler(hub: TrafficHub, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): RequestHandler {
-    return acceptOnlyLocalHosts(createDashboardRoutes(hub, options));
+export function createDashboardHandler(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): RequestHandler {
+    return acceptOnlyLocalHosts(createDashboardRoutes(sources, options));
 }
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
-export function startDashboard(hub: TrafficHub, port = DASHBOARD_PORT): net.Server {
-    const server = createHttpServer(createDashboardHandler(hub));
-    server.on("error", (error) => console.error(`O dashboard não subiu na porta ${port} (${error.message}); o frevo continua sem ele`));
-    server.listen(port, LOOPBACK_ADDRESS, () => console.log(`Dashboard em http://${LOOPBACK_ADDRESS}:${port}`));
+export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): net.Server {
+    const server = createHttpServer(createDashboardHandler(sources));
+    server.on("error", (error) => console.error(`O dashboard não subiu na porta ${settings.port} (${error.message}); o frevo continua sem ele`));
+    server.on("listening", () => feedStream(sources, { server, metricsIntervalMs: settings.metricsIntervalMs }));
+    server.listen(settings.port, LOOPBACK_ADDRESS, () => console.log(`Dashboard em http://${LOOPBACK_ADDRESS}:${settings.port}`));
     return server;
+}
+
+interface StreamFeed {
+    server: net.Server;
+    metricsIntervalMs: number;
+}
+
+// Enquanto o painel puder se conectar, o stream recebe as quedas e as voltas dos backends e, a cada intervalo, as
+// métricas. O unref impede que o timer, sozinho, mantenha o processo vivo.
+function feedStream(sources: DashboardSources, { server, metricsIntervalMs }: StreamFeed): void {
+    sources.backends.watch((status) => sources.traffic.recordBackend(status));
+    const ticker = setInterval(() => sources.traffic.publishMetrics(sampleMetrics(sources)), metricsIntervalMs).unref();
+    server.on("close", () => clearInterval(ticker));
 }
 
 // Ouvir só no endereço local não basta: num ataque de DNS rebinding, uma página de outro site faz o navegador chamar

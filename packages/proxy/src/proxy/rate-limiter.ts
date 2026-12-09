@@ -26,8 +26,9 @@ const REQUEST_DENIED_REPORT: ResponseReport = {
     },
 };
 
-// Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não.
-export type RateLimiting = (handle: RequestHandler) => RequestHandler;
+// Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não. O limite
+// acompanha a função, para a configuração mostrada no painel.
+export type RateLimiting = ((handle: RequestHandler) => RequestHandler) & { readonly limit?: RateLimit };
 
 // O padrão: em desenvolvimento, um limite que ninguém pediu seria só uma surpresa.
 export const UNLIMITED: RateLimiting = (handle) => handle;
@@ -59,7 +60,7 @@ function isPeriodUnit(unit: string | undefined): unit is PeriodUnit {
 }
 
 export function limitRateTo(limit: RateLimit, clock: Clock = MONOTONIC_CLOCK): RateLimiting {
-    return (handle) => limitRate(handle, new RateLimiter(limit, clock));
+    return Object.assign((handle: RequestHandler) => limitRate(handle, new RateLimiter(limit, clock)), { limit });
 }
 
 // O 429 sai do proxy, antes de encaminhar: a requisição recusada nunca chega ao backend.

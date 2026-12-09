@@ -2,6 +2,7 @@ import type { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_SUBSCRIBER_BUFFER_BYTES, EventSubscription, type SubscriptionOptions } from "../../src/dashboard/event-stream.js";
 import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
+import { buildMetricsSample } from "../support/dashboard-sources.js";
 import { buildExchangeEvent } from "../support/exchange-event.js";
 
 // Menor que um evento: o primeiro push já passa do limite, como se o painel tivesse parado de ler.
@@ -37,6 +38,18 @@ describe("EventSubscription", () => {
     const stream = subscribe(hubWithEvents("a"), { after: 0 }).open();
 
     expect(readBuffered(stream)).toBe(`id: 1\nevent: exchange\ndata: ${JSON.stringify(buildExchangeEvent("a"))}\n\n`);
+  });
+
+  it("envia as métricas sem id, para não mudar de onde a reconexão continua", () => {
+    const hub = new TrafficHub();
+    const stream = subscribe(hub, { after: 0 }).open();
+
+    hub.publishMetrics(buildMetricsSample());
+
+    expect(readBuffered(stream)).toBe(`event: metrics
+data: ${JSON.stringify(buildMetricsSample())}
+
+`);
   });
 
   it("reenvia só o que veio depois da posição dada", () => {

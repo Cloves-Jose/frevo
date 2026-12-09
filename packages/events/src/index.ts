@@ -1,3 +1,12 @@
+export { BACKEND_STATE, type BackendState, type BackendStatus } from "./backend-status.js";
+export {
+    FREVO_MODE,
+    type DashboardConfiguration,
+    type FrevoMode,
+    type ProxyConfiguration,
+    type RateLimitConfiguration,
+    type SizeLimits,
+} from "./configuration.js";
 export {
     ATTEMPT_RESPONDED,
     COMPLETION,
@@ -30,4 +39,5 @@ export {
     type TunnelTotals,
 } from "./exchange.js";
 export { DASHBOARD_PATH, SINCE_PARAM, STREAM_EVENT, type StreamEventName, type TrafficSnapshot } from "./dashboard-api.js";
+export { type ErrorCounts, type LatencyPercentiles, type MetricsSample } from "./metrics.js";
 export { PROXY_ERROR, type ProxyErrorType } from "./proxy-error.js";

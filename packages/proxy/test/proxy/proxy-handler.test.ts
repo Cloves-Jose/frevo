@@ -36,6 +36,7 @@ import { lendingOnce, settingsAcross, settingsFor, settingsWith } from "../suppo
 import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../support/response-body.js";
 import { converse, receiveUntilClosed, receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
+import { refusedBecause } from "../support/backend-outage.js";
 
 // Dentro do prazo de resposta de SHORT_TIMEOUTS, mas depois de o cliente ter ido embora.
 const HEAD_DELAY_MS = 50;
@@ -214,7 +215,7 @@ describe("createProxyHandler e o Proxy-Status", () => {
 
   it("no 503 sem nenhuma tentativa, diz só que não há backend disponível", async () => {
     const settings = settingsFor(await findUnusedPort());
-    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, refusedBecause("O backend caiu")));
 
     const response = await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
 
@@ -283,7 +284,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
   it("responde 503 sem tentar quando nenhum backend está de pé", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const settings = settingsFor(backend.port);
-    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, refusedBecause("O backend caiu")));
 
     expect((await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(backend.received).toHaveLength(0);

@@ -5,7 +5,8 @@ import { LF } from "./constants.js";
 export const EVENT_STREAM_CONTENT_TYPE = "text/event-stream; charset=utf-8";
 
 export interface ServerSentEvent {
-    id: string;
+    // Sem id, o navegador mantém o último que recebeu: o evento não muda de onde a reconexão continua.
+    id?: string;
     event: string;
     data: string;
 }
@@ -15,7 +16,8 @@ const FIELD = { ID: "id", EVENT: "event", DATA: "data" } as const;
 
 // Um dado com várias linhas vai em várias linhas "data", que o navegador junta de volta com quebras de linha.
 export function serializeServerSentEvent({ id, event, data }: ServerSentEvent): string {
-    const lines = [serializeField(FIELD.ID, id), serializeField(FIELD.EVENT, event), ...data.split(LF).map((line) => serializeField(FIELD.DATA, line))];
+    const idLines = id === undefined ? [] : [serializeField(FIELD.ID, id)];
+    const lines = [...idLines, serializeField(FIELD.EVENT, event), ...data.split(LF).map((line) => serializeField(FIELD.DATA, line))];
     return lines.join(LF) + LF + LF;
 }
 

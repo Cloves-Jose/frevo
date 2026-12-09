@@ -108,7 +108,7 @@ class Forwarding {
     }
 
     private retryWithout(failure: ExchangeFailure): Promise<ForwardResult> {
-        this.settings.health.markDown(failure.nextHop, failure.message);
+        this.settings.health.markDown(failure.nextHop, failure);
         return this.toAvailableBackend({ error: failure.error, nextHop: failure.nextHop });
     }
 }
