@@ -57,11 +57,18 @@ npm run dev -- --target localhost:3000 --target localhost:3001
 npm run dev -- --target localhost:3000 --target localhost:3001 --balance least-connections
 ```
 
-Com `--balance least-connections`, cada requisição vai para a instância com menos requisições em andamento, e uma instância lenta deixa de receber tráfego enquanto não responde. No empate, vale o rodízio. Uma instância fora do ar ainda recebe a sua vez e responde `502`; tirá-la do rodízio é papel dos health checks, a próxima etapa.
+Com `--balance least-connections`, cada requisição vai para a instância com menos requisições em andamento, e uma instância lenta deixa de receber tráfego enquanto não responde. No empate, vale o rodízio.
+
+Uma instância fora do ar sai do rodízio sozinha, sem configuração: o frevo sonda cada backend a cada 2 s, abrindo uma conexão TCP, e quem não aceita a conexão deixa de receber requisições até voltar a ouvir na porta. Se uma requisição encontra a instância fora antes da sonda, ela é repetida na próxima de pé (só quando a conexão nem abriu, o que é seguro até para um `POST`). Com todas fora, o frevo responde `503` com o motivo de cada uma:
+
+```
+Nenhum backend está disponível para atender a requisição:
+- O backend em localhost:3000 recusou a conexão. Confira se ele está rodando e ouvindo nessa porta
+```
 
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
-O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
+O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`.
 
 ## Roadmap — v1
 
@@ -88,7 +95,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
   - [x] Envio da requisição ao backend, sem cabeçalhos *hop-by-hop*, com `--target localhost:3000` e erros `502`/`504` que explicam o que conferir
 - [x] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho (`--strip-prefix`)
 - [x] Load balancing (round-robin e least-connections), com `--target` repetido e `--balance`
-- [ ] Health checks
+- [x] Health checks: sonda TCP a cada 2 s, saída do rodízio ao recusar a conexão, com a requisição repetida no próximo backend, e `503` quando nenhum está de pé
 - [ ] Rate limiting por IP (token bucket)
 - [ ] Limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
 - [ ] Proxy de WebSocket e SSE
