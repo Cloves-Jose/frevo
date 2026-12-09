@@ -11,8 +11,27 @@ export function recordToAll(recorders: readonly TrafficRecorder[]): TrafficRecor
     return { record: (event) => recorders.forEach((recorder) => recorder.record(event)) };
 }
 
+// Registrar nunca falha a requisição: um receptor com defeito fica no log, e a troca segue.
+export function recordSafely(recorder: TrafficRecorder, event: ExchangeEvent): void {
+    try {
+        recorder.record(event);
+    } catch (error) {
+        console.error("Falha ao registrar o tráfego:", error);
+    }
+}
+
+// Os ids das trocas de um servidor, na ordem em que chegam: compartilhados pelas respostas dos handlers e pelas
+// recusas da conexão, que não podem repetir um id (no painel, uma troca substituiria a outra).
+export type ExchangeIds = () => string;
+
+export function createExchangeIds(): ExchangeIds {
+    let last = 0;
+    return () => String(++last);
+}
+
 export interface TrafficSettings {
     recorder: TrafficRecorder;
+    nextId: ExchangeIds;
     // Quem produz a resposta quando o handler não diz: as rotas da aplicação, ou o próprio proxy numa falha dele.
     origin: ResponseOrigin;
     clock: Clock;
@@ -20,5 +39,5 @@ export interface TrafficSettings {
 }
 
 export function trafficSettingsFor(recorder: TrafficRecorder, origin: ResponseOrigin): TrafficSettings {
-    return { recorder, origin, clock: MONOTONIC_CLOCK, wallClock: SYSTEM_WALL_CLOCK };
+    return { recorder, nextId: createExchangeIds(), origin, clock: MONOTONIC_CLOCK, wallClock: SYSTEM_WALL_CLOCK };
 }

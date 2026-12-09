@@ -19,7 +19,7 @@ import { reasonPhraseOf, STATUS_CODE } from "../http/status.js";
 import { optionalField } from "../shared/optional-field.js";
 import { describeKind, recordRequest, recordResponse } from "./recorded-message.js";
 import { meterResponse } from "./response-meter.js";
-import type { TrafficSettings } from "./traffic-settings.js";
+import { recordSafely, type TrafficSettings } from "./traffic-settings.js";
 
 // O que se sabe de uma troca antes do handler: a requisição como chegou, de onde, e os identificadores.
 export interface TraceStart {
@@ -113,11 +113,7 @@ export class ExchangeTrace {
     }
 
     private record(event: ExchangeEvent): void {
-        try {
-            this.settings.recorder.record(event);
-        } catch (error) {
-            console.error("Falha ao registrar o tráfego:", error);
-        }
+        recordSafely(this.settings.recorder, event);
     }
 }
 
