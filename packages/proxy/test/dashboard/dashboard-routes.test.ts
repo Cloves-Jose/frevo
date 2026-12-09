@@ -1,0 +1,115 @@
+import type { Readable } from "node:stream";
+import { describe, expect, it } from "vitest";
+import { createDashboardHandler } from "../../src/dashboard/dashboard-server.js";
+import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
+import type { HttpResponse } from "../../src/http/response.js";
+import { STATUS_CODE } from "../../src/http/status.js";
+import { buildExchangeEvent } from "../support/exchange-event.js";
+import { expectHttpResponse } from "../support/handler-response.js";
+import { buildRequest } from "../support/http-request.js";
+import { expectOpenEndedBody } from "../support/response-body.js";
+
+const CONNECTION = { remoteAddress: "127.0.0.1" };
+const LOCAL_HOST = { host: "localhost:8081" };
+
+interface DashboardRequest {
+  target: string;
+  headers?: Record<string, string>;
+}
+
+async function requestDashboard(hub: TrafficHub, { target, headers = LOCAL_HOST }: DashboardRequest): Promise<HttpResponse> {
+  return expectHttpResponse(await createDashboardHandler(hub)(buildRequest({ target, headers }), CONNECTION));
+}
+
+function hubWithEvents(...ids: string[]): TrafficHub {
+  const hub = new TrafficHub();
+  ids.forEach((id) => hub.record(buildExchangeEvent(id)));
+  return hub;
+}
+
+// O que o stream já tem para enviar ao abrir: o reenvio do que o painel perdeu.
+function openEvents(response: HttpResponse): Readable {
+  return expectOpenEndedBody(response.body).open();
+}
+
+function streamedIds(stream: Readable): string[] {
+  return [...String(stream.read(stream.readableLength) ?? "").matchAll(/^id: (\d+)$/gm)].map(([, id]) => id ?? "");
+}
+
+describe("rotas do dashboard", () => {
+  describe("GET /api/snapshot", () => {
+    it("responde as trocas recentes e a última posição, em JSON", async () => {
+      const response = await requestDashboard(hubWithEvents("a"), { target: "/api/snapshot" });
+
+      expect(response.headers?.get("content-type")).toBe("application/json; charset=utf-8");
+      expect(JSON.parse(String(response.body))).toEqual({ exchanges: [buildExchangeEvent("a")], lastEventId: "1" });
+    });
+  });
+
+  describe("GET /api/traffic.jsonl", () => {
+    it("exporta uma troca por linha, em JSON Lines", async () => {
+      const response = await requestDashboard(hubWithEvents("a", "b"), { target: "/api/traffic.jsonl" });
+
+      expect(String(response.body)).toBe(`${JSON.stringify(buildExchangeEvent("a"))}\n${JSON.stringify(buildExchangeEvent("b"))}\n`);
+    });
+
+    it("pede ao navegador que baixe o arquivo", async () => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/traffic.jsonl" });
+
+      expect(response.headers?.get("content-disposition")).toBe('attachment; filename="frevo-traffic.jsonl"');
+    });
+  });
+
+  describe("GET /api/events", () => {
+    it("responde um stream de eventos que não vai para o cache", async () => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/events" });
+
+      expect(Object.fromEntries(response.headers ?? [])).toEqual({ "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" });
+    });
+
+    it("sem posição, envia só o que chegar daqui em diante", async () => {
+      const response = await requestDashboard(hubWithEvents("a", "b"), { target: "/api/events" });
+
+      expect(streamedIds(openEvents(response))).toEqual([]);
+    });
+
+    it("continua a partir do since, depois do snapshot", async () => {
+      const response = await requestDashboard(hubWithEvents("a", "b", "c"), { target: "/api/events?since=1" });
+
+      expect(streamedIds(openEvents(response))).toEqual(["2", "3"]);
+    });
+
+    it("dá preferência ao Last-Event-ID de uma reconexão sobre o since", async () => {
+      const headers = { ...LOCAL_HOST, "last-event-id": "2" };
+      const response = await requestDashboard(hubWithEvents("a", "b", "c"), { target: "/api/events?since=1", headers });
+
+      expect(streamedIds(openEvents(response))).toEqual(["3"]);
+    });
+
+    it("ignora uma posição que não é um número", async () => {
+      const response = await requestDashboard(hubWithEvents("a"), { target: "/api/events?since=abc" });
+
+      expect(streamedIds(openEvents(response))).toEqual([]);
+    });
+  });
+
+  describe("pelo Host", () => {
+    it.each(["localhost", "127.0.0.1:8081", "LOCALHOST:8081"])("atende %s", async (host) => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/snapshot", headers: { host } });
+
+      expect(response.status).toBe(STATUS_CODE.OK);
+    });
+
+    it.each(["evil.example:8081", "localhost.evil.example", "192.168.0.10:8081"])("recusa %s com 403, contra DNS rebinding", async (host) => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/snapshot", headers: { host } });
+
+      expect(response.status).toBe(STATUS_CODE.FORBIDDEN);
+    });
+
+    it("recusa a requisição sem Host com 403", async () => {
+      const response = await requestDashboard(new TrafficHub(), { target: "/api/snapshot", headers: {} });
+
+      expect(response.status).toBe(STATUS_CODE.FORBIDDEN);
+    });
+  });
+});
