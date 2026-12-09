@@ -98,7 +98,7 @@ describe("servidor HTTP com timeouts", () => {
   let timeoutPort: number;
 
   beforeAll(async () => {
-    timeoutServer = createHttpServer(route, SHORT_TIMEOUTS);
+    timeoutServer = createHttpServer(route, { timeouts: SHORT_TIMEOUTS });
     timeoutPort = await listenOnFreePort(timeoutServer);
   });
 

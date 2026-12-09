@@ -60,7 +60,7 @@ describe("o proxy no registro do tráfego", () => {
 
     discardResponse(await recordingProxy(settingsFor(backend.port, stripperOf("/api")), log)(GET_USERS, BROWSER));
 
-    const forwarded = log.started().request.forwarded;
+    const forwarded = log.started().request?.forwarded;
     expect(forwarded?.target).toBe("/users");
     expect(forwarded?.headers).toEqual(expect.arrayContaining([["x-request-id", log.started().requestId], ["x-forwarded-prefix", "/api"]]));
   });

@@ -32,6 +32,7 @@ export {
     type FrevoErrorType,
     type HeaderList,
     type HeaderPair,
+    type ReceivedRequest,
     type RecordedRequest,
     type RecordedResponse,
     type ResponseOrigin,

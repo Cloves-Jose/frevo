@@ -20,7 +20,8 @@ export class RequestStream {
     }
 
     // Entrega e esvazia os bytes que chegaram depois da última requisição lida: depois de uma troca de protocolo
-    // (101), eles já são do novo protocolo, e quem assume a conexão precisa deles.
+    // (101), eles já são do novo protocolo, e quem assume a conexão precisa deles; numa recusa, são o que chegou da
+    // requisição recusada.
     takePendingBytes(): Buffer {
         const pending = this.pending;
         this.pending = EMPTY_BUFFER;

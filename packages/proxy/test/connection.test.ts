@@ -159,7 +159,7 @@ describe("HttpConnection com timeouts", () => {
   let timeoutPort: number;
 
   beforeAll(async () => {
-    timeoutServer = createHttpServer(handle, SHORT_TIMEOUTS);
+    timeoutServer = createHttpServer(handle, { timeouts: SHORT_TIMEOUTS });
     timeoutPort = await listenOnFreePort(timeoutServer);
   });
 

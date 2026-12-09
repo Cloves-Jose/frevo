@@ -6,6 +6,7 @@ import { startDashboard } from "./dashboard/dashboard-server.js";
 import { TrafficHub } from "./dashboard/traffic-hub.js";
 import { TrafficMetrics } from "./dashboard/traffic-metrics.js";
 import type { RequestHandler } from "./http/handler.js";
+import { RESPOND_TO_REFUSAL, type RefusalHandler } from "./http/refusal.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
 import { BackendBoard } from "./proxy/backend-board.js";
 import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
@@ -13,9 +14,11 @@ import { BackendHealth } from "./proxy/backend-health.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { createLoadBalancer } from "./proxy/load-balancer.js";
 import { createProxyHandler } from "./proxy/proxy-handler.js";
+import { markRefusalsAsProxy } from "./proxy/proxy-status.js";
 import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
 import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
+import { recordRefusals } from "./traffic/refusal-recording.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
 import { recordToAll, trafficSettingsFor, type TrafficRecorder } from "./traffic/traffic-settings.js";
 
@@ -23,9 +26,11 @@ const PORT = 8080;
 const FAILURE_EXIT_CODE = 1;
 const FIRST_USER_ARGUMENT = 2;
 
-// O que muda entre os dois modos: quem atende, de onde vêm os backends e a configuração que o painel mostra.
+// O que muda entre os dois modos: quem atende, como a conexão responde às próprias recusas, de onde vêm os backends e
+// a configuração que o painel mostra.
 interface ServingMode {
     handle: RequestHandler;
+    refuse: RefusalHandler;
     backends: BackendSource;
     configuration: DashboardConfiguration;
 }
@@ -39,7 +44,7 @@ if (!commandLine.ok) {
 const traffic = new TrafficHub();
 const metrics = new TrafficMetrics();
 const mode = chooseMode(commandLine.value, recordToAll([traffic, metrics]));
-const server = createHttpServer(mode.handle);
+const server = createHttpServer(mode.handle, { refuse: mode.refuse });
 const openConnections = trackOpenConnections(server);
 server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
 startDashboard({ traffic, metrics, backends: mode.backends, openConnections, configuration: mode.configuration, wallClock: SYSTEM_WALL_CLOCK });
@@ -49,9 +54,15 @@ function chooseMode({ proxy }: CommandLine, recorder: TrafficRecorder): ServingM
     return proxy === undefined ? serveApplication(recorder) : serveProxy(proxy, recorder);
 }
 
+// As respostas e as recusas registradas com as mesmas configurações: os ids das trocas vêm de uma sequência só.
 function serveApplication(recorder: TrafficRecorder): ServingMode {
-    const handle = recordTraffic(route, trafficSettingsFor(recorder, RESPONSE_ORIGIN.APPLICATION));
-    return { handle, backends: NO_BACKENDS, configuration: describeApplicationConfiguration() };
+    const traffic = trafficSettingsFor(recorder, RESPONSE_ORIGIN.APPLICATION);
+    return {
+        handle: recordTraffic(route, traffic),
+        refuse: recordRefusals(RESPOND_TO_REFUSAL, traffic),
+        backends: NO_BACKENDS,
+        configuration: describeApplicationConfiguration(),
+    };
 }
 
 function serveProxy(proxy: ProxyOptions, recorder: TrafficRecorder): ServingMode {
@@ -62,9 +73,14 @@ function serveProxy(proxy: ProxyOptions, recorder: TrafficRecorder): ServingMode
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
     const handle = proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
-    // Por fora do limite de requisições: um 429 também é tráfego.
-    const recorded = recordTraffic(handle, trafficSettingsFor(recorder, RESPONSE_ORIGIN.PROXY));
-    return { handle: recorded, backends: new BackendBoard(health, balancer), configuration: describeProxyConfiguration(proxy) };
+    const traffic = trafficSettingsFor(recorder, RESPONSE_ORIGIN.PROXY);
+    return {
+        // Por fora do limite de requisições: um 429 também é tráfego.
+        handle: recordTraffic(handle, traffic),
+        refuse: recordRefusals(markRefusalsAsProxy(RESPOND_TO_REFUSAL), traffic),
+        backends: new BackendBoard(health, balancer),
+        configuration: describeProxyConfiguration(proxy),
+    };
 }
 
 function describeBackend(backend: BackendAddress): string {

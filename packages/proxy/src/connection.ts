@@ -4,11 +4,14 @@ import { shouldKeepAlive } from "./http/keep-alive.js";
 import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
+import type { Refusal, RefusalHandler } from "./http/refusal.js";
+import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
 import { discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
 import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
+import type { Clock } from "./shared/clock.js";
 
 export interface ConnectionTimeouts {
     idleMs: number;
@@ -22,10 +25,13 @@ export const DEFAULT_TIMEOUTS: ConnectionTimeouts = {
     requestMs: 30_000,
 };
 
-// O que a conexão precisa saber de fora: quem atende as requisições e quanto tempo esperar pelo cliente.
+// O que a conexão precisa saber de fora: quem atende as requisições, como responder às que ela mesma recusa, quanto
+// tempo esperar pelo cliente e o relógio que mede essa espera.
 export interface ConnectionSettings {
     handle: RequestHandler;
+    refuse: RefusalHandler;
     timeouts: ConnectionTimeouts;
+    clock: Clock;
 }
 
 // Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
@@ -51,7 +57,7 @@ export class HttpConnection {
     private readonly requestStream = new RequestStream();
     private readonly responseWriter: ResponseWriter;
     private readonly connectionInfo: ConnectionInfo;
-    private requestTimer: NodeJS.Timeout | undefined;
+    private readonly deadline: RequestDeadline;
     private responding = false;
     // Guardado para que possa ser retirado quando a conexão for entregue a outro protocolo.
     private readonly receiveChunk = (chunk: Buffer): void => this.receive(chunk);
@@ -61,6 +67,7 @@ export class HttpConnection {
         private readonly settings: ConnectionSettings,
     ) {
         this.responseWriter = new ResponseWriter(socket);
+        this.deadline = new RequestDeadline({ timeoutMs: settings.timeouts.requestMs, clock: settings.clock });
         // Lido já na chegada: depois que o socket fecha, o endereço do outro lado deixa de estar disponível.
         this.connectionInfo = { remoteAddress: socket.remoteAddress ?? UNKNOWN_REMOTE_ADDRESS };
     }
@@ -69,7 +76,7 @@ export class HttpConnection {
         this.socket.setTimeout(this.settings.timeouts.idleMs);
         this.socket.on("data", this.receiveChunk);
         this.socket.on("timeout", () => this.closeIdleConnection());
-        this.socket.on("close", () => this.stopRequestTimer());
+        this.socket.on("close", () => this.deadline.stop());
         this.socket.on("error", (error) => console.error("Erro no socket:", error.message));
         this.socket.on("end", () => console.log("Cliente encerrou a conexão"));
     }
@@ -103,7 +110,7 @@ export class HttpConnection {
     }
 
     private async respondAndContinue(request: HttpRequest): Promise<void> {
-        this.stopRequestTimer();
+        this.deadline.stop();
         await this.respond(request);
         if (this.socket.writable) {
             await this.respondToNextRequest();
@@ -134,7 +141,7 @@ export class HttpConnection {
     private handOver(response: ProtocolSwitch): void {
         this.socket.off("data", this.receiveChunk);
         this.socket.setTimeout(NO_TIMEOUT);
-        this.stopRequestTimer();
+        this.deadline.stop();
         response.takeOver(this.socket, this.requestStream.takePendingBytes());
     }
 
@@ -153,9 +160,15 @@ export class HttpConnection {
     // ou o corpo não foi lido), então a conexão é encerrada.
     private rejectAndClose(error: ProtocolError): void {
         console.warn(`Requisição rejeitada com ${error.status}:`, error.message);
-        this.stopRequestTimer();
-        const response = { status: error.status, body: error.message + LF };
+        const response = this.settings.refuse(this.describeRefusal(error));
+        this.deadline.stop();
         this.responseWriter.writeResponse(response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
+    }
+
+    // Lida antes de parar o prazo, que sabe quanto a requisição esperou. Os bytes recebidos já não servem à conexão,
+    // que vai fechar.
+    private describeRefusal(error: ProtocolError): Refusal {
+        return { error, received: this.requestStream.takePendingBytes(), connection: this.connectionInfo, waitedMs: this.deadline.waitedMs() };
     }
 
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
@@ -194,20 +207,10 @@ export class HttpConnection {
         return this.socket.writableNeedDrain || this.socket.writableEnded;
     }
 
-    // O prazo só é iniciado, nunca renovado, a cada pedaço: renovar deixaria um cliente lento adiá-lo para sempre.
     private startRequestTimerIfWaiting(): void {
-        if (this.shouldStartRequestTimer()) {
-            this.requestTimer = setTimeout(() => this.rejectAndClose(REQUEST_TIMEOUT), this.settings.timeouts.requestMs);
+        if (this.requestStream.hasPendingBytes()) {
+            this.deadline.startIfStopped(() => this.rejectAndClose(REQUEST_TIMEOUT));
         }
-    }
-
-    private shouldStartRequestTimer(): boolean {
-        return this.requestStream.hasPendingBytes() && this.requestTimer === undefined;
-    }
-
-    private stopRequestTimer(): void {
-        clearTimeout(this.requestTimer);
-        this.requestTimer = undefined;
     }
 }
 

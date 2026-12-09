@@ -126,10 +126,11 @@ describe("TrafficMetrics", () => {
       metrics.record(finished({ status: 400, origin: RESPONSE_ORIGIN.BACKEND }));
       metrics.record(finished({ status: 502, origin: RESPONSE_ORIGIN.PROXY }));
       metrics.record(finished({ status: 500, origin: RESPONSE_ORIGIN.APPLICATION }));
+      metrics.record(finished({ status: 408, origin: RESPONSE_ORIGIN.CONNECTION }));
       metrics.record(finished({ status: 200, origin: RESPONSE_ORIGIN.BACKEND }));
       metrics.record(finished({ status: 399, origin: RESPONSE_ORIGIN.BACKEND }));
 
-      expect(metrics.summarize().errors).toEqual({ backend: 1, proxy: 1, application: 1, connection: 0 });
+      expect(metrics.summarize().errors).toEqual({ backend: 1, proxy: 1, application: 1, connection: 1 });
     });
 
     it("esquece os erros que saíram da janela", () => {

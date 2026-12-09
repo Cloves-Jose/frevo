@@ -81,18 +81,19 @@ O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro
 Para saber se um erro veio do frevo ou do backend, olhe o cabeçalho `Proxy-Status` ([RFC 9209](https://www.rfc-editor.org/rfc/rfc9209)), presente em toda resposta do modo proxy:
 
 ```
-Proxy-Status: frevo; error=connection_refused; next-hop="localhost:3000"   ← o frevo gerou: o backend recusou a conexão
+Proxy-Status: frevo; error=connection_refused; next-hop="localhost:3000"    ← o frevo gerou: o backend recusou a conexão
 Proxy-Status: frevo; error=http_response_timeout; next-hop="localhost:3000" ← o frevo desistiu de esperar
 Proxy-Status: frevo; received-status=502; next-hop="localhost:3000"         ← o 502 veio do backend; o frevo só repassou
+Proxy-Status: frevo; error=http_request_error                               ← o frevo recusou a requisição antes de encaminhá-la
 ```
 
-As recusas que acontecem antes do proxy (`400`, `408`, `413`, `431`, `501` e `505`, por requisição malformada, lenta ou grande demais) ainda saem sem `Proxy-Status`: elas vêm da camada de conexão, que também atende sem proxy e não sabe que está na frente de um.
+O `http_request_error` acompanha as recusas que acontecem antes de escolher um backend: `400` (malformada), `408` (lenta demais), `413` (corpo grande demais), `431` (cabeça grande demais), `501` (método ou codificação que o frevo não atende) e `505` (versão do HTTP). O status diz qual foi o caso.
 
 O corpo da resposta passa pelo frevo conforme o backend o envia, sem ser guardado: cada evento de um *Server-Sent Events* (`text/event-stream`) chega ao front na hora, e um download de centenas de MB não ocupa a memória do proxy. O `--timeout` vale até a cabeça da resposta chegar; depois dela, o corpo não tem prazo, porque um stream de eventos pode passar minutos em silêncio. Se o backend cair no meio do corpo, o frevo derruba a conexão com o cliente, que percebe que a resposta veio incompleta; se o cliente for embora, o frevo encerra a conexão com o backend.
 
 O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com limite de 1 MiB: um upload maior recebe `413`.
 
-Cada requisição recebe um `X-Request-Id`, que segue para o backend e volta na resposta: com ele, a requisição vista no DevTools do navegador é encontrada nos logs do backend. Se o cliente já enviar um identificador aceitável (sem espaços nem vírgulas, até 200 caracteres), o frevo o mantém; senão, gera um UUID.
+Cada requisição recebe um `X-Request-Id`, que segue para o backend e volta na resposta: com ele, a requisição vista no DevTools do navegador é encontrada nos logs do backend. Se o cliente já enviar um identificador aceitável (sem espaços nem vírgulas, até 200 caracteres), o frevo o mantém; senão, gera um UUID. Uma requisição recusada também recebe o seu, sempre novo.
 
 O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel ainda está por vir, mas a API dele já responde:
 
@@ -102,7 +103,7 @@ curl -N "http://127.0.0.1:8081/api/events?since=0"  # trocas, quedas e voltas de
 curl -O http://127.0.0.1:8081/api/traffic.jsonl     # as trocas recentes em JSON Lines, para outras ferramentas
 ```
 
-Cada troca gera dois eventos: um quando a cabeça da resposta fica pronta e outro quando ela termina, com a duração, os bytes e, se algo falhou, o tipo do erro e o salto em que ele aconteceu. Um backend que cai ou volta gera um evento com o tipo da falha e desde quando ele está assim. A cada segundo, chegam as métricas do último minuto: requisições por segundo, latência p50 e p95 até o primeiro byte, erros 4xx e 5xx separados por quem os produziu (backend, aplicação ou proxy), conexões, streams e WebSockets abertos e as requisições em andamento em cada backend. Se a porta 8081 estiver ocupada, o frevo avisa e continua funcionando, só sem o dashboard.
+Cada troca gera dois eventos: um quando a cabeça da resposta fica pronta e outro quando ela termina, com a duração, os bytes e, se algo falhou, o tipo do erro e o salto em que ele aconteceu. Uma requisição recusada (malformada, lenta ou grande demais) também vira uma troca: como ela não chegou a ser entendida, o evento traz a primeira linha recebida e quantos bytes chegaram, e a duração conta desde o primeiro byte. Um backend que cai ou volta gera um evento com o tipo da falha e desde quando ele está assim. A cada segundo, chegam as métricas do último minuto: requisições por segundo, latência p50 e p95 até o primeiro byte, erros 4xx e 5xx separados por quem os produziu (backend, aplicação, proxy ou a conexão, nas recusas), conexões, streams e WebSockets abertos e as requisições em andamento em cada backend. Se a porta 8081 estiver ocupada, o frevo avisa e continua funcionando, só sem o dashboard.
 
 WebSocket funciona sem configuração: o pedido de troca (`Upgrade: websocket`) chega ao backend com os campos `Sec-WebSocket-*` do cliente, e o `101 Switching Protocols` do backend volta ao cliente com o `Proxy-Status`. Daí em diante, o frevo não interpreta mais o que passa: copia os bytes entre as duas conexões, nos dois sentidos, sem prazo de ociosidade (um WebSocket pode ficar horas quieto). Quando um lado fecha, o outro é encerrado; quando um lado cai, o outro cai junto. Se o backend recusar a troca, a recusa chega ao cliente como uma resposta comum.
 
@@ -139,7 +140,9 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 
 **Fase 3 — Dashboard em tempo real**
 - [x] Fluxo de eventos de tráfego em formato aberto (JSON Lines), com snapshot e SSE na porta 8081
-- [ ] `X-Request-Id` propagado ao backend e logs estruturados correlacionados
+- [x] `X-Request-Id` propagado ao backend e devolvido na resposta, inclusive nas recusas
+- [x] Recusas da conexão (`400`, `408`, `413`, `431`, `501`, `505`) registradas como trocas, com `Proxy-Status` no modo proxy
+- [ ] Logs estruturados correlacionados pelo `X-Request-Id`
 - [x] Métricas: conexões ativas, req/s, latência, estado dos backends, servidas pela API do dashboard
 - [ ] Painel web com atualização via WebSocket/SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)

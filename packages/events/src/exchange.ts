@@ -104,6 +104,13 @@ export interface ForwardedRequest {
     headers: HeaderList;
 }
 
+// O que chegou de uma requisição que a conexão recusou sem entendê-la (malformada, grande ou lenta demais): a primeira
+// linha como veio, para o painel mostrar o que o cliente tentou, e quantos bytes tinham chegado.
+export interface ReceivedRequest {
+    firstLine: string;
+    bytes: number;
+}
+
 export interface RecordedRequest {
     method: string;
     target: string;
@@ -124,7 +131,8 @@ export interface RecordedResponse {
 }
 
 // Em milissegundos, a partir do momento em que a requisição terminou de chegar: a conexão com o backend aberta, a
-// cabeça da resposta pronta e, no evento final, o fim da troca.
+// cabeça da resposta pronta e, no evento final, o fim da troca. Numa recusa da conexão, a requisição nunca terminou
+// de chegar, e a contagem parte do primeiro byte dela: num 408, é quanto o frevo esperou.
 export interface ExchangeTimings {
     connectMs?: number;
     firstByteMs: number;
@@ -154,7 +162,9 @@ export interface ExchangeEvent {
     // ISO 8601, pelo relógio de parede.
     startedAt: string;
     client: { address: string };
-    request: RecordedRequest;
+    // Ausente na recusa da conexão, que não chegou a entender a requisição: no lugar dela, o que foi recebido.
+    request?: RecordedRequest;
+    received?: ReceivedRequest;
     // O backend que respondeu, quando houve um.
     backend?: string;
     attempts: readonly Attempt[];
