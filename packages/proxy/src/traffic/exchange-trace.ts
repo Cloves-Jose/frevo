@@ -113,7 +113,7 @@ export class ExchangeTrace {
     }
 
     private record(event: ExchangeEvent): void {
-        recordSafely(this.settings.recorder, event);
+        recordSafely(this.settings, event);
     }
 }
 

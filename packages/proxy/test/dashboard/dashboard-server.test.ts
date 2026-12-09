@@ -55,7 +55,7 @@ describe("servidor do dashboard", () => {
 
   it("transmite em SSE o tráfego que passou pelo frevo", async () => {
     const hub = new TrafficHub();
-    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor(hub, RESPONSE_ORIGIN.APPLICATION))));
+    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor({ recorder: hub, logger: new LogBook() }, RESPONSE_ORIGIN.APPLICATION))));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 
     await sendRaw(appPort, Buffer.from(`GET /health HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
@@ -69,7 +69,7 @@ describe("servidor do dashboard", () => {
 
   it("transmite em SSE a requisição que a conexão recusou", async () => {
     const hub = new TrafficHub();
-    const refuse = recordRefusals(RESPOND_TO_REFUSAL, trafficSettingsFor(hub, RESPONSE_ORIGIN.APPLICATION));
+    const refuse = recordRefusals(RESPOND_TO_REFUSAL, trafficSettingsFor({ recorder: hub, logger: new LogBook() }, RESPONSE_ORIGIN.APPLICATION));
     const appPort = await start(createHttpServer(route, { refuse }));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 

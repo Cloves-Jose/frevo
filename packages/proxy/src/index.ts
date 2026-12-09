@@ -21,7 +21,8 @@ import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
 import { createLogger } from "./shared/logger.js";
 import { recordRefusals } from "./traffic/refusal-recording.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
-import { recordToAll, trafficSettingsFor, type TrafficRecorder } from "./traffic/traffic-settings.js";
+import { AccessLog } from "./traffic/access-log.js";
+import { recordToAll, trafficSettingsFor, type TrafficOutput } from "./traffic/traffic-settings.js";
 
 const PORT = 8080;
 const FAILURE_EXIT_CODE = 1;
@@ -42,10 +43,11 @@ if (!commandLine.ok) {
 }
 const logger = createLogger(commandLine.value.log);
 
-// O dashboard acompanha o tráfego dos dois modos: o hub guarda as trocas, e as métricas as contam.
+// O dashboard acompanha o tráfego dos dois modos: o hub guarda as trocas, e as métricas as contam; o log de acesso
+// escreve uma linha por troca.
 const traffic = new TrafficHub();
 const metrics = new TrafficMetrics();
-const mode = chooseMode(commandLine.value, recordToAll([traffic, metrics]));
+const mode = chooseMode(commandLine.value, { recorder: recordToAll([traffic, metrics, new AccessLog(logger)]), logger });
 const server = createHttpServer(mode.handle, { refuse: mode.refuse, logger });
 const openConnections = trackOpenConnections(server);
 server.listen(PORT, () => logger.info(`Ouvindo na porta ${PORT}`, { port: PORT }));
@@ -55,13 +57,13 @@ startDashboard(
 );
 
 // Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
-function chooseMode({ proxy }: CommandLine, recorder: TrafficRecorder): ServingMode {
-    return proxy === undefined ? serveApplication(recorder) : serveProxy(proxy, recorder);
+function chooseMode({ proxy }: CommandLine, output: TrafficOutput): ServingMode {
+    return proxy === undefined ? serveApplication(output) : serveProxy(proxy, output);
 }
 
 // As respostas e as recusas registradas com as mesmas configurações: os ids das trocas vêm de uma sequência só.
-function serveApplication(recorder: TrafficRecorder): ServingMode {
-    const traffic = trafficSettingsFor(recorder, RESPONSE_ORIGIN.APPLICATION);
+function serveApplication(output: TrafficOutput): ServingMode {
+    const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.APPLICATION);
     return {
         handle: recordTraffic(route, traffic),
         refuse: recordRefusals(RESPOND_TO_REFUSAL, traffic),
@@ -70,15 +72,15 @@ function serveApplication(recorder: TrafficRecorder): ServingMode {
     };
 }
 
-function serveProxy(proxy: ProxyOptions, recorder: TrafficRecorder): ServingMode {
-    logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
+function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
+    output.logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
     const health = new BackendHealth(proxy.backends);
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
     const handle = proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
-    const traffic = trafficSettingsFor(recorder, RESPONSE_ORIGIN.PROXY);
+    const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.PROXY);
     return {
         // Por fora do limite de requisições: um 429 também é tráfego.
         handle: recordTraffic(handle, traffic),
