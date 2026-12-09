@@ -1,4 +1,4 @@
-import { PROXY_ERROR } from "@frevo/events";
+import { PROXY_ERROR, type Attempt } from "@frevo/events";
 import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
 import { groupFields, type FieldValue } from "../http/fields.js";
@@ -6,7 +6,7 @@ import type { RequestHandler } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import { findDeclaredLength, type ResponseHead } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
-import type { HandlerResponse, HttpResponse, OpenEndedBody, ProtocolSwitch, StreamedBody } from "../http/response.js";
+import type { HandlerResponse, HttpResponse, OpenEndedBody, ProtocolSwitch, ResponseReport, StreamedBody } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { offersWebSocket, WEBSOCKET_PROTOCOL } from "../http/upgrade.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
@@ -24,6 +24,7 @@ import {
 } from "./backend-exchange.js";
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
+import { describeAttempt, reportGatewayError, reportRelayed, type ForwardingHistory } from "./forwarding-report.js";
 import type { BackendLease, LoadBalancer } from "./load-balancer.js";
 import type { PathRewrite } from "./path-rewrite.js";
 import { openTunnel } from "./tunnel.js";
@@ -44,7 +45,7 @@ export interface ProxySettings {
 }
 
 // A requisição de saída depende do backend escolhido (o Host, para um cliente HTTP/1.0 que não o enviou).
-type PrepareRequest = (backend: BackendAddress) => BackendRequest;
+type PrepareRequest = (backend: BackendAddress) => OutgoingRequest;
 type ForwardResult = Result<BackendResponse, GatewayError>;
 
 // A resposta e o backend que a deu: com vários backends, o Proxy-Status diz qual deles respondeu.
@@ -61,9 +62,10 @@ const NO_FAILED_ATTEMPT: GeneratedStatus = { error: PROXY_ERROR.DESTINATION_UNAV
 // Para a conexão do cliente, o proxy é um handler como outro qualquer: recebe a requisição e devolve uma resposta.
 export function createProxyHandler(settings: ProxySettings): RequestHandler {
     return async (request, client) => {
-        const prepare: PrepareRequest = (backend) =>
-            prepareBackendRequest(settings.rewritePath(buildForwardedRequest(request, { client, backend })));
-        return respondFromBackend(await new Forwarding(settings, prepare).toAvailableBackend(NO_FAILED_ATTEMPT));
+        const prepare: PrepareRequest = (backend) => settings.rewritePath(buildForwardedRequest(request, { client, backend }));
+        const forwarding = new Forwarding(settings, prepare);
+        const result = await forwarding.toAvailableBackend(NO_FAILED_ATTEMPT);
+        return { ...respondFromBackend(result), report: forwarding.describe(result) };
     };
 }
 
@@ -71,6 +73,9 @@ export function createProxyHandler(settings: ProxySettings): RequestHandler {
 // para o próximo de pé. As tentativas terminam porque cada uma tira um backend do rodízio: sem nenhum de pé, o
 // balanceador explica, e o proxy responde 503 com o motivo da última falha.
 class Forwarding {
+    private readonly attempts: Attempt[] = [];
+    private lastSent: OutgoingRequest | undefined;
+
     constructor(
         private readonly settings: ProxySettings,
         private readonly prepare: PrepareRequest,
@@ -83,6 +88,7 @@ class Forwarding {
 
     private async toBackend(lease: BackendLease): Promise<ForwardResult> {
         const exchange = await holdingBackend(lease, (backend) => this.exchangeWith(backend));
+        this.attempts.push(describeAttempt(lease.backend, exchange));
         if (isUnreachable(exchange)) {
             return this.retryWithout(exchange.error);
         }
@@ -90,8 +96,15 @@ class Forwarding {
         return exchange.ok ? succeed({ incoming: exchange.value, backend: lease.backend }) : exchange;
     }
 
+    // O relato para o registro do tráfego: quem respondeu, ou o erro, depois de todas as tentativas.
+    describe(result: ForwardResult): ResponseReport {
+        const history: ForwardingHistory = { attempts: this.attempts, lastSent: this.lastSent };
+        return result.ok ? reportRelayed(history, result.value) : reportGatewayError(history, result.error);
+    }
+
     private exchangeWith(backend: BackendAddress): Promise<ExchangeResult> {
-        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts }, this.prepare(backend));
+        this.lastSent = this.prepare(backend);
+        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts }, prepareBackendRequest(this.lastSent));
     }
 
     private retryWithout(failure: ExchangeFailure): Promise<ForwardResult> {

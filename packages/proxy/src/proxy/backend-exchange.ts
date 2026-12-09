@@ -4,6 +4,7 @@ import { chooseResponseBodyDecoder, parseResponseHead, type ResponseHead } from 
 import { isComplete, PARSE_STATUS, type CompletePart, type PartResult } from "../http/parse-result.js";
 import { STATUS_CODE } from "../http/status.js";
 import { offersWebSocket } from "../http/upgrade.js";
+import { MONOTONIC_CLOCK } from "../shared/clock.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { BackendBodyStream } from "./backend-body.js";
@@ -55,6 +56,8 @@ export const RESPONSE_KIND = {
 interface ResponseStart {
     head: ResponseHead;
     finished: Promise<void>;
+    // Quanto a conexão levou para abrir.
+    connectMs: number;
 }
 
 // O corpo vem depois, pelo stream, conforme o backend o envia.
@@ -106,8 +109,10 @@ export function exchangeWithBackend(settings: ExchangeSettings, request: Backend
 class BackendExchange implements ConnectionListener {
     readonly outcome = Promise.withResolvers<ExchangeResult>();
     private readonly socket: net.Socket;
+    private readonly startedMs = MONOTONIC_CLOCK();
     private received = Buffer.alloc(0);
     private connected = false;
+    private connectMs = 0;
     private listener: ConnectionListener = this;
 
     // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre.
@@ -152,6 +157,7 @@ class BackendExchange implements ConnectionListener {
     // Com a conexão aberta, o prazo do socket deixa de ser o do handshake e passa a ser o da resposta.
     private startWaitingForResponse(): void {
         this.connected = true;
+        this.connectMs = MONOTONIC_CLOCK() - this.startedMs;
         this.socket.setTimeout(this.settings.timeouts.responseMs);
     }
 
@@ -184,7 +190,8 @@ class BackendExchange implements ConnectionListener {
         this.socket.pause();
         this.listener = DETACHED;
         const received = this.received.subarray(head.size);
-        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.SWITCHED, head: head.value, socket: this.socket, received, finished: closeOf(this.socket) }));
+        const switched = { kind: RESPONSE_KIND.SWITCHED, head: head.value, socket: this.socket, received };
+        this.outcome.resolve(succeed({ ...switched, finished: closeOf(this.socket), connectMs: this.connectMs }));
     }
 
     // A partir daqui, o backend não tem mais prazo, e os bytes que chegarem são do corpo, inclusive os que vieram
@@ -198,7 +205,7 @@ class BackendExchange implements ConnectionListener {
         this.socket.setTimeout(NO_TIMEOUT);
         const body = new BackendBodyStream({ socket: this.socket, backend: this.settings.backend }, decoder.value);
         this.listener = body;
-        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body) }));
+        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), connectMs: this.connectMs }));
         body.receive(this.received.subarray(head.size));
     }
 

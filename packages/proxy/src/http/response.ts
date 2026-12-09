@@ -1,3 +1,4 @@
+import type { Attempt, ExchangeError, ForwardedRequest, ResponseOrigin } from "@frevo/events";
 import type net from "node:net";
 import type { Readable } from "node:stream";
 import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
@@ -29,12 +30,24 @@ export type OpenEndedBody = BodySource;
 export type InMemoryBody = string | Buffer;
 export type ResponseBody = InMemoryBody | StreamedBody | OpenEndedBody;
 
+// O que o handler conta, para o registro do tráfego, sobre como produziu a resposta: quem a deu e, no proxy, as
+// tentativas, a requisição enviada ao backend e o erro. Não vai para o cliente.
+export interface ResponseReport {
+    origin: ResponseOrigin;
+    error?: ExchangeError;
+    backend?: string;
+    attempts?: readonly Attempt[];
+    forwarded?: ForwardedRequest;
+    connectMs?: number;
+}
+
 // O que vai na cabeça de toda resposta. O status é um número qualquer, e não só os que o frevo conhece: a resposta
 // pode vir de um backend.
 interface ResponseStart {
     status: number;
     reason?: string;
     headers?: ReadonlyMap<string, FieldValue>;
+    report?: ResponseReport;
 }
 
 export interface HttpResponse extends ResponseStart {
@@ -52,6 +65,7 @@ export interface ProtocolSwitch {
     takeOver: (socket: net.Socket, received: Buffer) => void;
     // Libera o que a troca segura (a conexão com um backend) se a conexão nunca for assumida: o cliente foi embora.
     discard?: () => void;
+    report?: ResponseReport;
 }
 
 // O que um handler pode devolver: uma resposta, ou a troca de protocolo da conexão.

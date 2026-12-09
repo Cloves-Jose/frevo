@@ -92,6 +92,8 @@ O corpo da resposta passa pelo frevo conforme o backend o envia, sem ser guardad
 
 O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com limite de 1 MiB: um upload maior recebe `413`.
 
+Cada requisição recebe um `X-Request-Id`, que segue para o backend e volta na resposta: com ele, a requisição vista no DevTools do navegador é encontrada nos logs do backend. Se o cliente já enviar um identificador aceitável (sem espaços nem vírgulas, até 200 caracteres), o frevo o mantém; senão, gera um UUID.
+
 WebSocket funciona sem configuração: o pedido de troca (`Upgrade: websocket`) chega ao backend com os campos `Sec-WebSocket-*` do cliente, e o `101 Switching Protocols` do backend volta ao cliente com o `Proxy-Status`. Daí em diante, o frevo não interpreta mais o que passa: copia os bytes entre as duas conexões, nos dois sentidos, sem prazo de ociosidade (um WebSocket pode ficar horas quieto). Quando um lado fecha, o outro é encerrado; quando um lado cai, o outro cai junto. Se o backend recusar a troca, a recusa chega ao cliente como uma resposta comum.
 
 ## Roadmap — v1

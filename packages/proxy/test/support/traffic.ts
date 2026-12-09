@@ -1,0 +1,46 @@
+import { EXCHANGE_PHASE, RESPONSE_ORIGIN, type ExchangeEvent, type ExchangePhase, type ResponseOrigin } from "@frevo/events";
+import type { TrafficRecorder, TrafficSettings } from "../../src/traffic/traffic-settings.js";
+import { ManualClock } from "./manual-clock.js";
+
+// Um horário fixo, para comparar o startedAt.
+export const STARTED_AT = new Date("2026-12-09T14:03:12.481Z");
+
+// Guarda os eventos na ordem em que chegam, para o teste conferir.
+export class TrafficLog implements TrafficRecorder {
+  readonly events: ExchangeEvent[] = [];
+
+  record(event: ExchangeEvent): void {
+    this.events.push(event);
+  }
+
+  started(): ExchangeEvent {
+    return this.lastOf(EXCHANGE_PHASE.STARTED);
+  }
+
+  finished(): ExchangeEvent {
+    return this.lastOf(EXCHANGE_PHASE.FINISHED);
+  }
+
+  phases(): ExchangePhase[] {
+    return this.events.map((event) => event.phase);
+  }
+
+  private lastOf(phase: ExchangePhase): ExchangeEvent {
+    const event = this.events.findLast((candidate) => candidate.phase === phase);
+    if (event === undefined) {
+      throw new Error(`Nenhum evento ${phase} registrado`);
+    }
+    return event;
+  }
+}
+
+// Quem produz a resposta quando o handler não diz, e o relógio das durações.
+export interface RecordingOptions {
+  origin?: ResponseOrigin;
+  clock?: ManualClock;
+}
+
+export function settingsRecordingTo(log: TrafficRecorder, options: RecordingOptions = {}): TrafficSettings {
+  const { origin = RESPONSE_ORIGIN.APPLICATION, clock = new ManualClock() } = options;
+  return { recorder: log, origin, clock: clock.read, wallClock: () => STARTED_AT };
+}

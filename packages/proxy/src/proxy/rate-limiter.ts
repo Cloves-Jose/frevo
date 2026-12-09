@@ -1,11 +1,12 @@
-import { PROXY_ERROR } from "@frevo/events";
+import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { HEADER, LF } from "../http/constants.js";
 import type { RequestHandler } from "../http/handler.js";
-import type { HttpResponse } from "../http/response.js";
+import type { HttpResponse, ResponseReport } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
+import { MONOTONIC_CLOCK, type Clock } from "../shared/clock.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import { serializeGeneratedStatus } from "./proxy-status.js";
-import { MONOTONIC_CLOCK, MS_PER_SECOND, TokenBucket, type Clock, type RateLimit } from "./token-bucket.js";
+import { MS_PER_SECOND, TokenBucket, type RateLimit } from "./token-bucket.js";
 
 // O período de cada unidade aceita no limite, em segundos.
 const PERIOD_SECONDS = { s: 1, m: 60 } as const;
@@ -13,6 +14,17 @@ const PERIOD_SECONDS = { s: 1, m: 60 } as const;
 const RATE_LIMIT_PATTERN = /^([1-9]\d{0,5})\/(s|m)$/;
 
 type PeriodUnit = keyof typeof PERIOD_SECONDS;
+
+// Para o registro do tráfego: a recusa é uma decisão do próprio proxy, e não uma falha no caminho até o backend.
+const REQUEST_DENIED_REPORT: ResponseReport = {
+    origin: RESPONSE_ORIGIN.PROXY,
+    error: {
+        type: PROXY_ERROR.HTTP_REQUEST_DENIED,
+        origin: RESPONSE_ORIGIN.PROXY,
+        hop: FAILED_HOP.FREVO,
+        status: STATUS_CODE.TOO_MANY_REQUESTS,
+    },
+};
 
 // Escolhido uma vez, na partida, como a reescrita de caminho: o handler resultante já limita, ou não.
 export type RateLimiting = (handle: RequestHandler) => RequestHandler;
@@ -65,7 +77,7 @@ function logAndBuildTooManyRequests(rejection: Rejection): HttpResponse {
         [HEADER.RETRY_AFTER, String(rejection.retryAfterSeconds)],
         [HEADER.PROXY_STATUS, serializeGeneratedStatus({ error: PROXY_ERROR.HTTP_REQUEST_DENIED })],
     ]);
-    return { status: STATUS_CODE.TOO_MANY_REQUESTS, headers, body: rejection.message + LF };
+    return { status: STATUS_CODE.TOO_MANY_REQUESTS, headers, body: rejection.message + LF, report: REQUEST_DENIED_REPORT };
 }
 
 // Um balde por cliente, identificado pelo endereço da conexão TCP, e não pelo X-Forwarded-For, que o cliente poderia

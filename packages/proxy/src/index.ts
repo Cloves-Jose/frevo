@@ -1,3 +1,4 @@
+import { RESPONSE_ORIGIN } from "@frevo/events";
 import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
 import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
@@ -8,6 +9,8 @@ import { createLoadBalancer } from "./proxy/load-balancer.js";
 import { createProxyHandler } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
+import { recordTraffic } from "./traffic/traffic-recording.js";
+import { IGNORE_TRAFFIC, trafficSettingsFor } from "./traffic/traffic-settings.js";
 
 const PORT = 8080;
 const FAILURE_EXIT_CODE = 1;
@@ -24,7 +27,7 @@ server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
 // Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
 function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     if (proxy === undefined) {
-        return route;
+        return recordTraffic(route, trafficSettingsFor(IGNORE_TRAFFIC, RESPONSE_ORIGIN.APPLICATION));
     }
 
     console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
@@ -33,7 +36,9 @@ function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
-    return proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
+    const handle = proxy.limitRate(createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts }));
+    // Por fora do limite de requisições: um 429 também é tráfego.
+    return recordTraffic(handle, trafficSettingsFor(IGNORE_TRAFFIC, RESPONSE_ORIGIN.PROXY));
 }
 
 function describeBackend(backend: BackendAddress): string {
