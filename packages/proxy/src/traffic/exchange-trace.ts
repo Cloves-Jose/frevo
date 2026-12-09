@@ -1,9 +1,7 @@
 import {
     COMPLETION,
-    EXCHANGE_KIND,
     EXCHANGE_PHASE,
     FAILED_HOP,
-    FRAMING,
     FREVO_ERROR,
     PROXY_ERROR,
     RESPONSE_ORIGIN,
@@ -15,7 +13,6 @@ import {
 import type { ConnectionInfo } from "../http/handler.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HandlerResponse, ResponseReport } from "../http/response.js";
-import { reasonPhraseOf, STATUS_CODE } from "../http/status.js";
 import { optionalField } from "../shared/optional-field.js";
 import { describeKind, recordRequest, recordResponse } from "./recorded-message.js";
 import { meterResponse } from "./response-meter.js";
@@ -30,8 +27,6 @@ export interface TraceStart {
 }
 
 const NO_ATTEMPTS: ExchangeEvent["attempts"] = [];
-const NO_HEADERS: ExchangeEvent["response"]["headers"] = [];
-const NO_BODY_BYTES = 0;
 
 // Uma troca, do fim da leitura da requisição ao fim da resposta. Registra o início quando a cabeça da resposta fica
 // pronta, e o fim quando o corpo termina de passar ou o túnel fecha. Registrar nunca falha a requisição.
@@ -56,10 +51,6 @@ export class ExchangeTrace {
     }
 
     // O handler falhou: a conexão responde 500, e a troca termina aí, sem início registrado.
-    recordFailure(): void {
-        this.record(this.describeFailure());
-    }
-
     private describeStart(response: HandlerResponse): ExchangeEvent {
         const report: ResponseReport = response.report ?? { origin: this.settings.origin };
         return {
@@ -86,23 +77,6 @@ export class ExchangeTrace {
     }
 
     // A resposta é o 500 que a conexão envia; os campos e o tamanho dela não passam por aqui.
-    private describeFailure(): ExchangeEvent {
-        const { origin } = this.settings;
-        const status = STATUS_CODE.INTERNAL_SERVER_ERROR;
-        const elapsedMs = this.elapsedMs();
-        return {
-            ...this.describeIdentity(),
-            phase: EXCHANGE_PHASE.FINISHED,
-            kind: EXCHANGE_KIND.HTTP,
-            request: recordRequest(this.start.request, undefined),
-            attempts: NO_ATTEMPTS,
-            response: { status, reason: reasonPhraseOf(status), origin, headers: NO_HEADERS, framing: FRAMING.CONTENT_LENGTH },
-            timings: { firstByteMs: elapsedMs, totalMs: elapsedMs },
-            error: { type: FREVO_ERROR.INTERNAL_ERROR, origin, hop: FAILED_HOP.FREVO, status },
-            outcome: { completion: COMPLETION.COMPLETE, bodyBytes: NO_BODY_BYTES },
-        };
-    }
-
     private describeIdentity(): Pick<ExchangeEvent, "id" | "requestId" | "startedAt" | "client"> {
         const { id, requestId, connection } = this.start;
         return { id, requestId, startedAt: this.startedAt, client: { address: connection.remoteAddress } };

@@ -1,5 +1,5 @@
 import type net from "node:net";
-import { LF, METHOD } from "./http/constants.js";
+import { METHOD } from "./http/constants.js";
 import { shouldKeepAlive } from "./http/keep-alive.js";
 import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
@@ -7,7 +7,7 @@ import type { HttpRequest, ParseResult } from "./http/request.js";
 import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
-import { discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
+import { discardResponse, INTERNAL_ERROR_RESPONSE, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
 import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
@@ -44,11 +44,6 @@ const UNKNOWN_REMOTE_ADDRESS = "unknown";
 const REQUEST_TIMEOUT: ProtocolError = {
     status: STATUS_CODE.REQUEST_TIMEOUT,
     message: "A requisição não chegou completa dentro do prazo",
-};
-
-const INTERNAL_ERROR: HttpResponse = {
-    status: STATUS_CODE.INTERNAL_SERVER_ERROR,
-    body: "Erro interno ao atender a requisição" + LF,
 };
 
 const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true, acceptsChunked: false };
@@ -134,7 +129,8 @@ export class HttpConnection {
     }
 
     // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
-    // da conexão continua íntegro e ela pode seguir aberta.
+    // da conexão continua íntegro e ela pode seguir aberta. Com o registro do tráfego, quem responde à falha, com o
+    // X-Request-Id, é ele: aqui chega só a de um handler sem registro, como o do dashboard.
     private async handleSafely(request: HttpRequest): Promise<HandlerResponse> {
         try {
             return await this.settings.handle(request, this.connectionInfo);
@@ -145,7 +141,7 @@ export class HttpConnection {
 
     private logAndBuildInternalError(error: unknown): HttpResponse {
         this.settings.logger.error(`Falha ao atender a requisição de ${this.clientAddress()}`, describeError(error));
-        return INTERNAL_ERROR;
+        return INTERNAL_ERROR_RESPONSE;
     }
 
     private async switchProtocol(response: ProtocolSwitch): Promise<void> {

@@ -1,8 +1,16 @@
+import { FAILED_HOP, FREVO_ERROR } from "@frevo/events";
 import type { RequestHandler } from "../http/handler.js";
-import type { HandlerResponse } from "../http/response.js";
+import { INTERNAL_ERROR_RESPONSE, type HandlerResponse, type HttpResponse } from "../http/response.js";
+import { describeError } from "../shared/logger.js";
 import { ExchangeTrace } from "./exchange-trace.js";
 import { resolveRequestId, withRequestId, withRequestIdHeader } from "./request-id.js";
 import type { TrafficSettings } from "./traffic-settings.js";
+
+// Quem falhou: a requisição, pelo X-Request-Id, e onde registrar.
+interface FailedRequest {
+    requestId: string;
+    settings: TrafficSettings;
+}
 
 // Um decorador, como o limite de requisições: observa qualquer handler, das rotas da aplicação ou do proxy, e dá a
 // cada requisição um X-Request-Id, que segue para o handler (e daí para o backend) e volta na resposta.
@@ -10,21 +18,23 @@ export function recordTraffic(handle: RequestHandler, settings: TrafficSettings)
     return async (request, connection) => {
         const requestId = resolveRequestId(request);
         const trace = new ExchangeTrace({ id: settings.nextId(), requestId, request, connection }, settings);
-        const response = await respondTracing(trace, () => handle(withRequestId(request, requestId), connection));
+        const response = await respondSafely(() => handle(withRequestId(request, requestId), connection), { requestId, settings });
         return trace.follow(withRequestIdHeader(response, requestId));
     };
 }
 
-async function respondTracing(trace: ExchangeTrace, respond: () => Promise<HandlerResponse>): Promise<HandlerResponse> {
+// O 500 sai daqui, e não da conexão: só aqui o X-Request-Id já existe, para ir na resposta e no log da falha.
+async function respondSafely(respond: () => Promise<HandlerResponse>, failed: FailedRequest): Promise<HandlerResponse> {
     try {
         return await respond();
     } catch (error) {
-        return recordAndRethrow(trace, error);
+        return logAndBuildInternalError(error, failed);
     }
 }
 
-// A exceção segue para a conexão, que responde 500 e a registra no log.
-function recordAndRethrow(trace: ExchangeTrace, error: unknown): never {
-    trace.recordFailure();
-    throw error;
+function logAndBuildInternalError(error: unknown, { requestId, settings }: FailedRequest): HttpResponse {
+    settings.logger.error("Falha ao atender a requisição", { requestId, ...describeError(error) });
+    const { origin } = settings;
+    const failure = { type: FREVO_ERROR.INTERNAL_ERROR, origin, hop: FAILED_HOP.FREVO, status: INTERNAL_ERROR_RESPONSE.status };
+    return { ...INTERNAL_ERROR_RESPONSE, report: { origin, error: failure } };
 }
