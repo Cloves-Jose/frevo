@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { decodeChunkedBody, encodeChunk, LAST_CHUNK } from "../../src/http/chunked.js";
+import { ChunkedDecoder, decodeChunkedBody, encodeChunk, LAST_CHUNK, NO_BODY_LIMIT } from "../../src/http/chunked.js";
 import { CRLF } from "../../src/http/constants.js";
-import { MAX_BODY_BYTES } from "../../src/http/limits.js";
+import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunk, serializeChunkedBody } from "../support/chunked.js";
@@ -108,14 +108,59 @@ describe("decodeChunkedBody", () => {
       expect(decodeInvalid(raw).status).toBe(STATUS_CODE.CONTENT_TOO_LARGE);
     });
 
+  });
+
+  describe("com limite de tamanho da moldura", () => {
     it.each([
       { scenario: "uma linha de tamanho", start: "5;" },
       { scenario: "a seção de trailers", start: `0${CRLF}X-Padding: ` },
-    ])("responde 413 para $scenario que não termina antes do limite", ({ start }) => {
-      const raw = start.padEnd(MAX_BODY_BYTES + ONE_BYTE, "a");
+    ])("responde 400 para $scenario que passa de 16 KiB sem terminar", ({ start }) => {
+      const raw = start + "a".repeat(MAX_HEAD_BYTES + ONE_BYTE);
 
-      expect(decodeInvalid(raw).status).toBe(STATUS_CODE.CONTENT_TOO_LARGE);
+      expect(decodeInvalid(raw).status).toBe(STATUS_CODE.BAD_REQUEST);
     });
+
+    it("aguarda uma linha de tamanho que ainda cabe no limite", () => {
+      expect(decodeChunkedBody(Buffer.from("5;".padEnd(MAX_HEAD_BYTES, "a"))).kind).toBe(PARSE_STATUS.INCOMPLETE);
+    });
+  });
+});
+
+describe("ChunkedDecoder", () => {
+  it("entrega os dados de um chunk que ainda não terminou de chegar", () => {
+    expect(decodeInPieces(["5" + CRLF + "fre"])).toEqual({ data: "fre", done: false });
+  });
+
+  it("junta os dados ao longo de várias chamadas e termina no último chunk", () => {
+    const pieces = splitEvery(serializeChunkedBody(["fre", "vo"], [TRAILER_LINE]), 3);
+
+    expect(decodeInPieces(pieces)).toEqual({ data: "frevo", done: true });
+  });
+
+  it("decodifica o mesmo corpo seja qual for o ponto em que os bytes foram cortados", () => {
+    const raw = serializeChunkedBody(["fre", "vo"], [TRAILER_LINE]);
+    const cuts = Array.from({ length: raw.length - 1 }, (_, index) => index + 1);
+
+    const bodies = cuts.map((cut) => decodeInPieces([raw.slice(0, cut), raw.slice(cut)]).data);
+
+    expect(new Set(bodies)).toEqual(new Set(["frevo"]));
+  });
+
+  it("não conta como corpo os bytes que vêm depois do último chunk", () => {
+    expect(decodeInPieces([serializeChunkedBody(["frevo"]) + NEXT_REQUEST]).data).toBe("frevo");
+  });
+
+  it("aceita um corpo de qualquer tamanho sem limite", () => {
+    const raw = serializeChunk(HALF_LIMIT_PIECE).repeat(3) + serializeChunkedBody([]);
+
+    expect(decodeInPieces([raw], NO_BODY_LIMIT).data).toHaveLength(3 * HALF_BODY_LIMIT);
+  });
+
+  it("recusa o chunk malformado que chega depois dos primeiros dados", () => {
+    const decoder = new ChunkedDecoder(NO_BODY_LIMIT);
+    decoder.decode(Buffer.from(serializeChunk("fre")));
+
+    expect(decoder.decode(Buffer.from(`xyz${CRLF}`)).ok).toBe(false);
   });
 });
 
@@ -134,6 +179,30 @@ describe("encodeChunk", () => {
     expect(decodeValid(encoded.toString())).toBe("frevo");
   });
 });
+
+interface DecodedText {
+  data: string;
+  done: boolean;
+}
+
+// Entrega os pedaços ao mesmo decodificador, um por chamada, como chegariam pela conexão.
+function decodeInPieces(pieces: string[], maxBodyBytes = MAX_BODY_BYTES): DecodedText {
+  const decoder = new ChunkedDecoder(maxBodyBytes);
+  const decoded = { data: "", done: false };
+  for (const piece of pieces) {
+    const result = decoder.decode(Buffer.from(piece));
+    if (!result.ok) {
+      throw new Error(`Corpo recusado: ${result.error.message}`);
+    }
+    decoded.data += result.value.data.toString();
+    decoded.done = result.value.done;
+  }
+  return decoded;
+}
+
+function splitEvery(text: string, size: number): string[] {
+  return text.match(new RegExp(`[\\s\\S]{1,${size}}`, "g")) ?? [];
+}
 
 function decodeValid(raw: string): string {
   return expectComplete(decodeChunkedBody(Buffer.from(raw))).value.toString();

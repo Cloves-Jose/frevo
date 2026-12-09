@@ -8,11 +8,44 @@ const NO_BODY_LENGTH = 0;
 const DIGITS_PATTERN = /^\d+$/;
 const TRANSFER_CODING_SEPARATOR = ",";
 
-// Lê o corpo a partir dos bytes que vêm depois da cabeça, cada um com o seu enquadramento.
+// Lê o corpo inteiro a partir dos bytes que vêm depois da cabeça, cada um com o seu enquadramento.
 export type BodyReader = (received: Buffer) => PartResult<Buffer>;
+
+// Os dados do corpo trazidos pelos bytes recebidos agora, e se o corpo terminou com eles.
+export interface DecodedPiece {
+    data: Buffer;
+    done: boolean;
+}
+
+// Lê o corpo aos poucos, conforme os bytes chegam, para repassá-lo sem esperar o fim. Guarda o próprio estado:
+// cada chamada recebe só os bytes novos.
+export interface BodyDecoder {
+    decode(received: Buffer): Result<DecodedPiece, ProtocolError>;
+    // Quando a conexão fecha antes do fim: só o corpo sem tamanho nem chunked termina assim; os outros foram cortados.
+    readonly endsAtClose: boolean;
+}
+
+// RFC 9112 §6.3: sem Transfer-Encoding nem Content-Length, todo byte até o fechamento da conexão é do corpo.
+export const UNTIL_CLOSE_DECODER: BodyDecoder = {
+    endsAtClose: true,
+    decode: (received) => succeed({ data: received, done: false }),
+};
 
 export function createFixedLengthReader(length: number): BodyReader {
     return (received) => (received.length < length ? INCOMPLETE : completePart(received.subarray(0, length), length));
+}
+
+// Os bytes além do tamanho anunciado não são do corpo e ficam de fora.
+export function createFixedLengthDecoder(length: number): BodyDecoder {
+    let remaining = length;
+    return {
+        endsAtClose: false,
+        decode: (received) => {
+            const data = received.subarray(0, remaining);
+            remaining -= data.length;
+            return succeed({ data, done: remaining === 0 });
+        },
+    };
 }
 
 export function parseContentLength(headers: Map<string, string>): Result<number, ProtocolError> {
