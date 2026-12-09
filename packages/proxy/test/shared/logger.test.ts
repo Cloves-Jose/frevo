@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { LOG_LEVEL, LOG_STREAM, type LogLevel, type LogStream } from "../../src/shared/log-entry.js";
 import { LOG_FORMAT_NAME, type LogFormatName } from "../../src/shared/log-formats.js";
-import { createLogger, describeError, type Logger } from "../../src/shared/logger.js";
+import { createLogger, describeError, withFields, type Logger } from "../../src/shared/logger.js";
+import { LogBook } from "../support/log-book.js";
 
 const NOW = new Date("2026-12-09T14:03:12.481Z");
 
@@ -55,6 +56,20 @@ describe("createLogger", () => {
     logger.error("falha");
 
     expect(written.map(({ stream }) => stream)).toEqual([LOG_STREAM.STANDARD, LOG_STREAM.ERROR]);
+  });
+});
+
+describe("withFields", () => {
+  it("acrescenta os mesmos campos às linhas de todos os níveis", () => {
+    const book = new LogBook();
+    const logger = withFields(book, { requestId: "abc" });
+
+    logger.debug("d");
+    logger.info("i", { status: 200 });
+    logger.warn("w");
+    logger.error("e");
+
+    expect(book.lines.map(({ fields }) => fields)).toEqual([{ requestId: "abc" }, { requestId: "abc", status: 200 }, { requestId: "abc" }, { requestId: "abc" }]);
   });
 });
 

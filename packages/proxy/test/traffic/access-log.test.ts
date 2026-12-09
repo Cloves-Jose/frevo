@@ -80,6 +80,12 @@ describe("AccessLog", () => {
     expect(logged(finished({ response: { ...finished().response, status } })).last().level).toBe("warn");
   });
 
+  it("avisa a troca que falhou depois de um status de sucesso, como um corpo interrompido", () => {
+    const error = { type: PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE, origin: RESPONSE_ORIGIN.BACKEND, hop: FAILED_HOP.RESPONSE_BODY, status: 200 };
+
+    expect(logged(finished({ error })).last().level).toBe("warn");
+  });
+
   it("informa, sem avisar, a resposta 399", () => {
     expect(logged(finished({ response: { ...finished().response, status: 399 } })).last().level).toBe("info");
   });

@@ -121,4 +121,15 @@ describe("servidor do dashboard", () => {
 
     expect(logger.last()).toMatchObject({ level: "warn", message: expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`) });
   });
+
+  it("escreve as conexões do painel no logger escolhido", async () => {
+    const logger = new LogBook();
+    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger });
+    servers.push(dashboard);
+    await new Promise((resolve) => dashboard.once("listening", resolve));
+
+    await sendRaw((dashboard.address() as net.AddressInfo).port, Buffer.from(`GET /api/snapshot HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
+
+    expect(logger.at("debug").map(({ message }) => message)).toContainEqual(expect.stringContaining("Nova conexão de"));
+  });
 });
