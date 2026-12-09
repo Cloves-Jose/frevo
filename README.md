@@ -90,6 +90,8 @@ O corpo da resposta passa pelo frevo conforme o backend o envia, sem ser guardad
 
 O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com limite de 1 MiB: um upload maior recebe `413`.
 
+WebSocket funciona sem configuração: o pedido de troca (`Upgrade: websocket`) chega ao backend com os campos `Sec-WebSocket-*` do cliente, e o `101 Switching Protocols` do backend volta ao cliente com o `Proxy-Status`. Daí em diante, o frevo não interpreta mais o que passa: copia os bytes entre as duas conexões, nos dois sentidos, sem prazo de ociosidade (um WebSocket pode ficar horas quieto). Quando um lado fecha, o outro é encerrado; quando um lado cai, o outro cai junto. Se o backend recusar a troca, a recusa chega ao cliente como uma resposta comum.
+
 ## Roadmap — v1
 
 O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de produção**: tudo feito sobre sockets TCP, com foco em entender o protocolo e reproduzir na máquina do desenvolvedor os problemas que normalmente só aparecem em produção.
@@ -119,7 +121,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Rate limiting por IP (token bucket), com `--rate-limit` e `429` com `Retry-After`
 - [x] Erros do proxy distinguidos dos do backend com `Proxy-Status` (RFC 9209) e prazos de conexão (5 s) e de resposta (`--timeout`) separados
 - [x] Resposta em stream: SSE e downloads grandes passam sem ser guardados, com *backpressure* até o backend
-- [ ] Proxy de WebSocket
+- [x] Proxy de WebSocket: o `101` repassado e um túnel de bytes nos dois sentidos, com o fechamento e as quedas propagados
 
 **Fase 3 — Dashboard em tempo real**
 - [ ] Fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines)

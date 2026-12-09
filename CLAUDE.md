@@ -50,6 +50,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - **Limitação registrada:** as recusas da camada de conexão (400, 408, 413, 431, 501, 505) saem sem `Proxy-Status`, porque a `HttpConnection` também atende sem proxy e não sabe que está na frente de um. Resolver isso exige que a conexão receba de quem a cria como marcar as próprias respostas; candidato natural é a Fase 3, junto dos eventos de tráfego, que também precisam dizer qual salto falhou.
 - [x] **Etapa 8.7, resposta em stream (SSE e corpos grandes):** a troca com o backend termina na cabeça da resposta e entrega o corpo como stream (`BackendBodyStream`), lido do socket só enquanto o cliente consome (`pause`/`resume`: o *backpressure* chega ao backend pela janela do TCP), sem o teto de 64 MiB; decodificação aos poucos (`BodyDecoder`: tamanho fixo, até o fechamento e `ChunkedDecoder`, que agora também atende a requisição, com a linha de tamanho e os trailers limitados a 16 KiB); prazo de resposta só até a cabeça (o corpo não tem prazo, para um SSE em silêncio); ociosidade do cliente, durante uma resposta, só para quem parou de ler (`writableNeedDrain`), e não para a espera pelo handler ou por um stream em silêncio; corpo com `discard`, liberado pelo `ResponseWriter` em qualquer desfecho e quando o cliente fecha a conexão (o cliente que vai embora encerra a conexão com o backend); falha no meio do corpo derruba a conexão do cliente; `Content-Length` do backend mantido, inclusive na resposta a HEAD (`findDeclaredLength`); backend devolvido ao balanceador só quando o corpo termina de passar (um SSE conta como requisição em andamento no least-connections); descrições de falha do backend em `backend-failure.ts`.
   - **Limitação registrada:** o corpo da *requisição* continua inteiro na memória antes de ser encaminhado (limite de 1 MiB, com 413 acima dele): um upload grande não passa pelo proxy. Encaminhar a requisição em stream exige que a `HttpConnection` entregue o corpo ao handler enquanto ele chega, e não só depois de lido.
+- [x] **Etapa 8.8, proxy de WebSocket:**
+  - [x] **Parte 1, troca de protocolo na conexão:** o handler responde com uma resposta HTTP ou com a troca de protocolo (`HandlerResponse = HttpResponse | ProtocolSwitch`, distinguidos por `isProtocolSwitch`); a `HttpConnection` escreve o 101 (`serializeSwitchHead`, com `Connection: upgrade` e o `Upgrade` do protocolo) e entrega o socket a quem pediu a troca (`takeOver`), sem o próprio ouvinte de `data`, sem prazos e com os bytes que já tinham chegado depois da requisição (`RequestStream.takePendingBytes`); a troca descartada (`discardResponse`) libera o que ela segura quando o cliente foi embora antes do 101.
+  - [x] **Parte 2, túnel no proxy:** pedido de WebSocket reconhecido (`requestsWebSocket`: `Connection: upgrade` e `Upgrade: websocket`, fora do HTTP/1.0) e encaminhado com os campos de upgrade refeitos pelo proxy e os `Sec-WebSocket-*` de ponta a ponta; pedido de troca para outro protocolo segue como requisição comum; 101 aceito só quando a requisição pediu e o backend escolheu o WebSocket (`offersWebSocket`), e senão recusado como antes; conexão com o backend entregue pausada, com os bytes que vieram depois da cabeça (`SwitchedConnection`); o 101 vai ao cliente com o `Proxy-Status`, e as duas conexões viram as pontas de um túnel (`openTunnel`: `pipe` nos dois sentidos, com *backpressure* e o fim propagado, e a falha de um lado derrubando o outro); backend devolvido ao balanceador quando a troca termina (`finished`: o corpo passou ou foi descartado, ou o túnel fechou), e um WebSocket aberto conta como requisição em andamento no least-connections. Com isso, a Fase 2 está completa.
 
 ## Escopo da v1
 
@@ -68,7 +71,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 ## Próximas etapas (v1)
 
-8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE (feitos), proxy de WebSocket.
+8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
 9. Fase 3, dashboard em tempo real: fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines), `X-Request-Id` e logs estruturados correlacionados, métricas, painel React com atualização via WebSocket/SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
@@ -110,7 +113,7 @@ src/
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
 │   └── non-empty-array.ts  NonEmptyArray: lista com pelo menos um item garantida pelo tipo, e o isNonEmpty que a prova
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
-│   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, opções de Connection e métodos)
+│   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, opções de Connection, inclusive upgrade, e métodos)
 │   ├── limits.ts        limites de tamanho da cabeça e do corpo da requisição
 │   ├── parse-result.ts  vocabulário do parse incremental: completo, incompleto ou inválido (ProtocolError)
 │   ├── received-text.ts texto da cabeça lido em latin1 → UTF-8, para citá-lo legível nas mensagens de erro
@@ -123,22 +126,23 @@ src/
 │   ├── chunked.ts       formato chunked: decodifica aos poucos (ChunkedDecoder), com ou sem limite, e codifica os chunks da resposta
 │   ├── incoming-response.ts  resposta recebida do backend: status line, cabeçalhos, o decodificador do corpo pelas regras da RFC 9112 §6.3 e o tamanho anunciado
 │   ├── target.ts        alvo da requisição → segmentos do caminho decodificados + query
-│   ├── request-stream.ts  buffer por conexão: acumula bytes e extrai requisições completas
+│   ├── request-stream.ts  buffer por conexão: acumula bytes, extrai requisições completas e entrega os bytes pendentes numa troca de protocolo
+│   ├── upgrade.ts       pedido de troca para WebSocket (RFC 9110 §7.8): Connection com upgrade e o protocolo entre os do Upgrade
 │   ├── keep-alive.ts    regra de persistência (a conexão continua depois desta requisição?) e leitura das opções do Connection
 │   ├── hop-by-hop.ts    separa os campos de ponta a ponta dos que só valem para uma conexão (RFC 9110 §7.6.1)
 │   ├── outgoing-request.ts  requisição que o frevo envia como cliente: serialização com Content-Length calculado pelo corpo
-│   ├── status.ts        códigos de status (inclusive os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
-│   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o endereço da conexão (ConnectionInfo)
+│   ├── status.ts        códigos de status (inclusive o 101 e os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
+│   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o endereço da conexão (ConnectionInfo), e responde com HTTP ou com a troca de protocolo
 │   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
-│   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard) e serialização da cabeça
+│   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard), a troca de protocolo (ProtocolSwitch, com takeOver) e a serialização das duas cabeças
 │   ├── response-framing.ts  enquadramento da resposta: sem corpo (204, 304), Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
-│   └── response-writer.ts  ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain) e libera o corpo em qualquer desfecho, inclusive quando o cliente fecha a conexão
+│   └── response-writer.ts  ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain) e libera o corpo em qualquer desfecho, inclusive quando o cliente fecha a conexão; na troca de protocolo, escreve o 101
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
 │   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal
 ├── proxy/               reverse proxy: decisões de encaminhamento e conexão com o backend, sobre o protocolo de http/
 │   ├── backend-address.ts  endereço do --target ("3000", "localhost:3000" ou "http://...") → host e porta; BackendList, a lista não vazia de backends
-│   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close, Host
+│   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close (ou o pedido de WebSocket refeito), Host
 │   ├── forwarding-fields.ts  X-Forwarded-For (acrescido), -Proto e -Host (substituídos): o que a conexão própria do proxy esconde do backend
 │   ├── path-rewrite.ts  reescrita do caminho escolhida na partida: manter (padrão) ou remover um prefixo, com X-Forwarded-Prefix
 │   ├── backend-health.ts  BackendHealth: quais backends estão de pé, o motivo dos que estão fora, as transições no log e a explicação do 503
@@ -149,11 +153,12 @@ src/
 │   ├── proxy-status.ts  Proxy-Status (RFC 9209): tipos de erro do proxy (PROXY_ERROR, GatewayError) e serialização da resposta gerada ou repassada
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
-│   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir
-│   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta com o Proxy-Status e o corpo em stream (devolvendo o backend quando ele termina) e loga os erros do gateway (502, 503, 504)
+│   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir
+│   ├── tunnel.ts        túnel depois do 101: copia os bytes entre o cliente e o backend nos dois sentidos, com backpressure, e derruba um lado quando o outro falha
+│   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta com o Proxy-Status e o corpo em stream, ou o 101 com o túnel (devolvendo o backend quando a troca termina), e loga os erros do gateway (502, 503, 504)
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout) → opções do proxy ou mensagem de uso
-├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive e timeouts (durante uma resposta, só para o cliente que parou de ler)
+├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido
 └── index.ts             ponto de entrada: lê a linha de comando, escolhe entre proxy e rotas da aplicação e inicia o servidor
 
@@ -166,14 +171,16 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── bytes.ts         ALL_BYTE_VALUES, para testar conteúdo binário
 │   ├── chunked.ts       corpos chunked como texto, para requisições de teste: serializeChunk e serializeChunkedBody
 │   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
-│   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, connectAndReset
+│   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, receiveUntilContains, connectAndReset
+│   ├── handler-response.ts  o que o handler respondeu: expectingHttpResponses, expectHttpResponse e expectProtocolSwitch
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
+│   ├── proxy-settings.ts  configurações do proxy para os testes: prazos curtos, um backend ou vários, balanceador de teste (lendingOnce)
 │   ├── manual-clock.ts  ManualClock: relógio que só anda quando o teste manda, para o token bucket e o limitador
-│   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde (de uma vez ou em pedaços, como um stream de eventos), trava ou derruba a conexão
+│   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde (de uma vez ou em pedaços, como um stream de eventos), aceita um WebSocket, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults, isNonEmpty, parseDuration)
-├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, e backend-exchange.test.ts o corpo em stream
+├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, backend-exchange.test.ts o corpo em stream e o 101, e tunnel.test.ts o WebSocket pelo proxy
 ├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, argumento solto, opção desconhecida e opções sem valor
-├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read
+├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
 
