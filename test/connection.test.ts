@@ -140,6 +140,14 @@ describe("HttpConnection com timeouts", () => {
     expect(responses.map(bodyOf)).toEqual(["demorou"]);
   });
 
+  it("mantém um corpo em stream que fica em silêncio por mais que o timeout de ociosidade", async () => {
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => Readable.from(pauseBetweenPieces()) } });
+
+    const responses = await exchangeWith(timeoutPort, [requestTo("/eventos", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual([`2${CRLF}um${CRLF}4${CRLF}dois${CRLF}0${CRLF}${CRLF}`]);
+  });
+
   it("derruba a conexão do cliente que para de ler no meio de um download (slow read)", async () => {
     handle.mockResolvedValue({ status: STATUS_CODE.OK, body: hugeStreamedBody() });
     const serverSideClosed = nextConnectionClosed(timeoutServer);
@@ -154,6 +162,13 @@ describe("HttpConnection com timeouts", () => {
 
 function openEnded(pieces: string[]): HttpResponse {
   return { status: STATUS_CODE.OK, body: { open: () => Readable.from(pieces.map((piece) => Buffer.from(piece))) } };
+}
+
+// Como um stream de eventos: o segundo pedaço só vem depois de um silêncio maior que o idleMs de SHORT_TIMEOUTS.
+async function* pauseBetweenPieces(): AsyncGenerator<Buffer> {
+  yield Buffer.from("um");
+  await delay(HANDLER_SLOWER_THAN_IDLE_MS);
+  yield Buffer.from("dois");
 }
 
 async function* failAfterFirstPiece(): AsyncGenerator<Buffer> {

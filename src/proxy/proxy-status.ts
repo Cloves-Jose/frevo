@@ -19,7 +19,6 @@ export const PROXY_ERROR = {
     DNS_ERROR: "dns_error",
     HTTP_PROTOCOL_ERROR: "http_protocol_error",
     HTTP_REQUEST_DENIED: "http_request_denied",
-    HTTP_RESPONSE_BODY_SIZE: "http_response_body_size",
     HTTP_RESPONSE_HEADER_SECTION_SIZE: "http_response_header_section_size",
     HTTP_RESPONSE_INCOMPLETE: "http_response_incomplete",
     HTTP_RESPONSE_TIMEOUT: "http_response_timeout",

@@ -86,6 +86,10 @@ Proxy-Status: frevo; received-status=502; next-hop="localhost:3000"         ← 
 
 As recusas que acontecem antes do proxy (`400`, `408`, `413`, `431`, `501` e `505`, por requisição malformada, lenta ou grande demais) ainda saem sem `Proxy-Status`: elas vêm da camada de conexão, que também atende sem proxy e não sabe que está na frente de um.
 
+O corpo da resposta passa pelo frevo conforme o backend o envia, sem ser guardado: cada evento de um *Server-Sent Events* (`text/event-stream`) chega ao front na hora, e um download de centenas de MB não ocupa a memória do proxy. O `--timeout` vale até a cabeça da resposta chegar; depois dela, o corpo não tem prazo, porque um stream de eventos pode passar minutos em silêncio. Se o backend cair no meio do corpo, o frevo derruba a conexão com o cliente, que percebe que a resposta veio incompleta; se o cliente for embora, o frevo encerra a conexão com o backend.
+
+O corpo da *requisição* ainda é lido inteiro antes de ser encaminhado, com limite de 1 MiB: um upload maior recebe `413`.
+
 ## Roadmap — v1
 
 O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de produção**: tudo feito sobre sockets TCP, com foco em entender o protocolo e reproduzir na máquina do desenvolvedor os problemas que normalmente só aparecem em produção.
@@ -114,7 +118,8 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Health checks: sonda TCP a cada 2 s, saída do rodízio ao recusar a conexão, com a requisição repetida no próximo backend, e `503` quando nenhum está de pé
 - [x] Rate limiting por IP (token bucket), com `--rate-limit` e `429` com `Retry-After`
 - [x] Erros do proxy distinguidos dos do backend com `Proxy-Status` (RFC 9209) e prazos de conexão (5 s) e de resposta (`--timeout`) separados
-- [ ] Proxy de WebSocket e SSE
+- [x] Resposta em stream: SSE e downloads grandes passam sem ser guardados, com *backpressure* até o backend
+- [ ] Proxy de WebSocket
 
 **Fase 3 — Dashboard em tempo real**
 - [ ] Fluxo de eventos de tráfego em formato aberto (HAR ou JSON Lines)

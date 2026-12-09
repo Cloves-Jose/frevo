@@ -5,7 +5,7 @@ import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
-import type { HttpResponse } from "./http/response.js";
+import { discardBody, type HttpResponse } from "./http/response.js";
 import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
@@ -28,8 +28,6 @@ export interface ConnectionSettings {
     timeouts: ConnectionTimeouts;
 }
 
-// Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
-const NO_IDLE_TIMEOUT = 0;
 // RFC 7239 §6.3: "unknown" identifica quem não se conhece, como um socket que fechou antes de ser atendido.
 const UNKNOWN_REMOTE_ADDRESS = "unknown";
 
@@ -110,22 +108,12 @@ export class HttpConnection {
 
     private async respond(request: HttpRequest): Promise<void> {
         console.log(`${request.method} ${request.target}`);
-        const response = await this.handleWithoutIdleTimeout(request);
+        const response = await handleSafely(() => this.settings.handle(request, this.connectionInfo));
         // O cliente pode ter desistido enquanto o handler trabalhava; não há mais a quem responder.
         if (!this.socket.writable) {
-            return;
+            return discardBody(response.body);
         }
         await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
-    }
-
-    // Esperar o handler (um backend lento, por exemplo) não é ociosidade do cliente. O relógio volta a contar
-    // na escrita da resposta, onde um cliente que parou de ler ainda precisa ser detectado.
-    private async handleWithoutIdleTimeout(request: HttpRequest): Promise<HttpResponse> {
-        this.socket.setTimeout(NO_IDLE_TIMEOUT);
-        const response = await handleSafely(() => this.settings.handle(request, this.connectionInfo));
-        this.socket.setTimeout(this.settings.timeouts.idleMs);
-
-        return response;
     }
 
     // Sem uma requisição completa para atender, resta recusar a inválida ou esperar o resto da que está pela metade.
@@ -156,19 +144,32 @@ export class HttpConnection {
     }
 
     // RFC 9112 §9.5: a conexão ociosa pode ser fechada a qualquer momento; só quem já começou a enviar recebe 408.
+    // Durante uma resposta, quem está parado é o servidor (o handler trabalhando, um stream de eventos em silêncio),
+    // a não ser que o cliente tenha parado de ler.
     private closeIdleConnection(): void {
         if (this.isClientStalled()) {
             this.socket.destroy();
-        } else if (this.requestStream.hasPendingBytes()) {
+        } else if (this.isBetweenRequests()) {
+            this.closeWithoutResponding();
+        }
+    }
+
+    private closeWithoutResponding(): void {
+        if (this.requestStream.hasPendingBytes()) {
             this.rejectAndClose(REQUEST_TIMEOUT);
         } else {
             this.socket.end();
         }
     }
 
-    // Ociosa durante uma resposta, ou depois do nosso FIN, significa um cliente que parou de ler ou de fechar.
+    private isBetweenRequests(): boolean {
+        return !this.responding;
+    }
+
+    // Ociosa com bytes esperando o cliente ler (writableNeedDrain: o write já pediu para esperar), ou depois do
+    // nosso FIN, significa um cliente que parou de ler ou de fechar.
     private isClientStalled(): boolean {
-        return this.responding || this.socket.writableEnded;
+        return this.socket.writableNeedDrain || this.socket.writableEnded;
     }
 
     // O prazo só é iniciado, nunca renovado, a cada pedaço: renovar deixaria um cliente lento adiá-lo para sempre.

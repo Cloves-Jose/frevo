@@ -8,17 +8,21 @@ const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
 // dessincronizaria a conexão.
 const SERVER_DEFINED_FIELDS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING, HEADER.CONNECTION]);
 
-// Corpo grande demais para a memória: o tamanho é conhecido de antemão (Content-Length), e os bytes
-// só são lidos quando chega a hora de enviá-los.
-export interface StreamedBody {
-    length: number;
+// Um corpo lido de uma fonte (um arquivo, a conexão com um backend) só quando chega a hora de enviá-lo.
+interface BodySource {
     open: () => Readable;
+    // Libera a fonte de um corpo que não vai ser lido até o fim (a resposta a HEAD, o cliente que foi embora), como
+    // a conexão com o backend. Não muda nada depois que o corpo foi lido. Quem só abre a fonte no open não precisa.
+    discard?: () => void;
+}
+
+// Corpo grande demais para a memória: o tamanho é conhecido de antemão (Content-Length).
+export interface StreamedBody extends BodySource {
+    length: number;
 }
 
 // Corpo produzido aos poucos, sem tamanho conhecido quando a resposta começa (ex.: eventos enviados conforme acontecem).
-export interface OpenEndedBody {
-    open: () => Readable;
-}
+export type OpenEndedBody = BodySource;
 
 export type InMemoryBody = string | Buffer;
 export type ResponseBody = InMemoryBody | StreamedBody | OpenEndedBody;
@@ -49,6 +53,13 @@ export function isInMemoryBody(body: ResponseBody): body is InMemoryBody {
 
 export function hasKnownLength(body: StreamedBody | OpenEndedBody): body is StreamedBody {
     return "length" in body;
+}
+
+export function discardBody(body: ResponseBody): void {
+    if (isInMemoryBody(body)) {
+        return;
+    }
+    body.discard?.();
 }
 
 // Os campos de enquadramento são sempre os do servidor: os da aplicação com o mesmo nome são descartados.

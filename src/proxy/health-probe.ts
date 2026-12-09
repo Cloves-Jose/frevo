@@ -1,7 +1,7 @@
 import net from "node:net";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
-import { describeConnectionError, describeConnectTimeout } from "./backend-exchange.js";
+import { describeConnectionError, describeConnectTimeout } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
 
 export interface ProbeSettings {

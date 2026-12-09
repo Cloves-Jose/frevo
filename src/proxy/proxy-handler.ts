@@ -1,14 +1,22 @@
+import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
 import { groupFields } from "../http/fields.js";
 import type { RequestHandler } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
-import type { IncomingResponse } from "../http/incoming-response.js";
+import { findDeclaredLength, type ResponseHead } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
-import type { HttpResponse } from "../http/response.js";
+import type { HttpResponse, OpenEndedBody, StreamedBody } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
-import { exchangeWithBackend, type BackendRequest, type BackendTimeouts, type ExchangeFailure, type ExchangeResult } from "./backend-exchange.js";
+import {
+    exchangeWithBackend,
+    type BackendRequest,
+    type BackendTimeouts,
+    type ExchangeFailure,
+    type ExchangeResult,
+    type IncomingResponse,
+} from "./backend-exchange.js";
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import type { BackendLease, LoadBalancer } from "./load-balancer.js";
@@ -85,13 +93,24 @@ class Forwarding {
     }
 }
 
-// O backend volta ao balanceador em qualquer desfecho: resposta, 502, 504 ou uma exceção inesperada.
-async function holdingBackend<Outcome>(lease: BackendLease, use: (backend: BackendAddress) => Promise<Outcome>): Promise<Outcome> {
+// O backend volta ao balanceador em qualquer desfecho. Na falha (502, 504 ou uma exceção inesperada), logo; na
+// resposta, só quando o corpo termina de passar ou é descartado, porque um stream longo (SSE) ainda ocupa o backend.
+async function holdingBackend(lease: BackendLease, exchange: (backend: BackendAddress) => Promise<ExchangeResult>): Promise<ExchangeResult> {
     try {
-        return await use(lease.backend);
-    } finally {
+        return releaseAfterExchange(await exchange(lease.backend), lease);
+    } catch (error) {
+        lease.release();
+        throw error;
+    }
+}
+
+function releaseAfterExchange(exchange: ExchangeResult, lease: BackendLease): ExchangeResult {
+    if (exchange.ok) {
+        exchange.value.body.once("close", () => lease.release());
+    } else {
         lease.release();
     }
+    return exchange;
 }
 
 // Timeout e resposta inválida não entram aqui: com a conexão aberta, o backend pode ter processado a requisição.
@@ -115,9 +134,18 @@ function respondFromBackend(result: ForwardResult): HttpResponse {
 // enquadramento e o Connection são da conexão com o cliente, e o ResponseWriter os refaz. O Proxy-Status
 // com received-status diz que o status veio do backend: um 502 assim não é do frevo.
 function relayResponse({ incoming, backend }: BackendResponse): HttpResponse {
-    const proxyStatus = serializeRelayedStatus({ receivedStatus: incoming.status, nextHop: backend });
-    const headers = appendProxyStatus(selectEndToEndFields(groupFields(incoming.fields)), proxyStatus);
-    return { status: incoming.status, reason: incoming.reason, headers, body: incoming.body };
+    const { head, body } = incoming;
+    const proxyStatus = serializeRelayedStatus({ receivedStatus: head.status, nextHop: backend });
+    const headers = appendProxyStatus(selectEndToEndFields(groupFields(head.fields)), proxyStatus);
+    return { status: head.status, reason: head.reason, headers, body: relayBody(head, body) };
+}
+
+// Com o tamanho anunciado pelo backend, o cliente recebe o mesmo Content-Length (na resposta a HEAD também, que
+// descreve o corpo do GET); sem ele, o corpo segue em chunks, ou até o fechamento para um cliente HTTP/1.0.
+function relayBody(head: ResponseHead, body: Readable): StreamedBody | OpenEndedBody {
+    const source = { open: () => body, discard: () => body.destroy() };
+    const length = findDeclaredLength(head);
+    return length === undefined ? source : { ...source, length };
 }
 
 function logAndBuildGatewayError(error: GatewayError): HttpResponse {
