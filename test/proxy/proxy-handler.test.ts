@@ -6,13 +6,10 @@ import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import { discardBody, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
-import type { BackendTimeouts } from "../../src/proxy/backend-exchange.js";
+import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
-import { createLoadBalancer, type BalancingStrategy, type LoadBalancer } from "../../src/proxy/load-balancer.js";
-import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
-import { succeed } from "../../src/shared/result.js";
-import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
+import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
+import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
 import { serializeChunkedBody } from "../support/chunked.js";
@@ -30,26 +27,26 @@ import {
   type BackendBehavior,
   type FakeBackend,
 } from "../support/fake-backend.js";
+import { expectingHttpResponses, type HttpOnlyHandler } from "../support/handler-response.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
 import { expectComplete } from "../support/parse-result.js";
 import { stripperOf } from "../support/path-rewrite.js";
-import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../support/response-body.js";import { converse, receiveUntilClosed, sendRaw } from "../support/tcp-client.js";
+import { lendingOnce, settingsAcross, settingsFor, settingsWith } from "../support/proxy-settings.js";
+import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../support/response-body.js";
+import { converse, receiveUntilClosed, receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
-// Curtos para que os testes de timeout não esperem os 5 s e os 30 s de produção.
-const SHORT_TIMEOUTS: BackendTimeouts = { connectMs: 100, responseMs: 100 };
 // Dentro do prazo de resposta de SHORT_TIMEOUTS, mas depois de o cliente ter ido embora.
 const HEAD_DELAY_MS = 50;
 const GET_FROM_BROWSER = buildRequest({ headers: { host: "localhost:8080" } });
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
-// Só para preencher a saúde nos testes com um balanceador próprio: nenhuma conexão é aberta com ele.
-const UNUSED_BACKEND: BackendAddress = { host: LOCALHOST, port: 1 };
 // 192.0.2.0/24 é reservado para documentação (RFC 5737) e não é roteado: o SYN fica sem resposta, como num host fora da
 // rede. Numa máquina sem rota padrão, a conexão falha na hora; nos dois casos, o backend é inalcançável.
 const UNROUTABLE_BACKEND: BackendAddress = { host: "192.0.2.1", port: 80 };
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
+const EVENT_REQUEST = rawRequest(["GET /eventos HTTP/1.1", HOST]).toString();
 const CUT_HEAD = Buffer.from("HTTP/1.1 200 OK\r\nContent-");
 
 let backend: FakeBackend | undefined;
@@ -210,7 +207,7 @@ describe("createProxyHandler e o Proxy-Status", () => {
   it("no 503, conta o motivo da falha que tirou o último backend do rodízio", async () => {
     const port = await findUnusedPort();
 
-    const response = await createProxyHandler(settingsFor(port))(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settingsFor(port))(GET_FROM_BROWSER, BROWSER);
 
     expect(headersOf(response).get("proxy-status")).toBe(`frevo; error=connection_refused; next-hop="${LOCALHOST}:${port}"`);
   });
@@ -219,7 +216,7 @@ describe("createProxyHandler e o Proxy-Status", () => {
     const settings = settingsFor(await findUnusedPort());
     settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
 
-    const response = await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
 
     expect(headersOf(response).get("proxy-status")).toBe("frevo; error=destination_unavailable");
   });
@@ -229,7 +226,7 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = createProxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(health.listAvailable()).toEqual([]);
@@ -239,7 +236,7 @@ describe("createProxyHandler e os prazos", () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = createProxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
@@ -249,7 +246,7 @@ describe("createProxyHandler e os prazos", () => {
 
 describe("createProxyHandler quando um backend não aceita a conexão", () => {
   it("responde 503 explicando que o backend recusou a conexão", async () => {
-    const response = await createProxyHandler(settingsFor(await findUnusedPort()))(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settingsFor(await findUnusedPort()))(GET_FROM_BROWSER, BROWSER);
 
     expect(response.status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(String(response.body)).toMatch(/^Nenhum backend está disponível.*\n- O backend em .+ recusou a conexão/);
@@ -258,7 +255,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
   it("repete a requisição no próximo backend de pé", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
 
-    const response = await createProxyHandler(settingsAcross("round-robin", [await findUnusedPort(), backend.port]))(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settingsAcross("round-robin", [await findUnusedPort(), backend.port]))(GET_FROM_BROWSER, BROWSER);
 
     expect(response.status).toBe(201);
     expect(backend.received).toHaveLength(1);
@@ -268,7 +265,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const settings = settingsAcross("round-robin", [await findUnusedPort(), backend.port]);
 
-    await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
+    await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
 
     expect(settings.health.listAvailable()).toEqual([{ host: LOCALHOST, port: backend.port }]);
   });
@@ -277,7 +274,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
     backend = await startFakeBackend(resetConnection);
     secondBackend = await startFakeBackend(replyWith(CREATED));
 
-    const response = await createProxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port]))(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port]))(GET_FROM_BROWSER, BROWSER);
 
     expect(response.status).toBe(STATUS_CODE.BAD_GATEWAY);
     expect(secondBackend.received).toHaveLength(0);
@@ -288,7 +285,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
     const settings = settingsFor(backend.port);
     settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
 
-    expect((await createProxyHandler(settings)(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
+    expect((await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(backend.received).toHaveLength(0);
   });
 });
@@ -298,7 +295,7 @@ describe("createProxyHandler e o balanceador", () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const release = vi.fn();
 
-    const response = await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
+    const response = await proxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
     expect(release).not.toHaveBeenCalled();
 
     await readBodyStream(response.body);
@@ -309,7 +306,7 @@ describe("createProxyHandler e o balanceador", () => {
   it("com least-connections, desvia do backend que ainda não respondeu", async () => {
     backend = await startFakeBackend(neverReply);
     secondBackend = await startFakeBackend(replyWith(CREATED));
-    const handle = createProxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
+    const handle = proxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
 
     const stuck = handle(GET_FROM_BROWSER, BROWSER);
     await readBodyStream((await handle(GET_FROM_BROWSER, BROWSER)).body);
@@ -324,7 +321,7 @@ describe("createProxyHandler e o balanceador", () => {
     backend = await startFakeBackend(resetConnection);
     const release = vi.fn();
 
-    await createProxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
+    await proxyHandler(settingsWith(lendingOnce(backend.port, release)))(GET_FROM_BROWSER, BROWSER);
 
     expect(release).toHaveBeenCalledOnce();
   });
@@ -334,7 +331,7 @@ describe("frevo como reverse proxy", () => {
   it("entrega ao cliente a resposta do backend, com o enquadramento refeito para a conexão dele", async () => {
     const chunked = rawResponse(["HTTP/1.1 200 OK", "Content-Type: text/html", "Transfer-Encoding: chunked"], serializeChunkedBody(["<p>", "frevo</p>"]));
     backend = await startFakeBackend(replyWith(chunked));
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
 
     const response = await receiveThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
 
@@ -346,11 +343,11 @@ describe("frevo como reverse proxy", () => {
 
   it("entrega ao cliente o primeiro evento antes de o backend terminar o stream", async () => {
     backend = await startFakeBackend(replyInPieces([FIRST_EVENT, SECOND_EVENT], LONG_PAUSE_MS));
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
     const port = await listenOnFreePort(proxy);
 
     try {
-      expect(await receiveUntilContains(port, "data: um")).toContain("text/event-stream");
+      expect(await receiveUntilContains({ port, pieces: [EVENT_REQUEST] }, "data: um")).toContain("text/event-stream");
     } finally {
       await closeServer(proxy);
     }
@@ -362,11 +359,11 @@ describe("frevo como reverse proxy", () => {
       socket.write(FIRST_EVENT);
       socket.on("close", () => backendClosed.resolve());
     });
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
     const port = await listenOnFreePort(proxy);
 
     try {
-      await receiveUntilContains(port, "data: um");
+      await receiveUntilContains({ port, pieces: [EVENT_REQUEST] }, "data: um");
       await expect(backendClosed.promise).resolves.toBeUndefined();
     } finally {
       await closeServer(proxy);
@@ -379,7 +376,7 @@ describe("frevo como reverse proxy", () => {
       setTimeout(() => socket.write(FIRST_EVENT), HEAD_DELAY_MS);
       socket.on("close", () => backendClosed.resolve());
     });
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
     const port = await listenOnFreePort(proxy);
 
     try {
@@ -393,7 +390,7 @@ describe("frevo como reverse proxy", () => {
 
   it("derruba a conexão do cliente quando o backend cai no meio do corpo", async () => {
     backend = await startFakeBackend(replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")));
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
 
     const response = await receiveThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST]));
 
@@ -403,7 +400,7 @@ describe("frevo como reverse proxy", () => {
 
   it("conta ao backend o endereço de onde veio a conexão TCP do cliente", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port)));
 
     await sendThrough(proxy, rawRequest(["GET / HTTP/1.1", HOST, "Connection: close"]));
 
@@ -413,7 +410,7 @@ describe("frevo como reverse proxy", () => {
   it("distribui as requisições entre os backends em rodízio", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     secondBackend = await startFakeBackend(replyWith(CREATED));
-    const proxy = createHttpServer(createProxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port])));
+    const proxy = createHttpServer(proxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port])));
 
     await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));
 
@@ -422,7 +419,7 @@ describe("frevo como reverse proxy", () => {
 
   it("entrega ao backend o caminho sem o prefixo removido", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
-    const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port, stripperOf("/api"))));
+    const proxy = createHttpServer(proxyHandler(settingsFor(backend.port, stripperOf("/api"))));
 
     await sendThrough(proxy, rawRequest(["GET /api/users?page=2 HTTP/1.1", HOST, "Connection: close"]));
 
@@ -430,35 +427,16 @@ describe("frevo como reverse proxy", () => {
   });
 });
 
+// O proxy visto pelos testes que só esperam respostas HTTP.
+function proxyHandler(settings: ProxySettings): HttpOnlyHandler {
+  return expectingHttpResponses(createProxyHandler(settings));
+}
+
 async function proxyTo(behave: BackendBehavior, request: HttpRequest = GET_FROM_BROWSER): Promise<HttpResponse> {
   backend = await startFakeBackend(behave);
-  const handle = createProxyHandler(settingsFor(backend.port));
+  const handle = proxyHandler(settingsFor(backend.port));
 
   return handle(request, BROWSER);
-}
-
-function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  return settingsAcross("round-robin", [port], rewritePath);
-}
-
-function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
-  const health = new BackendHealth(localBackendsAt(ports));
-  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath };
-}
-
-function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {
-  const localBackendAt = (port: number): BackendAddress => ({ host: LOCALHOST, port });
-  return [localBackendAt(first), ...rest.map(localBackendAt)];
-}
-
-// Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
-function settingsWith(balancer: LoadBalancer): ProxySettings {
-  return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH };
-}
-
-// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
-function lendingOnce(port: number, release: () => void): LoadBalancer {
-  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }) };
 }
 
 function receivedByBackend(): HttpRequest {
@@ -471,22 +449,6 @@ function receivedByBackend(): HttpRequest {
 
 function headersOf(response: HttpResponse): ReadonlyMap<string, unknown> {
   return response.headers ?? new Map();
-}
-
-// Conversa com o proxy até o texto esperado chegar, e vai embora sem esperar o fim da resposta.
-function receiveUntilContains(port: number, expected: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let received = "";
-    const client = net.connect(port, LOCALHOST, () => client.write(rawRequest(["GET /eventos HTTP/1.1", HOST])));
-    client.on("data", (chunk: Buffer) => {
-      received += chunk.toString();
-      if (received.includes(expected)) {
-        client.destroy();
-        resolve(received);
-      }
-    });
-    client.on("error", reject);
-  });
 }
 
 function decodeChunkedText(raw: string): string {

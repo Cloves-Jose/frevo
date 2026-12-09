@@ -69,6 +69,25 @@ export function receiveUntilClosed(delivery: Delivery): Promise<string> {
   });
 }
 
+// Envia os pedaços e vai embora assim que o texto esperado chega, sem esperar o fim da conversa: para respostas que
+// não terminam (um stream de eventos) e para conexões que deixaram de ser HTTP (depois de um 101).
+export function receiveUntilContains(delivery: Delivery, expected: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let received = "";
+    const socket = net.connect(delivery.port, LOCALHOST, () => void writeSlowly(socket, delivery));
+
+    socket.on("data", (chunk: Buffer) => {
+      received += chunk.toString();
+      if (received.includes(expected)) {
+        socket.destroy();
+        resolve(received);
+      }
+    });
+    socket.on("close", () => reject(new Error(`A conexão fechou sem trazer "${expected}". Chegou: ${JSON.stringify(received)}`)));
+    socket.on("error", reject);
+  });
+}
+
 // Envia um RST em vez do FIN normal: do lado do servidor, isso vira um ECONNRESET no evento "error".
 export function connectAndReset(port: number): Promise<void> {
   return new Promise((resolve, reject) => {

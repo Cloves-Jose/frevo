@@ -19,6 +19,14 @@ export class RequestStream {
         return result;
     }
 
+    // Entrega e esvazia os bytes que chegaram depois da última requisição lida: depois de uma troca de protocolo
+    // (101), eles já são do novo protocolo, e quem assume a conexão precisa deles.
+    takePendingBytes(): Buffer {
+        const pending = this.pending;
+        this.pending = EMPTY_BUFFER;
+        return pending;
+    }
+
     hasPendingBytes(): boolean {
         return this.pending.length > 0;
     }

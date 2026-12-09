@@ -1,6 +1,13 @@
 import type { Writable } from "node:stream";
 import { HEAD_ENCODING } from "./constants.js";
-import { discardBody, serializeHead, type HttpResponse } from "./response.js";
+import {
+    discardBody,
+    discardResponse,
+    serializeHead,
+    serializeSwitchHead,
+    type HttpResponse,
+    type ProtocolSwitch,
+} from "./response.js";
 import { chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
 
 const CLOSED_BEFORE_BODY_END = "A conexão foi fechada antes de o corpo terminar de ser enviado";
@@ -20,6 +27,16 @@ export class ResponseWriter {
             await this.writeDiscardingOnClose(response, options);
         } finally {
             discardBody(response.body);
+        }
+    }
+
+    // Só a cabeça: depois dela, a conexão é de quem a assume. Se ela não puder ser escrita, a troca não acontece.
+    async writeProtocolSwitch(response: ProtocolSwitch): Promise<void> {
+        try {
+            await this.write(Buffer.from(serializeSwitchHead(response), HEAD_ENCODING));
+        } catch (error) {
+            discardResponse(response);
+            throw error;
         }
     }
 

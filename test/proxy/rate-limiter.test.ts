@@ -6,6 +6,7 @@ import type { RateLimit } from "../../src/proxy/token-bucket.js";
 import { buildRequest } from "../support/http-request.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
+import { expectingHttpResponses } from "../support/handler-response.js";
 
 // Uma requisição de cada vez, reposta a cada 2 s: o segundo pedido seguido já passa do limite.
 const ONE_EVERY_TWO_SECONDS: RateLimit = { capacity: 1, refillPerSecond: 0.5 };
@@ -21,14 +22,14 @@ beforeAll(() => {
 
 describe("limitRateTo", () => {
   it("encaminha a requisição enquanto o cliente tem fichas", async () => {
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK);
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
 
     expect((await handle(REQUEST, BROWSER)).status).toBe(STATUS_CODE.OK);
   });
 
   it("sem fichas, responde 429 com o Retry-After em segundos inteiros, arredondado para cima", async () => {
     const clock = new ManualClock();
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK);
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK));
     await handle(REQUEST, BROWSER);
     clock.advance(800);
 
@@ -39,14 +40,14 @@ describe("limitRateTo", () => {
   });
 
   it("conta no Proxy-Status que a recusa foi do frevo", async () => {
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK);
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, BROWSER)).headers?.get("proxy-status")).toBe("frevo; error=http_request_denied");
   });
 
   it("explica que a recusa veio do proxy, e quando tentar de novo", async () => {
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK);
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
     await handle(REQUEST, BROWSER);
 
     expect(String((await handle(REQUEST, BROWSER)).body)).toBe(
@@ -64,7 +65,7 @@ describe("limitRateTo", () => {
   });
 
   it("dá a cada cliente o seu próprio balde", async () => {
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK);
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, OTHER_BROWSER)).status).toBe(STATUS_CODE.OK);

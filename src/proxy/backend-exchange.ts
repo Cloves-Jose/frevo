@@ -2,6 +2,8 @@ import net from "node:net";
 import type { Readable } from "node:stream";
 import { chooseResponseBodyDecoder, parseResponseHead, type ResponseHead } from "../http/incoming-response.js";
 import { isComplete, PARSE_STATUS, type CompletePart, type PartResult } from "../http/parse-result.js";
+import { STATUS_CODE } from "../http/status.js";
+import { offersWebSocket } from "../http/upgrade.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { BackendBodyStream } from "./backend-body.js";
@@ -35,17 +37,41 @@ export interface ExchangeSettings {
     timeouts: BackendTimeouts;
 }
 
-// O que vai pela conexão, e o método, de que depende o fim do corpo da resposta (a resposta a HEAD não tem corpo).
+// O que vai pela conexão; o método, de que depende o fim do corpo da resposta (a resposta a HEAD não tem corpo); e se
+// a requisição pediu um WebSocket, o único caso em que um 101 é aceito.
 export interface BackendRequest {
     method: string;
     bytes: Buffer;
+    upgradesToWebSocket: boolean;
 }
 
-// A resposta assim que a cabeça chega: o corpo vem depois, pelo stream, conforme o backend o envia.
-export interface IncomingResponse {
+export const RESPONSE_KIND = {
+    WITH_BODY: "with-body",
+    SWITCHED: "switched",
+} as const;
+
+// A resposta assim que a cabeça chega. Até a troca terminar, o backend continua ocupado com esta requisição: um
+// corpo longo (SSE) ou um túnel podem durar muito mais que a cabeça.
+interface ResponseStart {
     head: ResponseHead;
+    finished: Promise<void>;
+}
+
+// O corpo vem depois, pelo stream, conforme o backend o envia.
+export interface ResponseWithBody extends ResponseStart {
+    kind: typeof RESPONSE_KIND.WITH_BODY;
     body: Readable;
 }
+
+// O backend aceitou a troca de protocolo (101): a conexão com ele deixa de ser HTTP e é entregue, pausada, com os
+// bytes que vieram depois da cabeça.
+export interface SwitchedConnection extends ResponseStart {
+    kind: typeof RESPONSE_KIND.SWITCHED;
+    socket: net.Socket;
+    received: Buffer;
+}
+
+export type IncomingResponse = ResponseWithBody | SwitchedConnection;
 
 // A falha diz se a conexão chegou a abrir: se não abriu, nenhum byte da requisição chegou ao backend, e repeti-la
 // em outro backend é seguro.
@@ -65,6 +91,12 @@ interface ConnectionListener {
 
 // Para o setTimeout de um socket, zero desliga o prazo.
 const NO_TIMEOUT = 0;
+// Depois de entregue, a conexão é de quem a recebeu: a troca não reage mais aos eventos dela.
+const DETACHED: ConnectionListener = {
+    receive: () => undefined,
+    receiveEnd: () => undefined,
+    receiveFailure: () => undefined,
+};
 
 // Uma conexão nova por requisição, encerrada quando o corpo da resposta termina (o reuso de conexões fica para depois).
 export function exchangeWithBackend(settings: ExchangeSettings, request: BackendRequest): Promise<ExchangeResult> {
@@ -125,11 +157,34 @@ class BackendExchange implements ConnectionListener {
 
     private continueWith(head: PartResult<ResponseHead>): void {
         if (isComplete(head)) {
-            return this.startRelayingBody(head);
+            return this.continueAfterHead(head);
         }
         if (head.kind === PARSE_STATUS.INVALID) {
             this.receiveFailure(describeUnreadableResponse(this.settings.backend, head.error));
         }
+    }
+
+    private continueAfterHead(head: CompletePart<ResponseHead>): void {
+        if (this.isAcceptedSwitch(head.value)) {
+            return this.handOverConnection(head);
+        }
+        this.startRelayingBody(head);
+    }
+
+    // RFC 9110 §15.2.2: o servidor só troca de protocolo a pedido. Um 101 que ninguém pediu, ou para outro protocolo,
+    // segue para a escolha do corpo, que recusa as respostas 1xx.
+    private isAcceptedSwitch(head: ResponseHead): boolean {
+        return this.request.upgradesToWebSocket && head.status === STATUS_CODE.SWITCHING_PROTOCOLS && offersWebSocket(head.headers);
+    }
+
+    // Sem prazo, porque um WebSocket pode passar horas quieto, e pausada até o túnel abrir: os frames que chegarem
+    // antes esperam no socket, em vez de se perderem.
+    private handOverConnection(head: CompletePart<ResponseHead>): void {
+        this.socket.setTimeout(NO_TIMEOUT);
+        this.socket.pause();
+        this.listener = DETACHED;
+        const received = this.received.subarray(head.size);
+        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.SWITCHED, head: head.value, socket: this.socket, received, finished: closeOf(this.socket) }));
     }
 
     // A partir daqui, o backend não tem mais prazo, e os bytes que chegarem são do corpo, inclusive os que vieram
@@ -143,7 +198,7 @@ class BackendExchange implements ConnectionListener {
         this.socket.setTimeout(NO_TIMEOUT);
         const body = new BackendBodyStream({ socket: this.socket, backend: this.settings.backend }, decoder.value);
         this.listener = body;
-        this.outcome.resolve(succeed({ head: head.value, body }));
+        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body) }));
         body.receive(this.received.subarray(head.size));
     }
 
@@ -152,4 +207,9 @@ class BackendExchange implements ConnectionListener {
         const { backend, timeouts } = this.settings;
         return this.connected ? describeResponseTimeout(backend, timeouts.responseMs) : describeConnectTimeout(backend, timeouts.connectMs);
     }
+}
+
+// Fecham juntos o túnel, quando a conexão com o backend fecha, e o corpo, quando termina de ser lido ou é descartado.
+function closeOf(stream: Readable): Promise<void> {
+    return new Promise((resolve) => stream.once("close", () => resolve()));
 }

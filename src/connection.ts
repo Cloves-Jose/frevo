@@ -5,7 +5,7 @@ import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import { RequestStream } from "./http/request-stream.js";
-import { discardBody, type HttpResponse } from "./http/response.js";
+import { discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
 import { acceptsChunkedResponse } from "./http/response-framing.js";
 import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
@@ -28,6 +28,8 @@ export interface ConnectionSettings {
     timeouts: ConnectionTimeouts;
 }
 
+// Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
+const NO_TIMEOUT = 0;
 // RFC 7239 §6.3: "unknown" identifica quem não se conhece, como um socket que fechou antes de ser atendido.
 const UNKNOWN_REMOTE_ADDRESS = "unknown";
 
@@ -51,6 +53,8 @@ export class HttpConnection {
     private readonly connectionInfo: ConnectionInfo;
     private requestTimer: NodeJS.Timeout | undefined;
     private responding = false;
+    // Guardado para que possa ser retirado quando a conexão for entregue a outro protocolo.
+    private readonly receiveChunk = (chunk: Buffer): void => this.receive(chunk);
 
     constructor(
         private readonly socket: net.Socket,
@@ -63,7 +67,7 @@ export class HttpConnection {
 
     start(): void {
         this.socket.setTimeout(this.settings.timeouts.idleMs);
-        this.socket.on("data", (chunk: Buffer) => this.receive(chunk));
+        this.socket.on("data", this.receiveChunk);
         this.socket.on("timeout", () => this.closeIdleConnection());
         this.socket.on("close", () => this.stopRequestTimer());
         this.socket.on("error", (error) => console.error("Erro no socket:", error.message));
@@ -111,9 +115,27 @@ export class HttpConnection {
         const response = await handleSafely(() => this.settings.handle(request, this.connectionInfo));
         // O cliente pode ter desistido enquanto o handler trabalhava; não há mais a quem responder.
         if (!this.socket.writable) {
-            return discardBody(response.body);
+            return discardResponse(response);
+        }
+        if (isProtocolSwitch(response)) {
+            return this.switchProtocol(response);
         }
         await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
+    }
+
+    private async switchProtocol(response: ProtocolSwitch): Promise<void> {
+        await this.responseWriter.writeProtocolSwitch(response);
+        this.handOver(response);
+    }
+
+    // Depois do 101, os bytes da conexão não são mais requisições: a conexão para de lê-los, de contar a ociosidade
+    // (um WebSocket pode passar horas quieto, e manter a conexão viva é papel de quem fala o protocolo) e entrega o
+    // socket, com o que já tinha chegado, a quem o assume. Tudo na mesma volta do event loop: nenhum byte se perde.
+    private handOver(response: ProtocolSwitch): void {
+        this.socket.off("data", this.receiveChunk);
+        this.socket.setTimeout(NO_TIMEOUT);
+        this.stopRequestTimer();
+        response.takeOver(this.socket, this.requestStream.takePendingBytes());
     }
 
     // Sem uma requisição completa para atender, resta recusar a inválida ou esperar o resto da que está pela metade.
@@ -200,7 +222,7 @@ function chooseWriteOptions(request: HttpRequest): WriteOptions {
 
 // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
 // da conexão continua íntegro e ela pode seguir aberta.
-async function handleSafely(answer: () => Promise<HttpResponse>): Promise<HttpResponse> {
+async function handleSafely(answer: () => Promise<HandlerResponse>): Promise<HandlerResponse> {
     try {
         return await answer();
     } catch (error) {
