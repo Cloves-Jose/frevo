@@ -6,24 +6,40 @@ import type { IncomingResponse } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
 import type { ProtocolError } from "../http/parse-result.js";
 import type { HttpResponse } from "../http/response.js";
-import { exchangeWithBackend, type BackendRequest, type ExchangeResult, type ExchangeSettings } from "./backend-exchange.js";
+import type { BackendAddress } from "./backend-address.js";
+import { exchangeWithBackend, type BackendRequest, type ExchangeResult } from "./backend-exchange.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
+import type { BackendLease, LoadBalancer } from "./load-balancer.js";
 import type { PathRewrite } from "./path-rewrite.js";
 
 // O mesmo prazo de leitura padrão de proxies conhecidos: folgado para um backend em desenvolvimento, que
 // pode estar recompilando, e curto o bastante para o cliente não ficar preso a um backend travado.
 export const DEFAULT_BACKEND_TIMEOUT_MS = 30_000;
 
-export interface ProxySettings extends ExchangeSettings {
+export interface ProxySettings {
+    balancer: LoadBalancer;
+    timeoutMs: number;
     rewritePath: PathRewrite;
 }
 
+type ForwardToBackend = (backend: BackendAddress) => Promise<HttpResponse>;
+
 // Para a conexão do cliente, o proxy é um handler como outro qualquer: recebe a requisição e devolve uma resposta.
 export function createProxyHandler(settings: ProxySettings): RequestHandler {
-    return async (request, client) => {
-        const forwarded = settings.rewritePath(buildForwardedRequest(request, { client, backend: settings.backend }));
-        return respondFromBackend(await exchangeWithBackend(settings, prepareBackendRequest(forwarded)));
-    };
+    return (request, client) => holdingBackend(settings.balancer.acquire(), async (backend) => {
+        const forwarded = settings.rewritePath(buildForwardedRequest(request, { client, backend }));
+        const exchange = await exchangeWithBackend({ backend, timeoutMs: settings.timeoutMs }, prepareBackendRequest(forwarded));
+        return respondFromBackend(exchange);
+    });
+}
+
+// O backend volta ao balanceador em qualquer desfecho: resposta, 502, 504 ou uma exceção inesperada.
+async function holdingBackend(lease: BackendLease, forward: ForwardToBackend): Promise<HttpResponse> {
+    try {
+        return await forward(lease.backend);
+    } finally {
+        lease.release();
+    }
 }
 
 function prepareBackendRequest(request: OutgoingRequest): BackendRequest {

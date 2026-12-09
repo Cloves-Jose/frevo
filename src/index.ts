@@ -1,6 +1,7 @@
 import { parseCommandLine, type CommandLine } from "./cli.js";
 import type { RequestHandler } from "./http/handler.js";
-import { serializeAuthority } from "./proxy/backend-address.js";
+import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
+import { createLoadBalancer } from "./proxy/load-balancer.js";
 import { createProxyHandler, DEFAULT_BACKEND_TIMEOUT_MS } from "./proxy/proxy-handler.js";
 import { route } from "./router.js";
 import { createHttpServer } from "./server.js";
@@ -17,14 +18,19 @@ if (!commandLine.ok) {
 const server = createHttpServer(chooseRequestHandler(commandLine.value));
 server.listen(PORT, () => console.log(`Ouvindo na porta ${PORT}`));
 
-// Com um backend, o frevo é um reverse proxy para ele; sem, atende as rotas da própria aplicação.
+// Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
 function chooseRequestHandler({ proxy }: CommandLine): RequestHandler {
     if (proxy === undefined) {
         return route;
     }
 
-    console.log(`Encaminhando para http://${serializeAuthority(proxy.backend)}`);
-    return createProxyHandler({ ...proxy, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
+    console.log(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`);
+    const balancer = createLoadBalancer(proxy.strategy, proxy.backends);
+    return createProxyHandler({ balancer, rewritePath: proxy.rewritePath, timeoutMs: DEFAULT_BACKEND_TIMEOUT_MS });
+}
+
+function describeBackend(backend: BackendAddress): string {
+    return `http://${serializeAuthority(backend)}`;
 }
 
 function exitWithError(message: string): never {

@@ -8,7 +8,14 @@ describe("parseCommandLine", () => {
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
-    expect(proxyOptionsOf(args).backend).toEqual({ host: "localhost", port: 3000 });
+    expect(proxyOptionsOf(args).backends).toEqual([{ host: "localhost", port: 3000 }]);
+  });
+
+  it("lê um backend de cada --target repetido, na ordem", () => {
+    expect(proxyOptionsOf(["--target", "3000", "--target", "localhost:3001"]).backends).toEqual([
+      { host: "localhost", port: 3000 },
+      { host: "localhost", port: 3001 },
+    ]);
   });
 
   it("sem --strip-prefix, mantém o caminho", () => {
@@ -19,6 +26,14 @@ describe("parseCommandLine", () => {
     const { rewritePath } = proxyOptionsOf(["--target", "localhost:3000", "--strip-prefix", "/api"]);
 
     expect(rewritePath({ method: "GET", target: "/api/users", headers: new Map(), body: Buffer.alloc(0) }).target).toBe("/users");
+  });
+
+  it("sem --balance, distribui em rodízio", () => {
+    expect(proxyOptionsOf(["--target", "3000"]).strategy).toBe("round-robin");
+  });
+
+  it("lê a estratégia de balanceamento do --balance", () => {
+    expect(proxyOptionsOf(["--target", "3000", "--balance", "least-connections"]).strategy).toBe("least-connections");
   });
 
   it("sugere o --target quando o endereço vem sem ele", () => {
@@ -34,15 +49,22 @@ describe("parseCommandLine", () => {
 
   it.each([
     { scenario: "um --target sem endereço", args: ["--target"], message: "Falta o valor depois de --target" },
+    { scenario: "um segundo --target sem endereço", args: ["--target", "3000", "--target"], message: "Falta o valor depois de --target" },
     { scenario: "um --strip-prefix sem prefixo", args: ["--target", "3000", "--strip-prefix"], message: "Falta o valor depois de --strip-prefix" },
     { scenario: "um --strip-prefix sem --target", args: ["--strip-prefix", "/api"], message: "só vale para um backend" },
+    { scenario: "um --balance sem estratégia", args: ["--target", "3000", "--balance"], message: "Falta o valor depois de --balance" },
+    { scenario: "um --balance sem --target", args: ["--balance", "least-connections"], message: "O --balance só vale para um backend" },
+    { scenario: "uma estratégia desconhecida", args: ["--target", "3000", "--balance", "random"], message: 'desconhecida: "random"' },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
   ])("recusa $scenario", ({ args, message }) => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
   });
 
-  it("repassa a recusa de um endereço inválido", () => {
-    expect(parseCommandLine(["--target", "https://localhost:3000"]).ok).toBe(false);
+  it.each([
+    { scenario: "o único backend", args: ["--target", "https://localhost:3000"] },
+    { scenario: "um dos backends", args: ["--target", "3000", "--target", "https://localhost:3000"] },
+  ])("repassa a recusa do endereço inválido de $scenario", ({ args }) => {
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining('"https://localhost:3000"') });
   });
 });
 

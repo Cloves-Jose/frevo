@@ -50,6 +50,15 @@ npm run dev -- --target localhost:3000 --strip-prefix /api
 curl http://localhost:8080/api/users   # chega ao backend como /users
 ```
 
+Com mais de uma instância do backend, repita o `--target`: o frevo distribui as requisições entre elas, em rodízio. É o jeito de descobrir, na própria máquina, um estado guardado na memória de uma instância (sessão, cache) que as outras não veem:
+
+```bash
+npm run dev -- --target localhost:3000 --target localhost:3001
+npm run dev -- --target localhost:3000 --target localhost:3001 --balance least-connections
+```
+
+Com `--balance least-connections`, cada requisição vai para a instância com menos requisições em andamento, e uma instância lenta deixa de receber tráfego enquanto não responde. No empate, vale o rodízio. Uma instância fora do ar ainda recebe a sua vez e responde `502`; tirá-la do rodízio é papel dos health checks, a próxima etapa.
+
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
 O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `502` dizendo o que conferir; se ele ficar 30 s sem responder, `504`.
@@ -78,7 +87,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
   - [x] Leitura da resposta do backend: status line, cabeçalhos e corpo por `Content-Length`, `chunked` ou fechamento da conexão, com `502` para resposta truncada
   - [x] Envio da requisição ao backend, sem cabeçalhos *hop-by-hop*, com `--target localhost:3000` e erros `502`/`504` que explicam o que conferir
 - [x] Cabeçalhos `X-Forwarded-For`, `-Proto` e `-Host` e reescrita de caminho (`--strip-prefix`)
-- [ ] Load balancing (round-robin e least-connections)
+- [x] Load balancing (round-robin e least-connections), com `--target` repetido e `--balance`
 - [ ] Health checks
 - [ ] Rate limiting por IP (token bucket)
 - [ ] Limites e timeouts configuráveis, distinguindo erros do proxy (`502`, `503`, `504`) de erros do backend
