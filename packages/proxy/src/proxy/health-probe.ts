@@ -1,7 +1,7 @@
 import net from "node:net";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
-import { describeConnectionError, describeConnectTimeout } from "./backend-failure.js";
+import { describeConnectionError, describeConnectTimeout, type BackendFailure } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
 
 export interface ProbeSettings {
@@ -21,8 +21,8 @@ interface ProbeTarget {
     timeoutMs: number;
 }
 
-// Sucesso é o handshake completo; a falha traz o motivo, com as mesmas dicas dos erros de conexão do proxy.
-type ProbeResult = Result<void, string>;
+// Sucesso é o handshake completo; a falha traz o motivo, com as mesmas dicas e tipos dos erros de conexão do proxy.
+type ProbeResult = Result<void, BackendFailure>;
 
 // A sonda ativa: abre uma conexão TCP com cada backend e a fecha em seguida, sem enviar nada. O handshake completo
 // prova que há um processo ouvindo na porta; um RST (ECONNREFUSED), que não há. É ela que traz de volta ao rodízio
@@ -77,7 +77,7 @@ async function closingAfterward(socket: net.Socket, use: (socket: net.Socket) =>
 function waitForConnection(socket: net.Socket, target: ProbeTarget): Promise<ProbeResult> {
     return new Promise((settle) => {
         socket.once("connect", () => settle(succeed(undefined)));
-        socket.setTimeout(target.timeoutMs, () => settle(fail(describeConnectTimeout(target.backend, target.timeoutMs).message)));
-        socket.on("error", (error) => settle(fail(describeConnectionError(error, target.backend).message)));
+        socket.setTimeout(target.timeoutMs, () => settle(fail(describeConnectTimeout(target.backend, target.timeoutMs))));
+        socket.on("error", (error) => settle(fail(describeConnectionError(error, target.backend))));
     });
 }

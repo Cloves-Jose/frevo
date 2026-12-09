@@ -5,6 +5,7 @@ import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { HealthProbes, type ProbeSettings } from "../../src/proxy/health-probe.js";
 import { findUnusedPort, neverReply, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
+import { refusedBecause } from "../support/backend-outage.js";
 
 // Curtos para que o teste não espere os 2 s de produção.
 const FAST_PROBES: ProbeSettings = { intervalMs: 30, timeoutMs: 15 };
@@ -50,7 +51,7 @@ describe("HealthProbes", () => {
     backend = await startFakeBackend(neverReply);
     const address = localBackendAt(backend.port);
     const health = new BackendHealth([address]);
-    health.markDown(address, "O backend reiniciou");
+    health.markDown(address, refusedBecause("O backend reiniciou"));
     probes = new HealthProbes(health, FAST_PROBES);
 
     probes.start();
@@ -67,7 +68,7 @@ describe("HealthProbes", () => {
     probes.stop();
     await delay(SEVERAL_ROUNDS_MS);
 
-    health.markDown(address, "Marcado pelo teste");
+    health.markDown(address, refusedBecause("Marcado pelo teste"));
     await delay(SEVERAL_ROUNDS_MS);
 
     expect(health.listAvailable()).toEqual([]);

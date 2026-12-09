@@ -9,6 +9,7 @@ import {
   type LoadBalancer,
 } from "../../src/proxy/load-balancer.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
+import { refusedBecause } from "../support/backend-outage.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3000 };
 const SECOND: BackendAddress = { host: "localhost", port: 3001 };
@@ -79,14 +80,14 @@ describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s com u
 
   it("reveza só entre os backends de pé, sem dar duas vezes seguidas ao vizinho do que caiu", () => {
     const { balancer, health } = balance(strategy, [FIRST, SECOND, THIRD]);
-    health.markDown(SECOND, "recusou a conexão");
+    health.markDown(SECOND, refusedBecause("recusou a conexão"));
 
     expect(Array.from({ length: 4 }, () => acquireAndRelease(balancer))).toEqual([FIRST, THIRD, FIRST, THIRD]);
   });
 
   it("volta a emprestar o backend que voltou ao rodízio", () => {
     const { balancer, health } = balance(strategy, [FIRST, SECOND]);
-    health.markDown(FIRST, "recusou a conexão");
+    health.markDown(FIRST, refusedBecause("recusou a conexão"));
     health.markUp(FIRST);
 
     expect(Array.from({ length: 2 }, () => acquireAndRelease(balancer))).toEqual([FIRST, SECOND]);
@@ -94,8 +95,8 @@ describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s com u
 
   it("sem nenhum backend de pé, falha explicando por que cada um está fora", () => {
     const { balancer, health } = balance(strategy, [FIRST, SECOND]);
-    health.markDown(FIRST, "O backend em localhost:3000 recusou a conexão");
-    health.markDown(SECOND, "O backend em localhost:3001 recusou a conexão");
+    health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
+    health.markDown(SECOND, refusedBecause("O backend em localhost:3001 recusou a conexão"));
 
     expect(balancer.acquire()).toEqual({ ok: false, error: health.describeOutage() });
   });

@@ -15,6 +15,7 @@ import { readBodyStream } from "../support/response-body.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { settingsRecordingTo, TrafficLog } from "../support/traffic.js";
+import { refusedBecause } from "../support/backend-outage.js";
 
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
@@ -77,7 +78,7 @@ describe("o proxy no registro do tráfego", () => {
   it("relata o 503 como erro do proxy no caminho até o backend, sem nada enviado", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const settings = settingsFor(backend.port);
-    settings.health.listAll().forEach((address) => settings.health.markDown(address, "O backend caiu"));
+    settings.health.listAll().forEach((address) => settings.health.markDown(address, refusedBecause("O backend caiu")));
     const log = new TrafficLog();
 
     await recordingProxy(settings, log)(GET_USERS, BROWSER);
