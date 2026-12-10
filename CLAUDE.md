@@ -425,7 +425,10 @@ npm test           # Vitest, os testes de todos os pacotes
 npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um, e o steiger no painel
 npm run build      # compila o @frevo/events, o painel (para packages/proxy/dashboard-ui) e o proxy
 npm start          # roda o proxy compilado, com o painel em http://localhost:8081
+npm start -- --target localhost:3000  # o mesmo, como reverse proxy
 ```
+
+Para usar o frevo, `npm run build && npm start` (um processo só). Para desenvolver o proxy, `npm run dev`. Para desenvolver o painel, `npm run dev` e `npm run dev:dashboard` em dois terminais, abrindo a 5173: a 8081 serve o último build, que só muda com um novo `npm run build`.
 
 Os comandos rodam a partir da raiz; para um pacote só, use `--workspace` (ex.: `npm run typecheck --workspace @frevo/events`) ou rode dentro da pasta dele.
 
