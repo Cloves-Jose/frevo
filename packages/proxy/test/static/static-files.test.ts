@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HttpResponse } from "../../src/http/response.js";
 import type { RouteHandler } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { serveStaticFiles } from "../../src/static/static-files.js";
+import { isFileNotFound, serveFileInside, serveStaticFiles } from "../../src/static/static-files.js";
 import { ALL_BYTE_VALUES } from "../support/bytes.js";
 import { buildRequest } from "../support/http-request.js";
 import { expectStreamedBody, readStreamedBody } from "../support/response-body.js";
@@ -86,6 +86,12 @@ describe("serveStaticFiles", () => {
       { scenario: "arquivo usado como se fosse pasta", target: "/static/index.html/x" },
     ])("responde 404 para $scenario", async ({ target }) => {
       expect((await fetchFile(target)).status).toBe(STATUS_CODE.NOT_FOUND);
+    });
+
+    it("responde 404 quando a própria pasta pública não existe", async () => {
+      const response = await serveFileInside(path.join(baseDirectory, "never-built"), ["index.html"]);
+
+      expect(isFileNotFound(response)).toBe(true);
     });
   });
 
