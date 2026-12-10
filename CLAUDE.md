@@ -61,6 +61,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **2.3, backends e métricas:** tipos no `@frevo/events` (`BackendStatus`, `MetricsSample`, `DashboardConfiguration`) e o snapshot com `config`, `backends` e `metrics`; a saúde guarda o motivo da queda como frase (log e 503) e tipo da RFC 9209 (`BackendOutage`), desde quando cada backend está como está (relógio de parede, agora em `shared/clock.ts`) e avisa as transições (`watchTransitions`), e a sonda passa a falha inteira; o balanceador conta as requisições em andamento nas duas estratégias (`countInFlight`, base comum `LendingBalancer`: a base conta, e cada estratégia só escolhe); `BackendBoard` junta saúde e contagem no formato do evento; o evento `backend` sai só nas transições, com o motivo como código, guardado pelo endereço e reenviado na reconexão como as trocas; métricas numa janela de 60 s em baldes de 1 s (`TrafficMetrics`, mais um receptor dos eventos, ao lado do hub, por `recordToAll`): requisições por segundo divididas pelos segundos já passados (até 60), p50 e p95 do tempo até o primeiro byte (no máximo 1 000 latências por segundo; as contagens continuam exatas), 4xx e 5xx por origem da resposta (`backend`, `application`, `proxy`, `connection`), streams e túneis abertos, conexões de clientes (`trackOpenConnections`, sem as do painel) e requisições em andamento por backend; o evento `metrics` sai a cada 1 s, sem id do SSE (não é reenviado nem muda o `Last-Event-ID`), e só depois que a porta do dashboard abre; a reescrita de caminho e o limite de requisições carregam o que configuram (`strippedPrefix`, `limit`), descritos em `configuration.ts`; a escolha entre aplicação e proxy no `index.ts` devolve, num lugar só, o handler, os backends (`BackendSource`, `NO_BACKENDS` nas rotas da aplicação) e a configuração (`ServingMode`).
     - [x] **2.4, recusas da conexão:** toda recusa que recebe resposta (400, 408, 413, 431, 501, 505) vira uma troca com os dois eventos, com origem `connection`, salto `client-frevo` e o tipo `http_request_error` da RFC 9209 nos dois modos (o status diz qual caso); a conexão fechada sem resposta não é registrada; no evento, `request` passa a ser opcional e, na recusa, dá lugar ao `received` (a primeira linha, até 1 KiB e legível, mesmo sem ter terminado, e os bytes recebidos); a troca conta desde o primeiro byte da requisição; a conexão entrega a recusa a quem a criou (`RefusalHandler`, injetado como o handler, com `RESPOND_TO_REFUSAL` como padrão), com o erro, os bytes, o endereço e a espera, medida pelo prazo da requisição, agora um objeto (`RequestDeadline`, iniciado e nunca renovado, com relógio injetado); `createHttpServer` recebe as opções da conexão num objeto; decoradores da recusa: `recordRefusals` (no `traffic/`, com um `X-Request-Id` sempre novo) e `markRefusalsAsProxy` (no `proxy/`, com o `Proxy-Status`), escolhidos no `ServingMode`; ids das trocas numa sequência compartilhada pelo handler e pelas recusas (`createExchangeIds`, em `TrafficSettings`), para uma não substituir a outra no painel, e `recordSafely` reaproveitado; as recusas contam em `errors.connection` nas métricas.
     - [x] **2.5, logs estruturados e correlacionados:** um `Logger` em `shared/` (`log-entry.ts`, `log-formats.ts`, `logger.ts`), injetado pelas configurações de cada módulo, com os níveis `debug`, `info`, `warn` e `error` e os dados em campos; dois formatos: texto para o terminal (horário local, nível, mensagem e `req=` com o requestId; avisos e erros no stderr) e JSON Lines com `--log-format json` (`time`, `level`, `msg` e os campos, tudo no stdout); `--log-level` com `info` como padrão; as duas opções valem nos dois modos; uma linha de acesso por troca, gerada do evento `finished` (`AccessLog`, mais um receptor ao lado do hub e das métricas), com método e alvo (ou a primeira linha de uma recusa), status, erro e salto, duração, bytes (ou os de cada sentido de um túnel) e backend, aviso para a troca que falhou ou terminou em 4xx e 5xx; a conexão deixa de logar a linha da requisição (o id ainda não existia), e abertura, fechamento, erros de socket e recusas descem para o `debug`; a explicação de um 502, 503, 504 ou 429 vai ao log com o requestId (`withFields`, `scopeLoggerTo`); o `500` da falha do handler sai do `recordTraffic`, com o `X-Request-Id` na resposta e o erro no log com o requestId e o stack trace (a falha vira uma troca com os dois eventos, e o `describeFailure` sai); a conexão só responde 500 ao handler sem registro (o do dashboard), com a mesma `INTERNAL_ERROR_RESPONSE`; sem cabeçalhos nem corpo no log; a saúde dos backends recebe relógio e logger juntos (`HealthEnvironment`) e o limitador recebe o logger com o handler; a mensagem de uso da CLI continua no `console`, antes de o logger existir; `combineNamedResults` corrigido, que tipava todo valor como `never`. Com isso, a Parte 2 está completa.
+  - [ ] **Parte 3, painel:**
+    - [x] **3.1, projeto e conexão com a API:** pacote `packages/dashboard` (`@frevo/dashboard`, privado) com React 19, Vite e TypeScript estrito (DOM, sem os tipos do Node), dependendo só do `@frevo/events`, lido pela fonte; sem bibliotecas de componentes, estilo, rotas ou estado; Feature-Sliced Design enxuto, só com as camadas que já têm conteúdo (`app`, `entities/traffic`, `shared/api`), checado pelo steiger no `typecheck` (`--fail-on-warnings`); no desenvolvimento, o Vite na `localhost:5173` repassa `/api` à 8081 (uma origem só, sem CORS, com o `Host` local; `npm run dev:dashboard`); transporte em `shared/api` com o `fetch` e o `EventSource` injetados (`DashboardTransport`), cada evento do stream como uma mensagem tipada pelo nome (trocas e backends com a posição; métricas sem ela) e o erro do `EventSource` separado em interrupção (ele reconecta) e fechamento (ele desistiu); modelo puro em `entities/traffic` (o estado vem do snapshot, e cada evento o substitui por um novo, escolhido num mapa pelo nome; trocas pelo id, na ordem de chegada, até as últimas 500, `RETAINED_EXCHANGES`, agora no contrato do `@frevo/events`; backends pelo endereço; métricas inteiras); `TrafficConnection` carrega o snapshot, segue o stream a partir dele, avisa quem assina e mostra a conexão (`connecting`, `live`, `reconnecting`); uma posição que não avança vem de um frevo reiniciado e recarrega o snapshot; o `EventSource` que desiste ou o snapshot que falha tentam de novo em 2 s; para e recomeça (StrictMode); as telas leem o tráfego pelo `useTrafficState` (`useSyncExternalStore`), com a conexão aberta uma vez pelo `TrafficProvider` (segmento `app/traffic`); o `App` é só a casca, sem telas, que o autor projeta. Ficam para as telas: servir o build pela 8081, mascarar os cabeçalhos sensíveis e o catálogo das mensagens educativas.
 
 ## Escopo da v1
 
@@ -80,7 +82,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
-9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados (feitos), painel React numa porta própria com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
+9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD) e a conexão dele com a API (feitos), telas do painel com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
@@ -138,15 +140,16 @@ frevo/
     │   └── src/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
     │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest)
-    │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos, snapshot, nomes dos eventos do stream e o ?since
+    │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos, snapshot, nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
     │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda e requisições em andamento
     │       ├── metrics.ts      as métricas de cada segundo (MetricsSample): taxa, latência, erros por origem e o que está aberto
     │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho e, no proxy, backends, estratégia, prefixo, limite e prazos
     │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), inclusive o http_request_error das recusas da conexão, escritos no Proxy-Status e usados pelo painel
-    └── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
+    ├── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
+    └── dashboard/       @frevo/dashboard: o painel em React, privado, com DOM e sem Node (mapa abaixo)
 ```
 
-- **Dependências entre pacotes:** `proxy → events`; o dashboard e o analisador, quando vierem, também só dependem do `events`. O `events` não depende de nenhum, e o proxy nunca importa o dashboard: ele só serve a pasta do build.
+- **Dependências entre pacotes:** `proxy → events` e `dashboard → events`; o analisador, quando vier, também só depende do `events`. O `events` não depende de nenhum, e o proxy nunca importa o dashboard: ele só serve a pasta do build.
 - **Fronteiras:** imports entre pacotes sempre pelo nome (`@frevo/events`), nunca por caminho relativo; cada pacote expõe só a sua entrada pública (`exports`); cada `tsconfig` declara o ambiente do pacote (`events` sem Node nem DOM, `proxy` com Node, o dashboard com DOM).
 - **Fonte × build:** nos testes, na verificação de tipos e no `npm run dev`, os pacotes se leem pela fonte (*condition* `@frevo/source`, no `exports`, no `tsconfig.json` e no `vitest.config.ts`); no build e em produção, pelo `dist/` de cada um.
 - Um pacote novo precisa de justificativa, como uma pasta nova.
@@ -279,6 +282,46 @@ public/                  arquivos servidos em /static/* pelas rotas da aplicaç�
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
+### Pacote do dashboard (`packages/dashboard`)
+
+Os caminhos abaixo são relativos a `packages/dashboard`. O painel segue o Feature-Sliced Design (FSD 2.1), checado pelo steiger: camadas `app` → `pages` → `widgets` → `features` → `entities` → `shared`, cada uma importando só as de baixo; dentro de uma camada, fatias (`entities/traffic`) que não importam umas às outras; em cada fatia, segmentos nomeados pelo propósito (`model`, `api`, `ui`, `lib`, `config`); e quem está fora de uma fatia só importa a entrada pública dela (`index.ts`). Só existem as camadas que já têm conteúdo: `pages`, `widgets` e `features` chegam com as telas.
+
+```
+index.html             a página que o Vite serve, com o #root
+vite.config.ts         React, o @frevo/events pela fonte e, no desenvolvimento, /api repassado à 8081
+vitest.config.ts       os testes do painel, no ambiente do Node
+steiger.config.ts      as regras do FSD (recommended)
+src/
+├── app/               a inicialização: o que vale para o painel inteiro
+│   ├── main.tsx       monta o App no #root, em StrictMode
+│   ├── App.tsx        a casca do painel, onde as telas vão entrar
+│   └── traffic/
+│       └── TrafficProvider.tsx  abre a conexão com o servidor do dashboard uma vez e a entrega às telas
+├── entities/
+│   └── traffic/       o tráfego do frevo como o painel o mostra
+│       ├── index.ts   a entrada pública da fatia
+│       └── model/
+│           ├── traffic-state.ts       TrafficState: o estado da conexão e o tráfego (configuração, backends, métricas, trocas e a última posição), lido do snapshot
+│           ├── stream-messages.ts     applyStreamMessage: o tráfego depois de um evento do stream, escolhido num mapa pelo nome; e o evento de um frevo reiniciado
+│           ├── traffic-connection.ts  TrafficConnection: o snapshot, o stream a partir dele, as novas tentativas e quem assina; para e recomeça
+│           └── traffic-context.ts     useTrafficState: o tráfego mais novo para os componentes, pelo useSyncExternalStore
+└── shared/
+    └── api/           o transporte até o servidor do dashboard
+        ├── index.ts
+        └── dashboard-api.ts  fetch do snapshot e o EventSource do stream, injetados (DashboardTransport), com cada evento lido como uma mensagem tipada
+
+test/                  espelha src/
+├── support/
+│   ├── fake-event-source.ts  FakeEventSource, que o teste abre, alimenta, interrompe e fecha, e EventSources, que guarda os abertos
+│   └── traffic-snapshot.ts   snapshot, troca, backend e métricas prontos
+├── shared/api/        o transporte com o fetch e o EventSource falsos
+└── entities/traffic/model/  o modelo e a conexão, com relógio falso para as novas tentativas
+```
+
+- Componentes React em arquivos `.tsx` com o nome do componente (`App.tsx`, `TrafficProvider.tsx`); o resto segue o padrão do projeto (`kebab-case.ts`).
+- O modelo e o transporte não dependem do React (só o `traffic-context.ts`), e os testes rodam no Node, sem DOM.
+- As regras de código valem igual; num componente, o JSX conta como as instruções da função.
+
 ## Padrões de código
 
 As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítulo ou a heurística do cap. 17.
@@ -373,9 +416,10 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação; API do dashboard na 8081), lendo os outros pacotes pela fonte
 npm run dev -- --target localhost:3000  # reverse proxy para o backend em localhost:3000
 npm run dev -- --log-format json --log-level debug  # log em JSON Lines, com o detalhe de cada conexão
+npm run dev:dashboard  # Vite do painel em localhost:5173, com /api repassado à 8081 (rode junto com o npm run dev)
 npm test           # Vitest, os testes de todos os pacotes
-npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um
-npm run build      # compila o @frevo/events e depois o proxy, cada um para o seu dist/
+npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um, e o steiger no painel
+npm run build      # compila o @frevo/events, o painel e o proxy, cada um para o seu dist/
 npm start          # roda o proxy compilado
 ```
 

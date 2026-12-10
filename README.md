@@ -16,12 +16,13 @@ Requisitos: Node.js 22 ou superior.
 npm install
 npm run dev        # servidor em http://localhost:8080 com recarregamento automático
 npm run dev -- --target localhost:3000   # reverse proxy: encaminha tudo para o backend em localhost:3000
+npm run dev:dashboard   # o painel em http://localhost:5173 (junto com o npm run dev; ainda sem telas)
 npm test           # testes unitários e de integração (Vitest)
 npm run build      # compila os pacotes, cada um para o seu dist/
 npm start          # roda a versão compilada
 ```
 
-O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), e o formato dos eventos de tráfego, compartilhado com o dashboard que está por vir, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
+O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React e Vite, organizado pelo Feature-Sliced Design) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
 
 Teste com requisições reais:
 
@@ -109,7 +110,7 @@ Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`
 npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
 ```
 
-O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel ainda está por vir, mas a API dele já responde:
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel já se conecta a ela (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), mas as telas ainda estão por vir; a API responde desde já:
 
 ```bash
 curl http://127.0.0.1:8081/api/snapshot             # configuração, backends, métricas e as últimas 500 trocas, em JSON
@@ -158,7 +159,8 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Recusas da conexão (`400`, `408`, `413`, `431`, `501`, `505`) registradas como trocas, com `Proxy-Status` no modo proxy
 - [x] Logs estruturados correlacionados pelo `X-Request-Id`, em texto ou JSON Lines, com níveis
 - [x] Métricas: conexões ativas, req/s, latência, estado dos backends, servidas pela API do dashboard
-- [ ] Painel web com atualização via WebSocket/SSE
+- [x] Projeto do painel (React, Vite e Feature-Sliced Design) conectado à API: snapshot, stream de eventos e reconexão
+- [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
 **Fase 4 — Paridade com produção**
