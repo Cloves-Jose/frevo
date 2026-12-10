@@ -1,9 +1,10 @@
 import { BACKEND_STATE, RESPONSE_ORIGIN, STREAM_EVENT } from "@frevo/events";
 import net from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js";
-import { createDashboardHandler, startDashboard } from "../../src/dashboard/dashboard-server.js";
+import { createDashboardHandler, startDashboard, type DashboardSettings } from "../../src/dashboard/dashboard-server.js";
+import { DASHBOARD_UI_MISSING_HINT } from "../../src/dashboard/dashboard-ui.js";
 import { TrafficHub, type StreamMessage } from "../../src/dashboard/traffic-hub.js";
 import { route } from "../../src/router.js";
 import { RESPOND_TO_REFUSAL } from "../../src/http/refusal.js";
@@ -12,6 +13,7 @@ import { recordRefusals } from "../../src/traffic/refusal-recording.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
+import { DashboardUiFixture } from "../support/dashboard-ui.js";
 import { HOST } from "../support/http-request.js";
 import { LogBook } from "../support/log-book.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
@@ -23,15 +25,34 @@ const SHORT_METRICS_INTERVAL_MS = 10;
 const SEVERAL_INTERVALS_MS = 60;
 
 const servers: net.Server[] = [];
+let ui: DashboardUiFixture;
+
+beforeAll(async () => {
+  ui = await DashboardUiFixture.create();
+});
+
+afterAll(async () => {
+  await ui.remove();
+});
 
 async function start(server: net.Server): Promise<number> {
   servers.push(server);
   return listenOnFreePort(server);
 }
 
-// O dashboard como o frevo o sobe, numa porta livre e com as métricas a cada 10 ms.
-async function startDashboardOnFreePort(sources: DashboardSources): Promise<number> {
-  const dashboard = startDashboard(sources, { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger: new LogBook() });
+// O dashboard como o frevo o sobe, numa porta livre, com as métricas a cada 10 ms e o build de exemplo.
+function settingsFor(overrides: Partial<DashboardSettings> = {}): DashboardSettings {
+  return {
+    port: ANY_FREE_PORT,
+    metricsIntervalMs: SHORT_METRICS_INTERVAL_MS,
+    uiDirectory: ui.builtDirectory,
+    logger: new LogBook(),
+    ...overrides,
+  };
+}
+
+async function startDashboardOnFreePort(sources: DashboardSources, settings = settingsFor()): Promise<number> {
+  const dashboard = startDashboard(sources, settings);
   servers.push(dashboard);
   await new Promise((resolve) => dashboard.once("listening", resolve));
   return (dashboard.address() as net.AddressInfo).port;
@@ -116,7 +137,7 @@ describe("servidor do dashboard", () => {
     const busyPort = await start(net.createServer());
     const logger = new LogBook();
 
-    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: busyPort, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger });
+    const dashboard = startDashboard(sourcesFor(new TrafficHub()), settingsFor({ port: busyPort, logger }));
     await new Promise((resolve) => dashboard.once("error", resolve));
 
     expect(logger.last()).toMatchObject({ level: "warn", message: expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`) });
@@ -124,12 +145,26 @@ describe("servidor do dashboard", () => {
 
   it("escreve as conexões do painel no logger escolhido", async () => {
     const logger = new LogBook();
-    const dashboard = startDashboard(sourcesFor(new TrafficHub()), { port: ANY_FREE_PORT, metricsIntervalMs: SHORT_METRICS_INTERVAL_MS, logger });
-    servers.push(dashboard);
-    await new Promise((resolve) => dashboard.once("listening", resolve));
+    const port = await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ logger }));
 
-    await sendRaw((dashboard.address() as net.AddressInfo).port, Buffer.from(`GET /api/snapshot HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
+    await sendRaw(port, Buffer.from(`GET /api/snapshot HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
 
     expect(logger.at("debug").map(({ message }) => message)).toContainEqual(expect.stringContaining("Nova conexão de"));
+  });
+
+  it("anuncia o endereço do painel compilado", async () => {
+    const logger = new LogBook();
+
+    const port = await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ logger }));
+
+    expect(logger.at("info").map(({ message }) => message)).toContain(`Dashboard em http://localhost:${port}`);
+  });
+
+  it("anuncia só a API, e como compilar o painel, quando ele não foi compilado", async () => {
+    const logger = new LogBook();
+
+    await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ uiDirectory: ui.unbuiltDirectory, logger }));
+
+    expect(logger.at("info").map(({ message }) => message)).toContainEqual(expect.stringContaining(DASHBOARD_UI_MISSING_HINT));
   });
 });
