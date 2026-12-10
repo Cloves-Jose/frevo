@@ -12,7 +12,7 @@
   "scripts": {
     "dev": "npm run dev --workspace frevo --",
     "dev:dashboard": "npm run dev --workspace @frevo/dashboard",
-    "build": "npm run build --workspace @frevo/events && npm run build --workspace @frevo/dashboard && npm run build --workspace frevo",
+    "build": "npm run build --workspace @frevo/events && npm run build --workspace @frevo/dashboard -- --outDir ../proxy/dashboard-ui --emptyOutDir && npm run build --workspace frevo",
     "start": "npm run start --workspace frevo --",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",
