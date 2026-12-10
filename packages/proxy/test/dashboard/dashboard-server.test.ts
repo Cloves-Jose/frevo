@@ -13,7 +13,7 @@ import { recordRefusals } from "../../src/traffic/refusal-recording.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
-import { DashboardUiFixture } from "../support/dashboard-ui.js";
+import { BUILT_PAGE, DashboardUiFixture } from "../support/dashboard-ui.js";
 import { HOST } from "../support/http-request.js";
 import { LogBook } from "../support/log-book.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
@@ -150,6 +150,14 @@ describe("servidor do dashboard", () => {
     await sendRaw(port, Buffer.from(`GET /api/snapshot HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
 
     expect(logger.at("debug").map(({ message }) => message)).toContainEqual(expect.stringContaining("Nova conexão de"));
+  });
+
+  it("entrega o painel da pasta configurada", async () => {
+    const port = await startDashboardOnFreePort(sourcesFor(new TrafficHub()));
+
+    const received = await sendRaw(port, Buffer.from(`GET / HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
+
+    expect(received).toContain(BUILT_PAGE);
   });
 
   it("anuncia o endereço do painel compilado", async () => {
