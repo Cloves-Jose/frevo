@@ -24,6 +24,10 @@ export type StreamEventName = (typeof STREAM_EVENT)[keyof typeof STREAM_EVENT];
 // continuar depois do snapshot, para não perder o que aconteceu entre as duas chamadas.
 export const SINCE_PARAM = "since";
 
+// Quantas trocas o servidor guarda e o painel mostra: as últimas 500 bastam para a tela de tráfego ao vivo e cabem na
+// memória sem pensar nisso. O painel guarda as mesmas, para não perder nem acumular mais que o snapshot traria.
+export const RETAINED_EXCHANGES = 500;
+
 // O que o painel recebe ao abrir: a configuração, os backends, as métricas do momento, as trocas recentes (o estado
 // mais novo de cada uma, na ordem em que chegaram) e a posição do último evento, de onde o stream continua.
 export interface TrafficSnapshot {
