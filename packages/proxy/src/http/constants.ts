@@ -21,6 +21,7 @@ export const HEADER = {
     CONNECTION: "connection",
     CONTENT_DISPOSITION: "content-disposition",
     CONTENT_LENGTH: "content-length",
+    CONTENT_SECURITY_POLICY: "content-security-policy",
     CONTENT_TYPE: "content-type",
     EXPECT: "expect",
     HOST: "host",
@@ -38,6 +39,11 @@ export const HEADER = {
     X_FORWARDED_PREFIX: "x-forwarded-prefix",
     X_FORWARDED_PROTO: "x-forwarded-proto",
     X_REQUEST_ID: "x-request-id",
+} as const;
+
+// RFC 9111 §5.2.2.4: no-cache guarda a resposta, mas a revalida com o servidor antes de cada uso.
+export const CACHE_DIRECTIVE = {
+    NO_CACHE: "no-cache",
 } as const;
 
 export const CONNECTION_OPTION = {

@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# o build do painel, que o npm run build grava dentro do pacote do proxy
+packages/proxy/dashboard-ui/
 coverage/
 *.log
 .env

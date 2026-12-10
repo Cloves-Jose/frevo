@@ -34,10 +34,15 @@ const FILE_NOT_FOUND: HttpResponse = { status: STATUS_CODE.NOT_FOUND, body: "Arq
 
 export function serveStaticFiles(options: StaticFilesOptions): RouteHandler {
     const mountDepth = splitPathSegments(options.mountPath).length;
-    return (request) => serveFile(options.rootDirectory, request.pathSegments.slice(mountDepth));
+    return (request) => serveFileInside(options.rootDirectory, request.pathSegments.slice(mountDepth));
 }
 
-async function serveFile(rootDirectory: string, segments: string[]): Promise<HttpResponse> {
+export function isFileNotFound(response: HttpResponse): boolean {
+    return response === FILE_NOT_FOUND;
+}
+
+// O arquivo apontado pelos segmentos, relativos à pasta raiz, ou o 404 se ele não existir ou estiver fora dela.
+export async function serveFileInside(rootDirectory: string, segments: readonly string[]): Promise<HttpResponse> {
     const filePath = await resolveInsideRoot(rootDirectory, segments);
     if (!filePath.ok) {
         return FILE_NOT_FOUND;
@@ -53,12 +58,20 @@ async function serveFile(rootDirectory: string, segments: string[]): Promise<Htt
 
 // Path traversal: segmentos como ".." ou "a\b" podem apontar para fora da pasta pública. Em vez de prever
 // cada truque, resolve-se o caminho real (seguindo atalhos e links) e confere-se que ele continua dentro dela.
-async function resolveInsideRoot(rootDirectory: string, segments: string[]): Promise<Result<string, PathRefusal>> {
+async function resolveInsideRoot(rootDirectory: string, segments: readonly string[]): Promise<Result<string, PathRefusal>> {
     if (segments.some(isUnservableSegment)) {
         return fail(PATH_REFUSAL.UNSERVABLE_SEGMENT);
     }
 
-    const realRoot = await realpath(rootDirectory);
+    // A pasta raiz pode não existir, como o build do painel antes do npm run build: nada dentro dela existe.
+    const realRoot = await realpathIfExists(rootDirectory);
+    if (realRoot === undefined) {
+        return fail(PATH_REFUSAL.MISSING);
+    }
+    return resolveInsideRealRoot(realRoot, segments);
+}
+
+async function resolveInsideRealRoot(realRoot: string, segments: readonly string[]): Promise<Result<string, PathRefusal>> {
     const realFile = await realpathIfExists(path.resolve(realRoot, ...segments));
     if (realFile === undefined) {
         return fail(PATH_REFUSAL.MISSING);

@@ -1,5 +1,5 @@
 import { DASHBOARD_PATH, SINCE_PARAM, type ExchangeEvent } from "@frevo/events";
-import { HEADER, LF, METHOD } from "../http/constants.js";
+import { CACHE_DIRECTIVE, HEADER, LF, METHOD } from "../http/constants.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HttpResponse } from "../http/response.js";
 import { createRouter, type Router } from "../http/routing.js";
@@ -7,27 +7,32 @@ import { EVENT_STREAM_CONTENT_TYPE } from "../http/server-sent-events.js";
 import { STATUS_CODE } from "../http/status.js";
 import { DEFAULT_SUBSCRIBER_BUFFER_BYTES, EventSubscription } from "./event-stream.js";
 import { buildSnapshot, type DashboardSources } from "./dashboard-sources.js";
+import { createDashboardUiRoutes, DASHBOARD_UI_DIRECTORY } from "./dashboard-ui.js";
 import type { TrafficHub } from "./traffic-hub.js";
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
 // JSON Lines (jsonlines.org): um evento por linha, o formato aberto que outras ferramentas leem aos poucos.
 const JSON_LINES_CONTENT_TYPE = "application/x-ndjson; charset=utf-8";
 const EXPORT_DISPOSITION = 'attachment; filename="frevo-traffic.jsonl"';
-// WHATWG HTML §9.2: um stream de eventos não deve ser guardado em cache por quem estiver no caminho.
-const NO_CACHE = "no-cache";
 const STREAM_POSITION_PATTERN = /^\d+$/;
 
 export interface DashboardRoutesOptions {
     subscriberBufferBytes: number;
+    // A pasta do build do painel, servida depois da API.
+    uiDirectory: string;
 }
 
-export const DEFAULT_DASHBOARD_ROUTES_OPTIONS: DashboardRoutesOptions = { subscriberBufferBytes: DEFAULT_SUBSCRIBER_BUFFER_BYTES };
+export const DEFAULT_DASHBOARD_ROUTES_OPTIONS: DashboardRoutesOptions = {
+    subscriberBufferBytes: DEFAULT_SUBSCRIBER_BUFFER_BYTES,
+    uiDirectory: DASHBOARD_UI_DIRECTORY,
+};
 
 export function createDashboardRoutes(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): Router {
     return createRouter([
         { method: METHOD.GET, path: DASHBOARD_PATH.SNAPSHOT, handle: () => serveSnapshot(sources) },
         { method: METHOD.GET, path: DASHBOARD_PATH.EVENTS, handle: (request) => streamEvents(sources.traffic, { request, options }) },
         { method: METHOD.GET, path: DASHBOARD_PATH.TRAFFIC_EXPORT, handle: () => exportTraffic(sources.traffic) },
+        ...createDashboardUiRoutes(options.uiDirectory),
     ]);
 }
 
@@ -46,7 +51,8 @@ function streamEvents(hub: TrafficHub, { request, options }: EventsRequest): Htt
         status: STATUS_CODE.OK,
         headers: new Map([
             [HEADER.CONTENT_TYPE, EVENT_STREAM_CONTENT_TYPE],
-            [HEADER.CACHE_CONTROL, NO_CACHE],
+            // WHATWG HTML §9.2: um stream de eventos não deve ser guardado em cache por quem estiver no caminho.
+            [HEADER.CACHE_CONTROL, CACHE_DIRECTIVE.NO_CACHE],
         ]),
         body: new EventSubscription(hub, { after, bufferBytes: options.subscriberBufferBytes }),
     };

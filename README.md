@@ -19,7 +19,7 @@ npm run dev -- --target localhost:3000   # reverse proxy: encaminha tudo para o 
 npm run dev:dashboard   # o painel em http://localhost:5173 (junto com o npm run dev; ainda sem telas)
 npm test           # testes unitários e de integração (Vitest)
 npm run build      # compila os pacotes, cada um para o seu dist/
-npm start          # roda a versão compilada
+npm start          # roda a versão compilada, com o painel em http://localhost:8081
 ```
 
 O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React e Vite, organizado pelo Feature-Sliced Design) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
@@ -110,7 +110,7 @@ Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`
 npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
 ```
 
-O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. O painel já se conecta a ela (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), mas as telas ainda estão por vir; a API responde desde já:
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), mas as telas ainda estão por vir. A API responde desde já:
 
 ```bash
 curl http://127.0.0.1:8081/api/snapshot             # configuração, backends, métricas e as últimas 500 trocas, em JSON
@@ -160,6 +160,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Logs estruturados correlacionados pelo `X-Request-Id`, em texto ou JSON Lines, com níveis
 - [x] Métricas: conexões ativas, req/s, latência, estado dos backends, servidas pela API do dashboard
 - [x] Projeto do painel (React, Vite e Feature-Sliced Design) conectado à API: snapshot, stream de eventos e reconexão
+- [x] Painel compilado servido pelo próprio frevo na porta 8081, com uma política de segurança de conteúdo (CSP)
 - [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
