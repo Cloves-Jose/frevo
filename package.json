@@ -1,7 +1,7 @@
 {
   "name": "frevo-monorepo",
   "private": true,
-  "description": "Monorepo do frevo: o proxy (pacote frevo) e, a partir da Fase 3, o formato dos eventos e o dashboard.",
+  "description": "Monorepo do frevo: o proxy (pacote frevo), o formato dos eventos (@frevo/events) e o painel (@frevo/dashboard).",
   "type": "module",
   "workspaces": [
     "packages/*"
@@ -11,7 +11,8 @@
   },
   "scripts": {
     "dev": "npm run dev --workspace frevo --",
-    "build": "npm run build --workspace @frevo/events && npm run build --workspace frevo",
+    "dev:dashboard": "npm run dev --workspace @frevo/dashboard",
+    "build": "npm run build --workspace @frevo/events && npm run build --workspace @frevo/dashboard && npm run build --workspace frevo",
     "start": "npm run start --workspace frevo --",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "vitest run",

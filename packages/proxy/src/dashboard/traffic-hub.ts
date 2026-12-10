@@ -1,8 +1,6 @@
-import { STREAM_EVENT, type BackendStatus, type ExchangeEvent, type MetricsSample } from "@frevo/events";
+import { RETAINED_EXCHANGES, STREAM_EVENT, type BackendStatus, type ExchangeEvent, type MetricsSample } from "@frevo/events";
 import type { TrafficRecorder } from "../traffic/traffic-settings.js";
 
-// Decisão do dashboard: as últimas 500 trocas bastam para a tela de tráfego ao vivo e cabem na memória sem pensar nisso.
-const RETAINED_EXCHANGES = 500;
 // Nenhum evento ainda: o primeiro recebe a posição 1.
 const STREAM_START = 0;
 
