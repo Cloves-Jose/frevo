@@ -14,13 +14,36 @@ Requisitos: Node.js 22 ou superior.
 
 ```bash
 npm install
-npm run dev        # servidor em http://localhost:8080 com recarregamento automático
-npm run dev -- --target localhost:3000   # reverse proxy: encaminha tudo para o backend em localhost:3000
-npm run dev:dashboard   # o painel em http://localhost:5173 (junto com o npm run dev; ainda sem telas)
 npm test           # testes unitários e de integração (Vitest)
-npm run build      # compila os pacotes, cada um para o seu dist/
-npm start          # roda a versão compilada, com o painel em http://localhost:8081
 ```
+
+Há três jeitos de rodar, conforme o que você vai fazer:
+
+**Para usar o frevo**, um processo só, com o proxy na 8080 e a API e o painel na 8081:
+
+```bash
+npm run build      # compila o formato dos eventos, o painel e o proxy (de novo só quando o código muda)
+npm start          # servidor em http://localhost:8080, painel em http://localhost:8081
+npm start -- --target localhost:3000   # reverse proxy: encaminha tudo para o backend em localhost:3000
+```
+
+**Para desenvolver o proxy**, pela fonte, reiniciando a cada mudança no código:
+
+```bash
+npm run dev        # servidor em http://localhost:8080
+npm run dev -- --target localhost:3000
+```
+
+A 8081 serve o painel do último `npm run build`; sem build, só a API responde, e a página explica como compilar.
+
+**Para desenvolver o painel**, em dois terminais:
+
+```bash
+npm run dev            # terminal 1: o frevo, com a API na 8081
+npm run dev:dashboard  # terminal 2: o painel em http://localhost:5173, recarregado a cada mudança
+```
+
+Abra a **5173**: ela repassa `/api` à 8081 e mostra o código que você está editando. A 8081 continua com o último build.
 
 O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React e Vite, organizado pelo Feature-Sliced Design) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
 
