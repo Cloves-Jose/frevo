@@ -87,7 +87,7 @@ function ExpansionToggle({ onToggle }: { onToggle: () => void }) {
 
 function ItemList({ items }: { items: readonly SidebarItem[] }) {
     return (
-        <ul className="mt-5 flex h-[calc(100%-10rem)] flex-col gap-2 overflow-x-hidden overflow-y-auto">
+        <ul className="flex h-[calc(100%-10rem)] flex-col gap-2 overflow-x-hidden overflow-y-auto pt-5">
             {items.map((item) => (
                 <li key={item.path}>
                     <SidebarLink item={item} />
