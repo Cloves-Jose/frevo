@@ -1,39 +1,11 @@
-import { STREAM_EVENT, type TrafficSnapshot } from "@frevo/events";
+import { STREAM_EVENT } from "@frevo/events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CONNECTION_STATUS, RESYNC_DELAY_MS, TrafficConnection } from "../../../../src/entities/traffic";
-import { createDashboardApi } from "../../../../src/shared/api";
-import { EventSources } from "../../../support/fake-event-source";
+import { CONNECTION_STATUS, RESYNC_DELAY_MS } from "../../../../src/entities/traffic";
+import { FakeDashboard, FIRST_SNAPSHOT } from "../../../support/fake-dashboard";
 import { buildExchange, buildMetrics, buildSnapshot } from "../../../support/traffic-snapshot";
 
-const FIRST_SNAPSHOT = buildSnapshot({ exchanges: [buildExchange("1")], lastEventId: "5" });
 const RESTARTED_SNAPSHOT = buildSnapshot({ exchanges: [buildExchange("a")], lastEventId: "1" });
-
-// O servidor do dashboard visto pela conexão: snapshots que o teste enfileira e o stream pelo EventSource falso.
-class FakeDashboard {
-  readonly sources = new EventSources();
-  readonly fetchSnapshot = vi.fn<() => Promise<TrafficSnapshot>>(async () => FIRST_SNAPSHOT);
-  readonly connection = new TrafficConnection({
-    fetchSnapshot: this.fetchSnapshot,
-    openStream: createDashboardApi({ fetch: () => Promise.reject(new Error("sem fetch")), openEventSource: this.sources.open }).openStream,
-  });
-
-  respondNext(snapshot: TrafficSnapshot): void {
-    this.fetchSnapshot.mockResolvedValueOnce(snapshot);
-  }
-
-  failNext(): void {
-    this.fetchSnapshot.mockRejectedValueOnce(new Error("frevo fora do ar"));
-  }
-
-  stream() {
-    return this.sources.latest();
-  }
-
-  state() {
-    return this.connection.getState();
-  }
-}
 
 // Deixa as promessas resolvidas seguirem, sem andar o relógio.
 const settle = () => vi.advanceTimersByTimeAsync(0);
