@@ -3,11 +3,14 @@ import type { DashboardConfiguration } from "./configuration.js";
 import type { ExchangeEvent } from "./exchange.js";
 import type { MetricsSample } from "./metrics.js";
 
+// O primeiro segmento de todo caminho da API: o resto do servidor do dashboard é o painel.
+export const DASHBOARD_API_SEGMENT = "api";
+
 // Os caminhos que o servidor do dashboard atende e que o painel chama.
 export const DASHBOARD_PATH = {
-    SNAPSHOT: "/api/snapshot",
-    EVENTS: "/api/events",
-    TRAFFIC_EXPORT: "/api/traffic.jsonl",
+    SNAPSHOT: `/${DASHBOARD_API_SEGMENT}/snapshot`,
+    EVENTS: `/${DASHBOARD_API_SEGMENT}/events`,
+    TRAFFIC_EXPORT: `/${DASHBOARD_API_SEGMENT}/traffic.jsonl`,
 } as const;
 
 // O nome de cada tipo de evento no stream (o campo "event" do SSE). As trocas e os backends têm id e são reenviados

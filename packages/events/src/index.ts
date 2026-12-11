@@ -39,6 +39,14 @@ export {
     type TunnelCloser,
     type TunnelTotals,
 } from "./exchange.js";
-export { DASHBOARD_PATH, RETAINED_EXCHANGES, SINCE_PARAM, STREAM_EVENT, type StreamEventName, type TrafficSnapshot } from "./dashboard-api.js";
+export {
+    DASHBOARD_API_SEGMENT,
+    DASHBOARD_PATH,
+    RETAINED_EXCHANGES,
+    SINCE_PARAM,
+    STREAM_EVENT,
+    type StreamEventName,
+    type TrafficSnapshot,
+} from "./dashboard-api.js";
 export { type ErrorCounts, type LatencyPercentiles, type MetricsSample } from "./metrics.js";
 export { PROXY_ERROR, type ProxyErrorType } from "./proxy-error.js";

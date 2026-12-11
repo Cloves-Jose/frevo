@@ -1,3 +1,4 @@
+import { DASHBOARD_API_SEGMENT } from "@frevo/events";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +18,7 @@ export const DASHBOARD_UI_MISSING_HINT =
 const PAGE_FILE = "index.html";
 const PAGE_PATH = "/";
 const FILES_PATH = "/*";
+const NO_EXTENSION = "";
 
 // A página mostra os cabeçalhos como chegaram, inclusive Authorization: ela só carrega scripts, estilos e conexões
 // da própria origem, e nenhum outro site a embute num iframe (clickjacking).
@@ -33,7 +35,7 @@ const UNBUILT_PAGE: HttpResponse = {
     body: `A API do dashboard está no ar, mas ${DASHBOARD_UI_MISSING_HINT}.${LF}`,
 };
 
-// Declaradas depois das rotas da API: a primeira rota que casa vence, e /api/* nunca chega aos arquivos.
+// Declaradas depois das rotas da API: a primeira rota que casa vence, e um caminho da API nunca chega aos arquivos.
 export function createDashboardUiRoutes(directory: string): Route[] {
     return [
         { method: METHOD.GET, path: PAGE_PATH, handle: () => serveDashboardPage(directory) },
@@ -52,7 +54,17 @@ async function serveDashboardPage(directory: string): Promise<HttpResponse> {
 }
 
 async function serveDashboardFile(directory: string, segments: readonly string[]): Promise<HttpResponse> {
-    return withUiHeaders(await serveFileInside(directory, segments));
+    const file = await serveFileInside(directory, segments);
+    if (isFileNotFound(file) && isScreenPath(segments)) return serveDashboardPage(directory);
+    return withUiHeaders(file);
+}
+
+// O endereço de uma tela do painel (/trafego/42), que o navegador pede ao recarregar a página ou abrir um link: ele
+// recebe a página, e o roteador, no navegador, decide a tela. Um arquivo que falta (/assets/x.js) e um caminho
+// desconhecido da API continuam 404, para nenhum dos dois virar uma página HTML.
+function isScreenPath(segments: readonly string[]): boolean {
+    const lastSegment = segments.at(-1) ?? "";
+    return segments[0] !== DASHBOARD_API_SEGMENT && path.extname(lastSegment) === NO_EXTENSION;
 }
 
 function withUiHeaders(response: HttpResponse): HttpResponse {
