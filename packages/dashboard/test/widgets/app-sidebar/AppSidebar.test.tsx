@@ -41,6 +41,12 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("link", { name: "Visão geral" }).getAttribute("href")).toBe("/");
   });
 
+  it("não mostra marca no topo, nem o nome do frevo", () => {
+    renderSidebar();
+
+    expect(screen.queryByText(/frevo/i)).toBeNull();
+  });
+
   it("mostra que está conectando antes do primeiro snapshot", () => {
     renderSidebar();
 

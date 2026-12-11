@@ -4,8 +4,8 @@ import { ROUTE_PATH } from "../../../shared/config";
 import type { SidebarBrand, SidebarItem } from "../../../shared/ui/sidebar";
 
 export const FREVO_BRAND: SidebarBrand = {
-    title: "frevo",
-    subtitle: "proxy local",
+    title: "",
+    subtitle: "",
 };
 
 // Só as telas que já existem: um item entra no menu junto com a tela dele, e nunca leva a uma rota vazia.
