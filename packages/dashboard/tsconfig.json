@@ -1,9 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    // O painel roda no navegador: os tipos do DOM, e nenhum do Node.
+    // O painel roda no navegador: os tipos do DOM, e nenhum do Node. Os do vite/client declaram o que o Vite resolve
+    // além do TypeScript, como o import de um .css.
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
-    "types": [],
+    "types": ["vite/client"],
     // Quem resolve os imports é o Vite, como um bundler: sem a extensão .js que o Node exige.
     "module": "ESNext",
     "moduleResolution": "Bundler",

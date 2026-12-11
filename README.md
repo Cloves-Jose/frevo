@@ -45,7 +45,7 @@ npm run dev:dashboard  # terminal 2: o painel em http://localhost:5173, recarreg
 
 Abra a **5173**: ela repassa `/api` à 8081 e mostra o código que você está editando. A 8081 continua com o último build.
 
-O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React e Vite, organizado pelo Feature-Sliced Design) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
+O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React, Vite, Tailwind e react-router, organizado pelo Feature-Sliced Design; as bibliotecas ficam só no painel, e o proxy continua sem dependências de runtime) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
 
 Teste com requisições reais:
 
@@ -133,7 +133,7 @@ Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`
 npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
 ```
 
-O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), mas as telas ainda estão por vir. A API responde desde já:
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), e já tem a sidebar e as rotas no navegador, mas a visão geral ainda está em branco e as outras telas estão por vir. A API responde desde já:
 
 ```bash
 curl http://127.0.0.1:8081/api/snapshot             # configuração, backends, métricas e as últimas 500 trocas, em JSON
@@ -184,6 +184,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Métricas: conexões ativas, req/s, latência, estado dos backends, servidas pela API do dashboard
 - [x] Projeto do painel (React, Vite e Feature-Sliced Design) conectado à API: snapshot, stream de eventos e reconexão
 - [x] Painel compilado servido pelo próprio frevo na porta 8081, com uma política de segurança de conteúdo (CSP)
+- [x] Casca do painel: sidebar recolhível com o estado da conexão, rotas no navegador e a visão geral em branco
 - [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 

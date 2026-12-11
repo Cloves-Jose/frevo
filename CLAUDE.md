@@ -62,8 +62,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **2.4, recusas da conexão:** toda recusa que recebe resposta (400, 408, 413, 431, 501, 505) vira uma troca com os dois eventos, com origem `connection`, salto `client-frevo` e o tipo `http_request_error` da RFC 9209 nos dois modos (o status diz qual caso); a conexão fechada sem resposta não é registrada; no evento, `request` passa a ser opcional e, na recusa, dá lugar ao `received` (a primeira linha, até 1 KiB e legível, mesmo sem ter terminado, e os bytes recebidos); a troca conta desde o primeiro byte da requisição; a conexão entrega a recusa a quem a criou (`RefusalHandler`, injetado como o handler, com `RESPOND_TO_REFUSAL` como padrão), com o erro, os bytes, o endereço e a espera, medida pelo prazo da requisição, agora um objeto (`RequestDeadline`, iniciado e nunca renovado, com relógio injetado); `createHttpServer` recebe as opções da conexão num objeto; decoradores da recusa: `recordRefusals` (no `traffic/`, com um `X-Request-Id` sempre novo) e `markRefusalsAsProxy` (no `proxy/`, com o `Proxy-Status`), escolhidos no `ServingMode`; ids das trocas numa sequência compartilhada pelo handler e pelas recusas (`createExchangeIds`, em `TrafficSettings`), para uma não substituir a outra no painel, e `recordSafely` reaproveitado; as recusas contam em `errors.connection` nas métricas.
     - [x] **2.5, logs estruturados e correlacionados:** um `Logger` em `shared/` (`log-entry.ts`, `log-formats.ts`, `logger.ts`), injetado pelas configurações de cada módulo, com os níveis `debug`, `info`, `warn` e `error` e os dados em campos; dois formatos: texto para o terminal (horário local, nível, mensagem e `req=` com o requestId; avisos e erros no stderr) e JSON Lines com `--log-format json` (`time`, `level`, `msg` e os campos, tudo no stdout); `--log-level` com `info` como padrão; as duas opções valem nos dois modos; uma linha de acesso por troca, gerada do evento `finished` (`AccessLog`, mais um receptor ao lado do hub e das métricas), com método e alvo (ou a primeira linha de uma recusa), status, erro e salto, duração, bytes (ou os de cada sentido de um túnel) e backend, aviso para a troca que falhou ou terminou em 4xx e 5xx; a conexão deixa de logar a linha da requisição (o id ainda não existia), e abertura, fechamento, erros de socket e recusas descem para o `debug`; a explicação de um 502, 503, 504 ou 429 vai ao log com o requestId (`withFields`, `scopeLoggerTo`); o `500` da falha do handler sai do `recordTraffic`, com o `X-Request-Id` na resposta e o erro no log com o requestId e o stack trace (a falha vira uma troca com os dois eventos, e o `describeFailure` sai); a conexão só responde 500 ao handler sem registro (o do dashboard), com a mesma `INTERNAL_ERROR_RESPONSE`; sem cabeçalhos nem corpo no log; a saúde dos backends recebe relógio e logger juntos (`HealthEnvironment`) e o limitador recebe o logger com o handler; a mensagem de uso da CLI continua no `console`, antes de o logger existir; `combineNamedResults` corrigido, que tipava todo valor como `never`. Com isso, a Parte 2 está completa.
   - [ ] **Parte 3, painel:**
-    - [x] **3.1, projeto e conexão com a API:** pacote `packages/dashboard` (`@frevo/dashboard`, privado) com React 19, Vite e TypeScript estrito (DOM, sem os tipos do Node), dependendo só do `@frevo/events`, lido pela fonte; sem bibliotecas de componentes, estilo, rotas ou estado; Feature-Sliced Design enxuto, só com as camadas que já têm conteúdo (`app`, `entities/traffic`, `shared/api`), checado pelo steiger no `typecheck` (`--fail-on-warnings`); no desenvolvimento, o Vite na `localhost:5173` repassa `/api` à 8081 (uma origem só, sem CORS, com o `Host` local; `npm run dev:dashboard`); transporte em `shared/api` com o `fetch` e o `EventSource` injetados (`DashboardTransport`), cada evento do stream como uma mensagem tipada pelo nome (trocas e backends com a posição; métricas sem ela) e o erro do `EventSource` separado em interrupção (ele reconecta) e fechamento (ele desistiu); modelo puro em `entities/traffic` (o estado vem do snapshot, e cada evento o substitui por um novo, escolhido num mapa pelo nome; trocas pelo id, na ordem de chegada, até as últimas 500, `RETAINED_EXCHANGES`, agora no contrato do `@frevo/events`; backends pelo endereço; métricas inteiras); `TrafficConnection` carrega o snapshot, segue o stream a partir dele, avisa quem assina e mostra a conexão (`connecting`, `live`, `reconnecting`); uma posição que não avança vem de um frevo reiniciado e recarrega o snapshot; o `EventSource` que desiste ou o snapshot que falha tentam de novo em 2 s; para e recomeça (StrictMode); as telas leem o tráfego pelo `useTrafficState` (`useSyncExternalStore`), com a conexão aberta uma vez pelo `TrafficProvider` (segmento `app/traffic`); o `App` é só a casca, sem telas, que o autor projeta. Ficam para as telas: servir o build pela 8081 (feito na 3.2), mascarar os cabeçalhos sensíveis e o catálogo das mensagens educativas.
-    - [x] **3.2, o painel servido pela 8081:** um processo só entrega o proxy, a API e o painel compilado (`npm run build && npm start`); o build da raiz grava o `vite build` do painel em `packages/proxy/dashboard-ui/` (fora do Git, como o `dist/`): o dashboard não sabe para onde vai, e o proxy não sabe de onde veio; o proxy acha a pasta pelo caminho relativo ao módulo (`src/dashboard` e `dist/dashboard` na mesma profundidade), injetada nas configurações do dashboard (`uiDirectory`); rotas da API primeiro, depois `/` com o `index.html` e `/*` com os arquivos do build (`dashboard-ui.ts`, sobre o `serveFileInside` dos arquivos estáticos); caminho desconhecido é 404, sem *fallback* de SPA, que só entra se as telas tiverem rotas; arquivos do painel com `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` (a página mostra cabeçalhos reais) e `Cache-Control: no-cache` (`CACHE_DIRECTIVE`, agora no `http/constants.ts`); sem o build, a raiz responde 503 explicando como compilar, e a API continua no ar; a partida anuncia `Dashboard em http://localhost:8081`, ou só a API e como compilar, com a porta que de fato abriu (antes, a porta 0 aparecia como `localhost:0`); pasta pública ausente responde 404 em vez de lançar (`realpath` da raiz sem tratar a ausência); o pacote `frevo` declara `files` (`dist`, `public` e `dashboard-ui`), e o `npm pack` deixa de levar `src/` e `test/`.
+    - [x] **3.1, projeto e conexão com a API:** pacote `packages/dashboard` (`@frevo/dashboard`, privado) com React 19, Vite e TypeScript estrito (DOM, sem os tipos do Node), dependendo só do `@frevo/events`, lido pela fonte; sem bibliotecas de componentes, estilo, rotas ou estado (revogado na 3.3); Feature-Sliced Design enxuto, só com as camadas que já têm conteúdo (`app`, `entities/traffic`, `shared/api`), checado pelo steiger no `typecheck` (`--fail-on-warnings`); no desenvolvimento, o Vite na `localhost:5173` repassa `/api` à 8081 (uma origem só, sem CORS, com o `Host` local; `npm run dev:dashboard`); transporte em `shared/api` com o `fetch` e o `EventSource` injetados (`DashboardTransport`), cada evento do stream como uma mensagem tipada pelo nome (trocas e backends com a posição; métricas sem ela) e o erro do `EventSource` separado em interrupção (ele reconecta) e fechamento (ele desistiu); modelo puro em `entities/traffic` (o estado vem do snapshot, e cada evento o substitui por um novo, escolhido num mapa pelo nome; trocas pelo id, na ordem de chegada, até as últimas 500, `RETAINED_EXCHANGES`, agora no contrato do `@frevo/events`; backends pelo endereço; métricas inteiras); `TrafficConnection` carrega o snapshot, segue o stream a partir dele, avisa quem assina e mostra a conexão (`connecting`, `live`, `reconnecting`); uma posição que não avança vem de um frevo reiniciado e recarrega o snapshot; o `EventSource` que desiste ou o snapshot que falha tentam de novo em 2 s; para e recomeça (StrictMode); as telas leem o tráfego pelo `useTrafficState` (`useSyncExternalStore`), com a conexão aberta uma vez pelo `TrafficProvider` (segmento `app/traffic`); o `App` é só a casca, sem telas, que o autor projeta. Ficam para as telas: servir o build pela 8081 (feito na 3.2), mascarar os cabeçalhos sensíveis e o catálogo das mensagens educativas.
+    - [x] **3.2, o painel servido pela 8081:** um processo só entrega o proxy, a API e o painel compilado (`npm run build && npm start`); o build da raiz grava o `vite build` do painel em `packages/proxy/dashboard-ui/` (fora do Git, como o `dist/`): o dashboard não sabe para onde vai, e o proxy não sabe de onde veio; o proxy acha a pasta pelo caminho relativo ao módulo (`src/dashboard` e `dist/dashboard` na mesma profundidade), injetada nas configurações do dashboard (`uiDirectory`); rotas da API primeiro, depois `/` com o `index.html` e `/*` com os arquivos do build (`dashboard-ui.ts`, sobre o `serveFileInside` dos arquivos estáticos); caminho desconhecido é 404, sem *fallback* de SPA, que só entra se as telas tiverem rotas (entrou na 3.3); arquivos do painel com `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` (a página mostra cabeçalhos reais) e `Cache-Control: no-cache` (`CACHE_DIRECTIVE`, agora no `http/constants.ts`); sem o build, a raiz responde 503 explicando como compilar, e a API continua no ar; a partida anuncia `Dashboard em http://localhost:8081`, ou só a API e como compilar, com a porta que de fato abriu (antes, a porta 0 aparecia como `localhost:0`); pasta pública ausente responde 404 em vez de lançar (`realpath` da raiz sem tratar a ausência); o pacote `frevo` declara `files` (`dist`, `public` e `dashboard-ui`), e o `npm pack` deixa de levar `src/` e `test/`.
+    - [x] **3.3, casca do painel: sidebar, rotas e a visão geral em branco:** bibliotecas só no painel, pelos critérios das "Decisões do dashboard" (Tailwind com o plugin do Vite, que gera um `.css` estático; `tw-animate-css`; `react-router`; `lucide-react`; o tooltip do Radix; `jsdom` e Testing Library só no desenvolvimento), revogando o "sem bibliotecas" da 3.1; tema com as cores da sidebar de referência no `app/styles/index.css`, com o cinza do texto secundário escurecido para o WCAG AA; `Sidebar` genérica no `shared/ui` (reescrita, não copiada: o mesmo visual e o mesmo comportamento da referência, sem o logo nem o nome daquela plataforma), que começa recolhida e expande pelo botão na borda (`aria-expanded`), com o rótulo num tooltip quando recolhida, o item ativo pelo `NavLink` (`aria-current`) com fundo e barra, o rótulo longo que desliza e um aviso no rodapé (`SidebarNote`, `role="status"`); sem grupos expansíveis nem setas de rolagem, que só entram quando houver grupos ou itens que transbordem; classes condicionais pelo `joinClasses` (`shared/lib`), sem `clsx` nem `tailwind-merge`; rotas no navegador (`APP_ROUTES`, `createBrowserRouter`) numa moldura comum (`AppLayout`), com a conexão com o frevo por fora das rotas; caminhos das telas no `shared/config` (`ROUTE_PATH`); a visão geral (`/`) só com o título, e a página de não encontrado para um endereço desconhecido; a sidebar do frevo no widget `app-sidebar` (sem marca no topo por enquanto, nem logo nem nome, só os itens com tela, e o estado da conexão no lugar do "Sair": Conectando, Ao vivo ou Reconectando); *fallback* de SPA na 8081: o endereço de uma tela (sem extensão e fora da API) recebe o `index.html`, e um arquivo que falta ou um caminho desconhecido da API continuam 404 (`DASHBOARD_API_SEGMENT`, agora no contrato do `@frevo/events`); testes de componente em `.test.tsx` num projeto próprio do Vitest, no jsdom, e o modelo continua no Node.
 
 ## Escopo da v1
 
@@ -83,7 +84,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
-9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD) e a conexão dele com a API (feitos), telas do painel com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
+9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas (feitos), telas do painel com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
@@ -124,6 +125,13 @@ Confirmadas antes do design das telas; a especificação completa está no PDF d
 3. **Sem corpos na v1:** só os tamanhos da requisição e da resposta.
 4. **Cabeçalhos sensíveis mascarados** por padrão (`Authorization`, `Cookie`, `Set-Cookie`), com a opção de revelar.
 5. **Telas:** visão geral, tráfego ao vivo, detalhe de uma troca e os estados especiais; a área de chaos fica reservada para a Fase 4.
+6. **Bibliotecas só no painel:** o `packages/dashboard` pode usar bibliotecas; o `proxy` e o `events` continuam sem dependências de runtime, porque o "do zero" do frevo está no protocolo, e não na interface. As do painel vão empacotadas no `dashboard-ui/` e nunca viram dependência do pacote `frevo` publicado. Cada uma precisa:
+   - entrar por usabilidade ou acessibilidade, e não por conveniência (por isso nada de `clsx` nem `tailwind-merge`);
+   - funcionar com a CSP da 8081 (`default-src 'self'`): nada de CSS-in-JS em tempo de execução nem de fontes ou ícones de CDN;
+   - não repetir o `TrafficConnection` (nada de React Query nem Zustand), já que os dados chegam prontos do servidor;
+   - ter licença permissiva (MIT, ISC) e manutenção ativa, de preferência sem visual próprio (*headless*).
+
+   Ficam de fora os kits completos (MUI, Ant Design) e, enquanto as telas não tiverem gráficos, as bibliotecas de gráfico. O painel mostra cabeçalhos reais, inclusive `Authorization`: cada dependência é código de terceiros nessa página, então poucas e conhecidas.
 
 O erro de um evento é um código estável (`type`, `origin`, `hop`, `status`); o texto e o link de cada erro ficam num catálogo no dashboard.
 
@@ -141,7 +149,7 @@ frevo/
     │   └── src/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
     │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest)
-    │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos, snapshot, nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
+    │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos (todos sob DASHBOARD_API_SEGMENT), snapshot, nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
     │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda e requisições em andamento
     │       ├── metrics.ts      as métricas de cada segundo (MetricsSample): taxa, latência, erros por origem e o que está aberto
     │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho e, no proxy, backends, estratégia, prefixo, limite e prazos
@@ -152,6 +160,7 @@ frevo/
 
 - **Dependências entre pacotes:** `proxy → events` e `dashboard → events`; o analisador, quando vier, também só depende do `events`. O `events` não depende de nenhum, e o proxy nunca importa o dashboard: ele só serve a pasta do build.
 - **Fronteiras:** imports entre pacotes sempre pelo nome (`@frevo/events`), nunca por caminho relativo; cada pacote expõe só a sua entrada pública (`exports`); cada `tsconfig` declara o ambiente do pacote (`events` sem Node nem DOM, `proxy` com Node, o dashboard com DOM).
+- **Dependências de runtime:** nenhuma no `events` e no `proxy`; o painel tem as suas, pelos critérios da decisão 6 do dashboard.
 - **Fonte × build:** nos testes, na verificação de tipos e no `npm run dev`, os pacotes se leem pela fonte (*condition* `@frevo/source`, no `exports`, no `tsconfig.json` e no `vitest.config.ts`); no build e em produção, pelo `dist/` de cada um.
 - Um pacote novo precisa de justificativa, como uma pasta nova.
 
@@ -236,7 +245,7 @@ src/
 │   ├── dashboard-sources.ts  DashboardSources: tudo o que o painel lê, escolhido na partida (hub, métricas, backends, conexões, configuração); a amostra de métricas e o snapshot
 │   ├── event-stream.ts  EventSubscription: o corpo sem fim do /api/events, com o reenvio do que o painel perdeu e a desconexão de quem ficou para trás
 │   ├── dashboard-routes.ts  as rotas da API: snapshot em JSON, eventos em SSE (Last-Event-ID ou since) e exportação em JSON Lines; depois delas, as do painel
-│   ├── dashboard-ui.ts  o painel compilado (DASHBOARD_UI_DIRECTORY): a página na raiz, os assets, a CSP e o no-cache, e o 503 que explica como compilá-lo
+│   ├── dashboard-ui.ts  o painel compilado (DASHBOARD_UI_DIRECTORY): a página na raiz e no endereço de cada tela (fallback de SPA), os assets, a CSP e o no-cache, e o 503 que explica como compilá-lo
 │   └── dashboard-server.ts  o handler só para Host local (403 contra DNS rebinding) e a partida em 127.0.0.1:8081, que não derruba o proxy se a porta estiver ocupada, anuncia o painel (ou só a API, sem o build) e, com a porta aberta, alimenta o stream com os backends e as métricas
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as opções da linha de comando descritas para o painel (DashboardConfiguration), com os padrões e os limites fixos
@@ -288,19 +297,35 @@ dashboard-ui/            o build do painel, gravado pelo npm run build da raiz e
 
 ### Pacote do dashboard (`packages/dashboard`)
 
-Os caminhos abaixo são relativos a `packages/dashboard`. O painel segue o Feature-Sliced Design (FSD 2.1), checado pelo steiger: camadas `app` → `pages` → `widgets` → `features` → `entities` → `shared`, cada uma importando só as de baixo; dentro de uma camada, fatias (`entities/traffic`) que não importam umas às outras; em cada fatia, segmentos nomeados pelo propósito (`model`, `api`, `ui`, `lib`, `config`); e quem está fora de uma fatia só importa a entrada pública dela (`index.ts`). Só existem as camadas que já têm conteúdo: `pages`, `widgets` e `features` chegam com as telas.
+Os caminhos abaixo são relativos a `packages/dashboard`. O painel segue o Feature-Sliced Design (FSD 2.1), checado pelo steiger: camadas `app` → `pages` → `widgets` → `features` → `entities` → `shared`, cada uma importando só as de baixo; dentro de uma camada, fatias (`entities/traffic`) que não importam umas às outras; em cada fatia, segmentos nomeados pelo propósito (`model`, `api`, `ui`, `lib`, `config`); e quem está fora de uma fatia só importa a entrada pública dela (`index.ts`). Só existem as camadas que já têm conteúdo: `features` chega com a primeira interação que mude o estado.
 
 ```
 index.html             a página que o Vite serve, com o #root
-vite.config.ts         React, o @frevo/events pela fonte e, no desenvolvimento, /api repassado à 8081
-vitest.config.ts       os testes do painel, no ambiente do Node
+vite.config.ts         React, o Tailwind, o @frevo/events pela fonte e, no desenvolvimento, /api repassado à 8081
+vitest.config.ts       dois projetos de teste: o modelo e o transporte (.test.ts) no Node, e os componentes (.test.tsx) no jsdom
 steiger.config.ts      as regras do FSD (recommended)
 src/
 ├── app/               a inicialização: o que vale para o painel inteiro
-│   ├── main.tsx       monta o App no #root, em StrictMode
-│   ├── App.tsx        a casca do painel, onde as telas vão entrar
+│   ├── main.tsx       monta o App no #root, em StrictMode, com o tema
+│   ├── App.tsx        a conexão com o frevo por fora e o roteador do navegador dentro dela
+│   ├── styles/
+│   │   └── index.css  o Tailwind e o tema: as cores do painel por nome (bg-card, text-primary)
+│   ├── routes/
+│   │   ├── app-routes.tsx  APP_ROUTES: as telas, todas dentro da moldura, e a página de não encontrado para o resto
+│   │   └── AppLayout.tsx   a moldura: a sidebar à esquerda e a tela da rota atual ao lado
 │   └── traffic/
 │       └── TrafficProvider.tsx  abre a conexão com o servidor do dashboard uma vez e a entrega às telas
+├── pages/
+│   ├── overview/      a visão geral (/), por enquanto só o título
+│   └── not-found/     um endereço que o painel não conhece, com o caminho de volta
+├── widgets/
+│   └── app-sidebar/   a sidebar do frevo
+│       ├── config/
+│       │   ├── navigation.tsx       a marca e os itens do menu (só as telas que existem)
+│       │   └── connection-notes.ts  o texto e a cor do ponto em cada estado da conexão
+│       └── ui/
+│           ├── AppSidebar.tsx            a Sidebar com a marca, os itens e o estado da conexão no rodapé
+│           └── ConnectionStatusNote.tsx  o estado da conexão, lido do useTrafficState
 ├── entities/
 │   └── traffic/       o tráfego do frevo como o painel o mostra
 │       ├── index.ts   a entrada pública da fatia
@@ -310,20 +335,32 @@ src/
 │           ├── traffic-connection.ts  TrafficConnection: o snapshot, o stream a partir dele, as novas tentativas e quem assina; para e recomeça
 │           └── traffic-context.ts     useTrafficState: o tráfego mais novo para os componentes, pelo useSyncExternalStore
 └── shared/
-    └── api/           o transporte até o servidor do dashboard
-        ├── index.ts
-        └── dashboard-api.ts  fetch do snapshot e o EventSource do stream, injetados (DashboardTransport), com cada evento lido como uma mensagem tipada
+    ├── api/           o transporte até o servidor do dashboard
+    │   ├── index.ts
+    │   └── dashboard-api.ts  fetch do snapshot e o EventSource do stream, injetados (DashboardTransport), com cada evento lido como uma mensagem tipada
+    ├── config/
+    │   └── routes.ts  ROUTE_PATH: os caminhos das telas, lidos pelas rotas e pelo menu
+    ├── lib/
+    │   └── join-classes.ts  joinClasses: as classes de um elemento, sem as de um estado que não vale
+    └── ui/
+        ├── tooltip/   Tooltip: o do Radix, sem atraso, com a seta e a animação do tema
+        └── sidebar/   Sidebar: recolhível, com a marca, os itens (SidebarLink, com tooltip quando recolhida e o ativo pelo NavLink) e um aviso no rodapé (SidebarNote)
 
 test/                  espelha src/
 ├── support/
+│   ├── dom-setup.ts          o jsdom dos testes de componente: um ResizeObserver mudo e a limpeza depois de cada teste
+│   ├── fake-dashboard.ts     FakeDashboard: uma TrafficConnection de verdade sobre um servidor falso, que o teste conduz
 │   ├── fake-event-source.ts  FakeEventSource, que o teste abre, alimenta, interrompe e fecha, e EventSources, que guarda os abertos
 │   └── traffic-snapshot.ts   snapshot, troca, backend e métricas prontos
-├── shared/api/        o transporte com o fetch e o EventSource falsos
+├── app/routes/        as rotas: a visão geral na raiz e a página de não encontrado
+├── widgets/app-sidebar/  o menu e o estado da conexão no rodapé, conforme a conexão muda
+├── shared/            o transporte com o fetch e o EventSource falsos, o joinClasses e a Sidebar (recolher, expandir, item ativo, tooltip)
 └── entities/traffic/model/  o modelo e a conexão, com relógio falso para as novas tentativas
 ```
 
 - Componentes React em arquivos `.tsx` com o nome do componente (`App.tsx`, `TrafficProvider.tsx`); o resto segue o padrão do projeto (`kebab-case.ts`).
-- O modelo e o transporte não dependem do React (só o `traffic-context.ts`), e os testes rodam no Node, sem DOM.
+- O modelo e o transporte não dependem do React (só o `traffic-context.ts`), e os testes deles rodam no Node, sem DOM; os componentes são testados pelo que a pessoa e o leitor de tela percebem (papéis, nomes, `aria-*`), e não pelas classes.
+- Estilo pelas classes do Tailwind, com as cores pelos nomes do tema; classes longas ou repetidas viram constantes no módulo.
 - As regras de código valem igual; num componente, o JSX conta como as instruções da função.
 
 ## Padrões de código

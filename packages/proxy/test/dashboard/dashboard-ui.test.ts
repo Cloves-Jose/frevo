@@ -66,8 +66,14 @@ describe("painel servido pelo servidor do dashboard", () => {
       expect((await requestPanel("/assets/nada.js")).status).toBe(STATUS_CODE.NOT_FOUND);
     });
 
-    it("não devolve a página para um caminho desconhecido", async () => {
-      expect((await requestPanel("/trocas/42")).status).toBe(STATUS_CODE.NOT_FOUND);
+    it("devolve a página para o endereço de uma tela, que o roteador decide no navegador", async () => {
+      const response = await requestPanel("/trafego/42");
+
+      expect([response.status, await readText(response)]).toEqual([STATUS_CODE.OK, BUILT_PAGE]);
+    });
+
+    it("não devolve a página para um caminho desconhecido da API", async () => {
+      expect((await requestPanel("/api/nada")).status).toBe(STATUS_CODE.NOT_FOUND);
     });
 
     it("continua atendendo a API antes dos arquivos", async () => {
@@ -93,6 +99,12 @@ describe("painel servido pelo servidor do dashboard", () => {
 
     it("responde 404 para um asset", async () => {
       expect((await requestPanel("/assets/app.js", { uiDirectory: ui.unbuiltDirectory })).status).toBe(STATUS_CODE.NOT_FOUND);
+    });
+
+    it("explica no endereço de uma tela como compilar o painel", async () => {
+      const response = await requestPanel("/trafego", { uiDirectory: ui.unbuiltDirectory });
+
+      expect(response.status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     });
 
     it("continua atendendo a API", async () => {
