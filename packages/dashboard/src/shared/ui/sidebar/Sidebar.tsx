@@ -7,7 +7,6 @@ import { SidebarExpansionContext, useSidebarExpanded } from "./sidebar-expansion
 import { SidebarLink, type SidebarItem } from "./SidebarLink";
 
 export interface SidebarBrand {
-    icon: ReactNode;
     title: string;
     subtitle: string;
 }
@@ -54,14 +53,11 @@ function widthOf(expanded: boolean, widths: Widths): string {
     return joinClasses(expanded ? widths.expanded : widths.collapsed, "transition-[width] duration-300 ease-in-out");
 }
 
-// Recolhida, só o ícone: o nome aparece com a sidebar expandida.
+// O nome aparece com a sidebar expandida; recolhida, o topo fica vazio, e o menu começa nos ícones.
 function BrandHeader({ brand }: { brand: SidebarBrand }) {
     const expanded = useSidebarExpanded();
     return (
-        <div className="flex h-25 w-full flex-col items-center justify-center gap-1 overflow-hidden">
-            <span aria-hidden="true" className="text-primary [&>svg]:size-8">
-                {brand.icon}
-            </span>
+        <div className="flex h-25 w-full flex-col items-center justify-center overflow-hidden">
             <div className={joinClasses("flex w-48 flex-col items-center", expanded ? "opacity-100" : "opacity-0", EXPANSION_TRANSITION)}>
                 <h2 className="font-bold text-sidebar-title">{brand.title}</h2>
                 <span className="text-xs text-muted-foreground">{brand.subtitle}</span>

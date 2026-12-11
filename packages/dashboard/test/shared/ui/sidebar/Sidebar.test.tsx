@@ -15,7 +15,7 @@ function renderSidebarAt(path: string): void {
     <MemoryRouter initialEntries={[path]}>
       <Sidebar
         label="Menu do painel"
-        brand={{ icon: <House />, title: "frevo", subtitle: "proxy local" }}
+        brand={{ title: "frevo", subtitle: "proxy local" }}
         items={ITEMS}
         footer={<SidebarNote icon={<span />} label="Ao vivo" />}
       />

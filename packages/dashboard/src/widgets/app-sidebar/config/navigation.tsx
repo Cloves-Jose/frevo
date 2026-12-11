@@ -1,11 +1,9 @@
-import { LayoutGrid, Umbrella } from "lucide-react";
+import { LayoutGrid } from "lucide-react";
 
 import { ROUTE_PATH } from "../../../shared/config";
 import type { SidebarBrand, SidebarItem } from "../../../shared/ui/sidebar";
 
-// A sombrinha do frevo, a dança, como marca.
 export const FREVO_BRAND: SidebarBrand = {
-    icon: <Umbrella />,
     title: "frevo",
     subtitle: "proxy local",
 };
