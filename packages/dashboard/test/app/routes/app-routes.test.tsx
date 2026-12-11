@@ -4,9 +4,16 @@ import { RouterProvider } from "react-router/dom";
 import { describe, expect, it } from "vitest";
 
 import { APP_ROUTES } from "../../../src/app/routes/app-routes";
+import { TrafficConnectionContext } from "../../../src/entities/traffic";
+import { FakeDashboard } from "../../support/fake-dashboard";
 
+// A conexão nunca começa: as rotas só precisam de uma para a sidebar ler o estado.
 function renderAppAt(path: string): void {
-  render(<RouterProvider router={createMemoryRouter(APP_ROUTES, { initialEntries: [path] })} />);
+  render(
+    <TrafficConnectionContext value={new FakeDashboard().connection}>
+      <RouterProvider router={createMemoryRouter(APP_ROUTES, { initialEntries: [path] })} />
+    </TrafficConnectionContext>,
+  );
 }
 
 function pageTitle(): string | null {
