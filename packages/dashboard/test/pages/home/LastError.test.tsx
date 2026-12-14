@@ -1,4 +1,4 @@
-import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, STREAM_EVENT, type ExchangeEvent } from "@frevo/events";
+import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, STREAM_EVENT, type FailedExchange } from "@frevo/events";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -21,13 +21,13 @@ function renderPanel(): void {
   );
 }
 
-async function connectWith(exchanges: ExchangeEvent[]): Promise<void> {
-  dashboard.respondNext(buildSnapshot({ exchanges }));
+async function connectWith(lastFailure?: FailedExchange): Promise<void> {
+  dashboard.respondNext(buildSnapshot(lastFailure === undefined ? {} : { lastFailure }));
   dashboard.connection.start();
   await waitFor(() => expect(dashboard.sources.opened).toHaveLength(1));
 }
 
-function badGateway(id: string): ExchangeEvent {
+function badGateway(id: string): FailedExchange {
   return {
     ...buildExchange(id),
     startedAt: STARTED_AT,
@@ -52,18 +52,18 @@ describe("LastError", () => {
     expect(within(panel()).getByText("Aguardando o frevo.")).toBeDefined();
   });
 
-  it("avisa quando nenhuma das últimas trocas falhou", async () => {
+  it("avisa quando nenhuma troca falhou desde que o frevo começou", async () => {
     renderPanel();
 
-    await connectWith([buildExchange("1")]);
+    await connectWith();
 
-    expect(within(panel()).getByText("Nenhuma falha nas últimas trocas.")).toBeDefined();
+    expect(within(panel()).getByText("Nenhuma falha desde que o frevo começou.")).toBeDefined();
   });
 
   it("mostra o status, a requisição e o horário da falha", async () => {
     renderPanel();
 
-    await connectWith([badGateway("1")]);
+    await connectWith(badGateway("1"));
 
     expect(["502", "POST /api/orders", "14:04:12"].map((text) => within(panel()).getByText(text))).toHaveLength(3);
   });
@@ -71,7 +71,7 @@ describe("LastError", () => {
   it("diz ao leitor de tela em que ponto do caminho a falha aconteceu", async () => {
     renderPanel();
 
-    await connectWith([badGateway("1")]);
+    await connectWith(badGateway("1"));
 
     expect(within(panel()).getByText("A falha foi entre o frevo e o backend.")).toBeDefined();
   });
@@ -79,7 +79,7 @@ describe("LastError", () => {
   it("explica de onde veio o erro e o que fazer, com o link para aprofundar", async () => {
     renderPanel();
 
-    await connectWith([badGateway("1")]);
+    await connectWith(badGateway("1"));
 
     expect(within(panel()).getByText("Gerado pelo proxy, não pelo seu código")).toBeDefined();
     expect(within(panel()).getByRole("link", { name: "Entenda este erro" }).getAttribute("href")).toBe(
@@ -89,13 +89,13 @@ describe("LastError", () => {
 
   it("passa para a falha nova que chega pelo stream", async () => {
     renderPanel();
-    await connectWith([badGateway("1")]);
+    await connectWith(badGateway("1"));
 
     const timeout = {
       ...badGateway("2"),
       error: { type: PROXY_ERROR.HTTP_RESPONSE_TIMEOUT, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO_BACKEND, status: 504 },
     };
-    act(() => dashboard.stream().emit(STREAM_EVENT.EXCHANGE, timeout, "1"));
+    act(() => dashboard.stream().emit(STREAM_EVENT.FAILURE, timeout, "1"));
 
     expect(within(panel()).getByText("504")).toBeDefined();
   });

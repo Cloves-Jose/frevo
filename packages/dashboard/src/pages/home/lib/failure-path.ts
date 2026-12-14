@@ -1,6 +1,4 @@
-import { FAILED_HOP, RESPONSE_ORIGIN, type FailedHop, type ResponseOrigin } from "@frevo/events";
-
-import type { FailedExchange } from "./last-failure";
+import { FAILED_HOP, RESPONSE_ORIGIN, type FailedExchange, type FailedHop, type ResponseOrigin } from "@frevo/events";
 
 // As partes do caminho cliente → frevo → backend que podem ter falhado.
 export const PATH_PART = {

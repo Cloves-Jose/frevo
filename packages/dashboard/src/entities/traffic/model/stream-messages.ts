@@ -22,6 +22,7 @@ const MESSAGE_APPLIERS: MessageAppliers = {
         backends: upsertBackend(traffic.backends, event),
         lastPosition: position,
     }),
+    failure: (traffic, { event, position }) => ({ ...traffic, lastFailure: event, lastPosition: position }),
     metrics: (traffic, { event }) => ({ ...traffic, metrics: event }),
 };
 

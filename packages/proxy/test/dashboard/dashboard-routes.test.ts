@@ -6,7 +6,7 @@ import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { APPLICATION_CONFIGURATION, buildBackendStatus, buildMetricsSample, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
-import { buildExchangeEvent } from "../support/exchange-event.js";
+import { buildExchangeEvent, buildFailedExchangeEvent } from "../support/exchange-event.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
 import { expectOpenEndedBody } from "../support/response-body.js";
@@ -63,6 +63,16 @@ describe("rotas do dashboard", () => {
         exchanges: [buildExchangeEvent("a")],
         lastEventId: "1",
       });
+    });
+
+    it("traz a última falha, quando houve uma", async () => {
+      const hub = new TrafficHub();
+      const failure = buildFailedExchangeEvent("a");
+      hub.record(failure);
+
+      const response = await requestDashboard(hub, { target: "/api/snapshot" });
+
+      expect(JSON.parse(String(response.body))).toMatchObject({ lastFailure: failure, lastEventId: "2" });
     });
   });
 

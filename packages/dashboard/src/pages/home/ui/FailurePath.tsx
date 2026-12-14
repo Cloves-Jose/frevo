@@ -1,8 +1,8 @@
+import type { FailedExchange } from "@frevo/events";
 import { ArrowRight, X, type LucideIcon } from "lucide-react";
 
 import { joinClasses } from "../../../shared/lib";
 import { backendLabelOf, FAILED_PART_DESCRIPTIONS, failedPartOf, PATH_PART, type PathPart } from "../lib/failure-path";
-import type { FailedExchange } from "../lib/last-failure";
 
 const TONE = {
     OK: "ok",

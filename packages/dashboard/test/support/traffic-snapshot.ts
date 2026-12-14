@@ -2,11 +2,14 @@ import {
   BACKEND_STATE,
   EXCHANGE_KIND,
   EXCHANGE_PHASE,
+  FAILED_HOP,
   FRAMING,
+  PROXY_ERROR,
   RESPONSE_ORIGIN,
   type BackendStatus,
   type ExchangeEvent,
   type ExchangePhase,
+  type FailedExchange,
   type MetricsSample,
   type TrafficSnapshot,
 } from "@frevo/events";
@@ -27,6 +30,12 @@ export function buildExchange(id: string, phase: ExchangePhase = EXCHANGE_PHASE.
     response: { status: 200, reason: "OK", origin: RESPONSE_ORIGIN.BACKEND, headers: [], framing: FRAMING.CONTENT_LENGTH },
     timings: { firstByteMs: 1 },
   };
+}
+
+// Uma troca que o frevo respondeu com 502, porque o backend recusou a conexão.
+export function buildFailedExchange(id: string): FailedExchange {
+  const error = { type: PROXY_ERROR.CONNECTION_REFUSED, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO_BACKEND, status: 502 };
+  return { ...buildExchange(id), error };
 }
 
 export function buildBackend(address: string, overrides: Partial<BackendStatus> = {}): BackendStatus {

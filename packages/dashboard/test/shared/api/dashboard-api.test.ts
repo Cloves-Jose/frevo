@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createDashboardApi, type StreamHandlers } from "../../../src/shared/api";
 import { EventSources } from "../../support/fake-event-source";
-import { buildBackend, buildExchange, buildMetrics, buildSnapshot } from "../../support/traffic-snapshot";
+import { buildBackend, buildExchange, buildFailedExchange, buildMetrics, buildSnapshot } from "../../support/traffic-snapshot";
 
 const HTTP_UNAVAILABLE = 503;
 
@@ -60,6 +60,15 @@ describe("openStream", () => {
     source.emit(STREAM_EVENT.EXCHANGE, exchange, "8");
 
     expect(handlers.onMessage).toHaveBeenCalledWith({ name: STREAM_EVENT.EXCHANGE, event: exchange, position: 8 });
+  });
+
+  it("entrega a última falha com a posição dela no stream", () => {
+    const { source, handlers } = openRecordedStream();
+    const failure = buildFailedExchange("4");
+
+    source.emit(STREAM_EVENT.FAILURE, failure, "10");
+
+    expect(handlers.onMessage).toHaveBeenCalledWith({ name: STREAM_EVENT.FAILURE, event: failure, position: 10 });
   });
 
   it("entrega a transição de um backend com a posição dela no stream", () => {
