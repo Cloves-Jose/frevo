@@ -1,13 +1,11 @@
 import type { ExchangeError, FailedExchange } from "@frevo/events";
 
-import { useTrafficState, type TrafficData } from "../../../entities/traffic";
-import { joinClasses } from "../../../shared/lib";
+import { requestLineOf, useTrafficState, type TrafficData } from "../../../entities/traffic";
+import { formatClockTime, joinClasses, STATUS_CLASS, statusClassOf } from "../../../shared/lib";
 import { explainError, ORIGIN_VERDICTS, referenceUrlOf } from "../config/error-explanations";
-import { formatClockTime } from "../lib/clock-time";
-import { STATUS_CLASS, statusClassOf } from "../lib/http-status";
-import { requestLineOf } from "../lib/request-line";
 import { FailurePath } from "./FailurePath";
-import { EmptyNote, Panel } from "./Panel";
+import { EmptyNote } from "../../../shared/ui/empty-note";
+import { Panel } from "./Panel";
 
 const BADGE_CLASSES = "rounded-sm px-2 py-1 text-code-sm";
 const CLIENT_ERROR_BADGE = "bg-warning-bg text-warning";

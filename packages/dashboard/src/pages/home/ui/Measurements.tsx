@@ -1,6 +1,7 @@
 import type { MetricsSample, ResponseOrigin } from "@frevo/events";
 
-import { countAllErrors, formatMetricNumber, originsWithErrors, pluralize } from "../lib/metric-numbers";
+import { formatNumber, pluralize } from "../../../shared/lib";
+import { countAllErrors, originsWithErrors } from "../lib/metric-numbers";
 
 export interface MeasurementProps {
     metrics: MetricsSample;
@@ -18,15 +19,15 @@ const CONNECTION_FORMS = { one: "conexão", other: "conexões" };
 export const NO_MEASUREMENT = "—";
 
 export function RequestRate({ metrics }: Readonly<MeasurementProps>) {
-    return <Amount>{`${formatMetricNumber(metrics.requestsPerSecond)}/s`}</Amount>;
+    return <Amount>{`${formatNumber(metrics.requestsPerSecond)}/s`}</Amount>;
 }
 
 export function FirstByteLatency({ metrics }: Readonly<MeasurementProps>) {
     if (metrics.latencyMs === undefined) return <Amount>{NO_MEASUREMENT}</Amount>;
     return (
         <div className="flex items-baseline gap-4">
-            <Quantity amount={formatMetricNumber(metrics.latencyMs.p50)} unit="ms p50" />{" "}
-            <Quantity amount={formatMetricNumber(metrics.latencyMs.p95)} unit="ms p95" />
+            <Quantity amount={formatNumber(metrics.latencyMs.p50)} unit="ms p50" />{" "}
+            <Quantity amount={formatNumber(metrics.latencyMs.p95)} unit="ms p95" />
         </div>
     );
 }
@@ -35,7 +36,7 @@ export function ErrorTotal({ metrics }: Readonly<MeasurementProps>) {
     const items = originsWithErrors(metrics.errors).map(({ origin, count }) => `${ORIGIN_LABEL[origin]}: ${count}`);
     return (
         <>
-            <Amount>{formatMetricNumber(countAllErrors(metrics.errors))}</Amount>
+            <Amount>{formatNumber(countAllErrors(metrics.errors))}</Amount>
             <Breakdown items={items} />
         </>
     );
@@ -45,7 +46,7 @@ export function OpenNow({ metrics }: Readonly<MeasurementProps>) {
     const { openConnections, openStreams, openTunnels } = metrics;
     return (
         <>
-            <Quantity amount={formatMetricNumber(openConnections)} unit={pluralize(openConnections, CONNECTION_FORMS)} />
+            <Quantity amount={formatNumber(openConnections)} unit={pluralize(openConnections, CONNECTION_FORMS)} />
             <Breakdown items={[`Streams: ${openStreams}`, `Túneis: ${openTunnels}`]} />
         </>
     );

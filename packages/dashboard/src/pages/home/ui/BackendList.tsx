@@ -1,10 +1,10 @@
 import type { BackendStatus } from "@frevo/events";
 
 import { useTrafficState, type TrafficData } from "../../../entities/traffic";
-import { joinClasses } from "../../../shared/lib";
+import { formatClockTime, joinClasses } from "../../../shared/lib";
 import { BACKEND_STATE_BADGES } from "../config/backend-states";
-import { formatClockTime } from "../lib/clock-time";
-import { EmptyNote, Panel } from "./Panel";
+import { EmptyNote } from "../../../shared/ui/empty-note";
+import { Panel } from "./Panel";
 
 // Cabem três backends; a partir do quarto, a lista rola por dentro, e o painel não muda de tamanho.
 const CONTENT_HEIGHT_CLASS = "h-54";

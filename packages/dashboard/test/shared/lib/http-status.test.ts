@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { STATUS_CLASS, statusClassOf } from "../../../../src/pages/home/lib/http-status";
+import { STATUS_CLASS, statusClassOf } from "../../../src/shared/lib";
 
 describe("statusClassOf", () => {
   it("classifica o status pelo primeiro dígito", () => {
