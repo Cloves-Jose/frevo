@@ -33,7 +33,7 @@ export function Sidebar({ label, brand, items, footer }: SidebarProps) {
     const [expanded, setExpanded] = useState(false);
     return (
         <SidebarExpansionContext value={expanded}>
-            <div className={joinClasses("flex h-full shrink-0 items-center justify-center", widthOf(expanded, FRAME_WIDTHS))}>
+            <div className={joinClasses("flex h-full items-center justify-center", widthOf(expanded, FRAME_WIDTHS))}>
                 <nav
                     aria-label={label}
                     className={joinClasses("relative h-[calc(100%-1rem)] rounded-md border bg-card shadow-lg", widthOf(expanded, PANEL_WIDTHS))}
