@@ -1,10 +1,9 @@
 import type { RouteObject } from "react-router";
 
+import { HomePage } from "../../pages/home";
 import { NotFoundPage } from "../../pages/not-found";
-// import { OverviewPage } from "../../pages/overview";
 import { ROUTE_PATH } from "../../shared/config";
 import { AppLayout } from "./AppLayout";
-import { HomePage } from "../../pages/home";
 
 const ANY_OTHER_PATH = "*";
 
