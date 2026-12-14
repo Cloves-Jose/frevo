@@ -190,7 +190,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Estado de cada backend na visão geral, atualizado quando ele cai ou volta
 - [x] Último erro na visão geral: onde falhou, quem gerou e uma explicação curta com link para aprofundar
 - [x] Últimas trocas na visão geral, das mais recentes para as mais antigas
-- [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
+- [ ] Telas do painel: tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
 **Fase 4 — Paridade com produção**
