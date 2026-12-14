@@ -18,17 +18,19 @@ interface FilterBarProps {
 }
 
 // Os filtros num cartão, como o filtro de referência: os campos à esquerda e, à direita, a contagem e o limpar. Os
-// filtros valem a cada escolha, sem um botão de buscar: a lista é ao vivo.
+// filtros valem a cada escolha, sem um botão de buscar: a lista é ao vivo. Tudo numa linha só: quando falta espaço,
+// quem cede é a busca, e não a linha, que antes quebrava conforme a contagem crescia.
 export function FilterBar({ controls, choices, shown, total }: Readonly<FilterBarProps>) {
+    const active = hasActiveFilter(controls.filters);
     return (
-        <div role="search" aria-label="Filtros do tráfego" className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-surface p-4">
-            <div className="flex flex-wrap items-center gap-3">
+        <div role="search" aria-label="Filtros do tráfego" className="flex items-center justify-between gap-3 rounded-lg bg-surface p-4">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
                 <SearchField text={controls.filters.search} onSearch={controls.search} />
                 <ChoiceFilters controls={controls} choices={choices} />
             </div>
-            <div className="flex items-center gap-3">
-                <ExchangeCount active={hasActiveFilter(controls.filters)} shown={shown} total={total} />
-                <button type="button" onClick={controls.clearFilters} disabled={!hasActiveFilter(controls.filters)} className={CLEAR_BUTTON_CLASSES}>
+            <div className="flex shrink-0 items-center gap-3">
+                {active && <FilteredCount shown={shown} total={total} />}
+                <button type="button" onClick={controls.clearFilters} disabled={!active} className={CLEAR_BUTTON_CLASSES}>
                     Limpar filtros
                 </button>
             </div>
@@ -93,8 +95,14 @@ function BackendFilter({ controls, backends }: Readonly<{ controls: ExchangeFilt
     );
 }
 
-// A contagem não é anunciada a cada troca nova: num tráfego intenso, o leitor de tela não falaria de outra coisa.
-function ExchangeCount({ active, shown, total }: Readonly<{ active: boolean; shown: number; total: number }>) {
-    const counted = `${total} ${pluralize(total, EXCHANGE_FORMS)}`;
-    return <p className="text-body-sm text-ink-muted">{active ? `${shown} de ${counted}` : counted}</p>;
+// Só com um filtro ativo: diz se ele pegou alguma coisa e quanto escondeu, o que a lista virtualizada não mostra. Sem
+// filtro, o total pararia nas trocas guardadas (RETAINED_EXCHANGES) e pareceria tudo o que o frevo atendeu. Não é
+// anunciada a cada troca nova: num tráfego intenso, o leitor de tela não falaria de outra coisa. Os dígitos de largura
+// igual impedem que a barra tremelique enquanto o número muda.
+function FilteredCount({ shown, total }: Readonly<{ shown: number; total: number }>) {
+    return (
+        <p className="text-body-sm whitespace-nowrap text-ink-muted tabular-nums">
+            {shown} de {total} {pluralize(total, EXCHANGE_FORMS)}
+        </p>
+    );
 }
