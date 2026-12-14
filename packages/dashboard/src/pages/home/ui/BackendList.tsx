@@ -1,6 +1,6 @@
 import type { BackendStatus } from "@frevo/events";
 
-import { useTrafficState, type TrafficData } from "../../../entities/traffic";
+import { selectBackends, useTrafficSelector } from "../../../entities/traffic";
 import { formatClockTime, joinClasses } from "../../../shared/lib";
 import { BACKEND_STATE_BADGES } from "../config/backend-states";
 import { EmptyNote } from "../../../shared/ui/empty-note";
@@ -14,23 +14,23 @@ const BADGE_CLASSES = "rounded-sm px-2 py-1 text-label";
 
 // Os backends do --target, com o estado de cada um e desde quando estão assim. Mudam a cada evento backend.
 export function BackendList() {
-    const { traffic } = useTrafficState();
+    const backends = useTrafficSelector(selectBackends);
     return (
         <Panel title="Backends">
             <div className={CONTENT_HEIGHT_CLASS}>
-                <BackendListContent traffic={traffic} />
+                <BackendListContent backends={backends} />
             </div>
         </Panel>
     );
 }
 
-function BackendListContent({ traffic }: Readonly<{ traffic: TrafficData | undefined }>) {
-    if (traffic === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    if (traffic.backends.length === 0) return <ApplicationModeNote />;
+function BackendListContent({ backends }: Readonly<{ backends: readonly BackendStatus[] | undefined }>) {
+    if (backends === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
+    if (backends.length === 0) return <ApplicationModeNote />;
     // Focável, para quem usa o teclado rolar a lista pelas setas.
     return (
         <ul tabIndex={0} className={LIST_CLASSES}>
-            {traffic.backends.map((backend) => (
+            {backends.map((backend) => (
                 <BackendItem key={backend.address} backend={backend} />
             ))}
         </ul>

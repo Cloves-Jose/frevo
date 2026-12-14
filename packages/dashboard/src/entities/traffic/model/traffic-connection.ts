@@ -17,6 +17,15 @@ export const RESYNC_DELAY_MS = 2_000;
 
 type Listener = () => void;
 
+// Quando avisar quem assina. O estado muda na hora, a cada evento; o aviso pode esperar.
+export type NotificationSchedule = (notify: () => void) => void;
+
+// Um aviso por quadro: os eventos que chegam juntos (uma rajada, o reenvio depois de uma reconexão) redesenham a tela
+// uma vez só. Com a aba escondida, o navegador não pinta, e o aviso espera a pessoa voltar.
+export const ONCE_PER_FRAME: NotificationSchedule = (notify) => {
+    requestAnimationFrame(notify);
+};
+
 // Uma sincronização: o snapshot e depois o stream a partir dele, ou a espera para tentar de novo.
 interface Synchronization {
     stream?: StreamSubscription;
@@ -29,8 +38,12 @@ export class TrafficConnection {
     private state: TrafficState = INITIAL_TRAFFIC_STATE;
     private readonly listeners = new Set<Listener>();
     private current: Synchronization | undefined;
+    private notificationPending = false;
 
-    constructor(private readonly api: DashboardApi) {}
+    constructor(
+        private readonly api: DashboardApi,
+        private readonly scheduleNotification: NotificationSchedule = ONCE_PER_FRAME,
+    ) {}
 
     readonly subscribe = (listener: Listener): (() => void) => {
         this.listeners.add(listener);
@@ -112,6 +125,18 @@ export class TrafficConnection {
 
     private update(state: TrafficState): void {
         this.state = state;
+        this.requestNotification();
+    }
+
+    // Um aviso já agendado leva o estado mais novo quando sair: os eventos do meio não precisam de um próprio.
+    private requestNotification(): void {
+        if (this.notificationPending) return;
+        this.notificationPending = true;
+        this.scheduleNotification(() => this.notifyListeners());
+    }
+
+    private notifyListeners(): void {
+        this.notificationPending = false;
         this.listeners.forEach((listener) => listener());
     }
 }

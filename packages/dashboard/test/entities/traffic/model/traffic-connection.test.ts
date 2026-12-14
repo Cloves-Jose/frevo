@@ -67,6 +67,21 @@ describe("TrafficConnection, com o stream aberto", () => {
     expect(listener).toHaveBeenCalledOnce();
   });
 
+  it("avisa uma vez pelos eventos que chegam antes do próximo quadro, já com o estado mais novo", async () => {
+    const frames: (() => void)[] = [];
+    const dashboard = new FakeDashboard((notify) => frames.push(notify));
+    dashboard.connection.start();
+    await settle();
+    frames.splice(0).forEach((notify) => notify());
+    const seen: (number | undefined)[] = [];
+    dashboard.connection.subscribe(() => seen.push(dashboard.state().traffic?.metrics.requestsPerSecond));
+
+    [10, 20, 30].forEach((rate) => dashboard.stream().emit(STREAM_EVENT.METRICS, buildMetrics(rate)));
+    frames.splice(0).forEach((notify) => notify());
+
+    expect(seen).toEqual([30]);
+  });
+
   it("deixa de avisar quem cancelou a assinatura", async () => {
     const dashboard = await startedDashboard();
     const listener = vi.fn();

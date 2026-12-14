@@ -1,6 +1,11 @@
-import type { ExchangeEvent } from "@frevo/events";
+import type { DashboardConfiguration, ExchangeEvent } from "@frevo/events";
 
-import { useTrafficState, type TrafficData } from "../../../entities/traffic";
+import {
+    selectConfiguration,
+    selectConnectionStatus,
+    selectExchanges,
+    useTrafficSelector,
+} from "../../../entities/traffic";
 import { EmptyNote } from "../../../shared/ui/empty-note";
 import { PageTitle } from "../../../shared/ui/page-title";
 import { filterExchanges } from "../model/exchange-filters";
@@ -20,9 +25,11 @@ const NO_CHOICES: FilterChoices = { methods: [], backends: [] };
 // Cada troca que passa pelo frevo, ao vivo: a lista ocupa a altura que sobra e rola por dentro, para seguir o fim.
 // Os filtros valem sobre o que pausar e limpar deixaram na tela.
 export function TrafficPage() {
-    const { connection, traffic } = useTrafficState();
-    const list = useLiveList(traffic?.exchanges ?? NO_EXCHANGES);
-    const choices = traffic === undefined ? NO_CHOICES : filterChoicesOf(traffic);
+    const connection = useTrafficSelector(selectConnectionStatus);
+    const exchanges = useTrafficSelector(selectExchanges);
+    const configuration = useTrafficSelector(selectConfiguration);
+    const list = useLiveList(exchanges ?? NO_EXCHANGES);
+    const choices = configuration === undefined ? NO_CHOICES : filterChoicesOf(configuration);
     const controls = useExchangeFilters(choices);
     const shown = filterExchanges(list.exchanges, controls.filters);
     return (
@@ -33,29 +40,30 @@ export function TrafficPage() {
                 actions={<TrafficActions list={list} />}
             />
             <TrafficNotices connection={connection} paused={list.paused} arrivedSincePause={list.arrivedSincePause} />
-            {traffic === undefined ? null : (
+            {exchanges === undefined ? null : (
                 <FilterBar controls={controls} choices={choices} shown={shown.length} total={list.exchanges.length} />
             )}
-            <TrafficContent traffic={traffic} list={list} shown={shown} controls={controls} />
+            <TrafficContent exchanges={exchanges} list={list} shown={shown} controls={controls} />
         </div>
     );
 }
 
 // Os métodos e os backends que o frevo disse no snapshot: as opções não mudam enquanto as trocas passam.
-function filterChoicesOf({ config }: TrafficData): FilterChoices {
-    return { methods: config.methods, backends: config.proxy?.backends ?? NO_CHOICES.backends };
+function filterChoicesOf(configuration: DashboardConfiguration): FilterChoices {
+    return { methods: configuration.methods, backends: configuration.proxy?.backends ?? NO_CHOICES.backends };
 }
 
 interface TrafficContentProps {
-    traffic: TrafficData | undefined;
+    // Todas as trocas guardadas, ausentes antes do primeiro snapshot.
+    exchanges: readonly ExchangeEvent[] | undefined;
     list: LiveList;
     shown: readonly ExchangeEvent[];
     controls: ExchangeFilterControls;
 }
 
-function TrafficContent({ traffic, list, shown, controls }: Readonly<TrafficContentProps>) {
-    if (traffic === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    if (traffic.exchanges.length === 0) return <NoTrafficNote />;
+function TrafficContent({ exchanges, list, shown, controls }: Readonly<TrafficContentProps>) {
+    if (exchanges === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
+    if (exchanges.length === 0) return <NoTrafficNote />;
     if (list.exchanges.length === 0) return <EmptyNote>Lista limpa. As trocas novas aparecem aqui.</EmptyNote>;
     if (shown.length === 0) return <NoMatchNote onClearFilters={controls.clearFilters} />;
     return <LiveExchanges exchanges={shown} />;
