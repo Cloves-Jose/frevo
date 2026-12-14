@@ -133,7 +133,7 @@ Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`
 npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
 ```
 
-O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), e já tem a sidebar, as rotas no navegador e a identidade visual do frevo (tema escuro por padrão, com as fontes IBM Plex servidas pelo próprio build), mas a visão geral ainda está em branco e as outras telas estão por vir. A API responde desde já:
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), e já tem a sidebar, as rotas no navegador e a identidade visual do frevo (tema escuro por padrão e claro pelo botão no canto, com as fontes IBM Plex servidas pelo próprio build), mas a visão geral ainda está em branco e as outras telas estão por vir. A API responde desde já:
 
 ```bash
 curl http://127.0.0.1:8081/api/snapshot             # configuração, backends, métricas e as últimas 500 trocas, em JSON
@@ -185,7 +185,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Projeto do painel (React, Vite e Feature-Sliced Design) conectado à API: snapshot, stream de eventos e reconexão
 - [x] Painel compilado servido pelo próprio frevo na porta 8081, com uma política de segurança de conteúdo (CSP)
 - [x] Casca do painel: sidebar recolhível com o estado da conexão, rotas no navegador e a visão geral em branco
-- [x] Identidade visual no painel: cores do design system (escuro e claro, WCAG AA), IBM Plex Sans e Mono
+- [x] Identidade visual no painel: cores do design system (escuro e claro, WCAG AA, com o botão de troca de tema), IBM Plex Sans e Mono
 - [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
