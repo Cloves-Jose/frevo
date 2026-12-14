@@ -108,10 +108,10 @@ describe("filtros do tráfego ao vivo", () => {
     expect(within(filters()).getByText("1 de 3 trocas")).toBeDefined();
   });
 
-  it("conta todas as trocas sem filtro", async () => {
+  it("não mostra a contagem sem filtro", async () => {
     await openAt();
 
-    expect(within(filters()).getByText("3 trocas")).toBeDefined();
+    expect(within(filters()).queryByText(/trocas?$/)).toBeNull();
   });
 
   it("tira todos os filtros, da lista e da URL", async () => {

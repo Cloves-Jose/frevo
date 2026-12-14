@@ -18,7 +18,7 @@ interface FilterSelectProps {
 // escolha, ele mostra a opção de todos ("Todos os status"), que diz ao mesmo tempo o filtro e o valor.
 export function FilterSelect({ label, allLabel, options, value, onChoose }: Readonly<FilterSelectProps>) {
     return (
-        <div className="relative w-44">
+        <div className="relative w-44 shrink-0">
             <select aria-label={label} value={value ?? ALL} onChange={(event) => onChoose(event.target.value)} className={SELECT_CLASSES}>
                 <option value={ALL}>{allLabel}</option>
                 {options.map((option) => (
