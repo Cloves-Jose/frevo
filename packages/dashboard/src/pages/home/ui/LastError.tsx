@@ -4,15 +4,15 @@ import { useTrafficState, type TrafficData } from "../../../entities/traffic";
 import { joinClasses } from "../../../shared/lib";
 import { explainError, ORIGIN_VERDICTS, referenceUrlOf } from "../config/error-explanations";
 import { formatClockTime } from "../lib/clock-time";
-import { findLastFailure, requestLineOf, type FailedExchange } from "../lib/last-failure";
+import { STATUS_CLASS, statusClassOf } from "../lib/http-status";
+import { findLastFailure, type FailedExchange } from "../lib/last-failure";
+import { requestLineOf } from "../lib/request-line";
 import { FailurePath } from "./FailurePath";
 import { EmptyNote, Panel } from "./Panel";
 
 const BADGE_CLASSES = "rounded-sm px-2 py-1 text-code-sm";
 const CLIENT_ERROR_BADGE = "bg-warning-bg text-warning";
 const FAILURE_BADGE = "bg-danger-bg text-danger";
-const CLIENT_ERROR_MIN = 400;
-const SERVER_ERROR_MIN = 500;
 
 // A falha mais recente que o frevo detectou: o que foi pedido, onde falhou, de quem é a culpa e o que fazer.
 export function LastError() {
@@ -48,11 +48,7 @@ function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {
 
 // Um 4xx foi recusado por culpa da requisição; o resto (5xx, ou uma resposta que falhou no meio) é uma falha.
 function statusBadgeClassesFor(status: number): string {
-    return isClientError(status) ? CLIENT_ERROR_BADGE : FAILURE_BADGE;
-}
-
-function isClientError(status: number): boolean {
-    return status >= CLIENT_ERROR_MIN && status < SERVER_ERROR_MIN;
+    return statusClassOf(status) === STATUS_CLASS.CLIENT_ERROR ? CLIENT_ERROR_BADGE : FAILURE_BADGE;
 }
 
 function ErrorExplanationBox({ error }: Readonly<{ error: ExchangeError }>) {

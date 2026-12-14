@@ -11,9 +11,3 @@ export function findLastFailure(exchanges: readonly ExchangeEvent[]): FailedExch
 function hasFailure(exchange: ExchangeEvent): exchange is FailedExchange {
     return exchange.error !== undefined;
 }
-
-// O que identifica a requisição: o método e o alvo ou, numa recusa da conexão, a primeira linha como chegou.
-export function requestLineOf(exchange: ExchangeEvent): string {
-    if (exchange.request !== undefined) return `${exchange.request.method} ${exchange.request.target}`;
-    return exchange.received?.firstLine ?? "";
-}
