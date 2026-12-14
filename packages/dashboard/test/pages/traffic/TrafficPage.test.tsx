@@ -1,68 +1,16 @@
-import {
-  COMPLETION,
-  EXCHANGE_KIND,
-  EXCHANGE_PHASE,
-  FAILED_HOP,
-  PROXY_ERROR,
-  RESPONSE_ORIGIN,
-  STREAM_EVENT,
-  type ExchangeEvent,
-} from "@frevo/events";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { COMPLETION, EXCHANGE_KIND, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { TrafficConnectionContext } from "../../../src/entities/traffic";
-import { TrafficPage } from "../../../src/pages/traffic";
-import { FakeDashboard } from "../../support/fake-dashboard";
-import { buildExchange, buildSnapshot } from "../../support/traffic-snapshot";
+import { bodyRows, finished, targets, TrafficPageHarness } from "../../support/traffic-page";
+import { buildExchange } from "../../support/traffic-snapshot";
 
-// Montado no horário local, para o teste dar o mesmo resultado em qualquer fuso.
-const STARTED_AT = new Date(2026, 11, 14, 14, 4, 15, 481).toISOString();
 const SCROLLED_HEIGHT = 1000;
 
-let dashboard: FakeDashboard;
-let nextPosition = 1;
+let page: TrafficPageHarness;
 
 function renderPage(): void {
-  dashboard = new FakeDashboard();
-  nextPosition = 1;
-  render(
-    <TrafficConnectionContext value={dashboard.connection}>
-      <TrafficPage />
-    </TrafficConnectionContext>,
-  );
-}
-
-async function connectWith(exchanges: ExchangeEvent[]): Promise<void> {
-  dashboard.respondNext(buildSnapshot({ exchanges }));
-  dashboard.connection.start();
-  await waitFor(() => expect(dashboard.sources.opened).toHaveLength(1));
-}
-
-function receive(exchange: ExchangeEvent): void {
-  act(() => dashboard.stream().emit(STREAM_EVENT.EXCHANGE, exchange, String(nextPosition++)));
-}
-
-function finished(id: string): ExchangeEvent {
-  return {
-    ...buildExchange(id, EXCHANGE_PHASE.FINISHED),
-    startedAt: STARTED_AT,
-    backend: "localhost:3000",
-    timings: { firstByteMs: 20, totalMs: 23 },
-    outcome: { completion: COMPLETION.COMPLETE, bodyBytes: 4198 },
-  };
-}
-
-// As linhas do corpo da tabela, sem a do cabeçalho, cada uma como o texto das células.
-function bodyRows(): string[][] {
-  return within(screen.getByRole("table"))
-    .getAllByRole("row")
-    .slice(1)
-    .map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent ?? ""));
-}
-
-function targets(): string[] {
-  return bodyRows().map((cells) => cells[2] ?? "");
+  page = new TrafficPageHarness();
 }
 
 function listArea(): HTMLElement {
@@ -82,7 +30,7 @@ function scrollUp(area: HTMLElement): void {
 }
 
 afterEach(() => {
-  dashboard.connection.stop();
+  page.stop();
 });
 
 describe("TrafficPage", () => {
@@ -96,16 +44,16 @@ describe("TrafficPage", () => {
     it("mostra como gerar a primeira troca quando nenhuma passou pelo frevo", async () => {
       renderPage();
 
-      await connectWith([]);
+      await page.connectWith([]);
 
       expect(screen.getByText("curl http://localhost:8080/")).toBeDefined();
     });
 
     it("avisa que a lista fica parada enquanto reconecta", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
 
-      act(() => dashboard.stream().interrupt());
+      act(() => page.dashboard.stream().interrupt());
 
       expect(screen.getByRole("status").textContent).toContain("Reconectando ao frevo");
     });
@@ -115,7 +63,7 @@ describe("TrafficPage", () => {
     it("mostra hora com milissegundos, método, caminho, status, backend, duração, tamanho e tipo", async () => {
       renderPage();
 
-      await connectWith([finished("users")]);
+      await page.connectWith([finished("users")]);
 
       expect(bodyRows()).toEqual([["14:04:15,481", "GET", "/users", "200", "localhost:3000", "23 ms", "4,1 KiB", "HTTP"]]);
     });
@@ -123,7 +71,7 @@ describe("TrafficPage", () => {
     it("mostra uma troca que ainda não terminou como em andamento, sem o tamanho", async () => {
       renderPage();
 
-      await connectWith([{ ...buildExchange("events"), kind: EXCHANGE_KIND.STREAM }]);
+      await page.connectWith([{ ...buildExchange("events"), kind: EXCHANGE_KIND.STREAM }]);
 
       expect(bodyRows()[0]?.slice(5)).toEqual(["em andamento", "—", "Stream"]);
     });
@@ -137,7 +85,7 @@ describe("TrafficPage", () => {
       };
       const { backend: _none, ...withoutBackend } = badGateway;
 
-      await connectWith([withoutBackend]);
+      await page.connectWith([withoutBackend]);
 
       expect(bodyRows()[0]?.slice(3, 5)).toEqual(["502proxy", "—"]);
     });
@@ -151,7 +99,7 @@ describe("TrafficPage", () => {
         response: { ...refused.response, status: 400, origin: RESPONSE_ORIGIN.CONNECTION },
       };
 
-      await connectWith([badRequest]);
+      await page.connectWith([badRequest]);
 
       expect(bodyRows()[0]?.slice(1, 4)).toEqual(["—", "isto não é HTTP", "400conexão"]);
     });
@@ -160,7 +108,7 @@ describe("TrafficPage", () => {
       renderPage();
       const cut = { ...finished("download"), outcome: { completion: COMPLETION.INTERRUPTED, bodyBytes: 512 } };
 
-      await connectWith([cut]);
+      await page.connectWith([cut]);
 
       expect(bodyRows()[0]?.[3]).toBe("200interrompida");
     });
@@ -169,30 +117,30 @@ describe("TrafficPage", () => {
   describe("ao vivo", () => {
     it("acrescenta a troca nova embaixo", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
 
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       expect(targets()).toEqual(["/1", "/2"]);
     });
 
     it("leva a rolagem até a troca nova quando está no fim", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
       giveScrollableHeight(listArea(), 700);
 
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       expect(listArea().scrollTop).toBe(SCROLLED_HEIGHT);
     });
 
     it("para de seguir o fim quando a pessoa sobe, e oferece voltar a ele", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
       giveScrollableHeight(listArea(), 700);
 
       scrollUp(listArea());
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       expect(listArea().scrollTop).toBe(100);
       expect(screen.getByRole("button", { name: "Ir para o fim" })).toBeDefined();
@@ -200,7 +148,7 @@ describe("TrafficPage", () => {
 
     it("volta ao fim pelo botão", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
       giveScrollableHeight(listArea(), 700);
       scrollUp(listArea());
 
@@ -215,17 +163,17 @@ describe("TrafficPage", () => {
     it("exporta as trocas guardadas pelo servidor em JSON Lines", async () => {
       renderPage();
 
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
 
       expect(screen.getByRole("link", { name: "Exportar" }).getAttribute("href")).toBe("/api/traffic.jsonl");
     });
 
     it("congela a lista pausada e conta as trocas que chegaram", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
 
       fireEvent.click(screen.getByRole("button", { name: "Pausar stream" }));
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       expect(targets()).toEqual(["/1"]);
       expect(screen.getByRole("status").textContent).toBe("Lista pausada: 1 troca nova chegou desde a pausa.");
@@ -233,9 +181,9 @@ describe("TrafficPage", () => {
 
     it("volta ao estado mais novo ao retomar", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
       fireEvent.click(screen.getByRole("button", { name: "Pausar stream" }));
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       fireEvent.click(screen.getByRole("button", { name: "Retomar stream" }));
 
@@ -244,11 +192,11 @@ describe("TrafficPage", () => {
 
     it("limpa a lista, e as trocas novas continuam chegando", async () => {
       renderPage();
-      await connectWith([finished("1")]);
+      await page.connectWith([finished("1")]);
 
       fireEvent.click(screen.getByRole("button", { name: "Limpar" }));
       expect(screen.getByText("Lista limpa. As trocas novas aparecem aqui.")).toBeDefined();
-      receive(finished("2"));
+      page.receive(finished("2"));
 
       expect(targets()).toEqual(["/2"]);
     });
