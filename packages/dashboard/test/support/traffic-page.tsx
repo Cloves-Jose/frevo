@@ -10,6 +10,9 @@ import { FakeDashboard } from "./fake-dashboard";
 import { buildExchange, buildSnapshot } from "./traffic-snapshot";
 
 export const TRAFFIC_PATH = "/traffic";
+// A altura que a área da lista tem no teste: a lista virtualizada só desenha as linhas que cabem nela, e no jsdom,
+// que não faz layout, toda área mede zero.
+const LIST_AREA_HEIGHT_PX = 600;
 // Montado no horário local, para o teste dar o mesmo resultado em qualquer fuso.
 export const STARTED_AT = new Date(2026, 11, 14, 14, 4, 15, 481).toISOString();
 
@@ -20,6 +23,7 @@ export class TrafficPageHarness {
   private nextPosition = 1;
 
   constructor(path = TRAFFIC_PATH) {
+    giveEveryElementHeight(LIST_AREA_HEIGHT_PX);
     this.router = createMemoryRouter([{ path: TRAFFIC_PATH, element: <TrafficPage /> }], { initialEntries: [path] });
     render(
       <TrafficConnectionContext value={this.dashboard.connection}>
@@ -44,7 +48,18 @@ export class TrafficPageHarness {
 
   stop(): void {
     this.dashboard.connection.stop();
+    restoreElementHeight();
   }
+}
+
+// No protótipo dos elementos HTML, por cima do getter do jsdom, que fica no Element: um elemento que o teste mede
+// por conta própria (o giveScrollableHeight, por exemplo) continua com a altura que recebeu.
+function giveEveryElementHeight(height: number): void {
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get: () => height });
+}
+
+function restoreElementHeight(): void {
+  Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
 }
 
 export function finished(id: string): ExchangeEvent {
