@@ -1,18 +1,14 @@
-import { MetricSummary } from "./MetricSummary"
-import { ScreenStructure } from "../../../shared/ui/screenStructure"
-import { TitlePage } from "../../../shared/ui/titlePage"
-import { TransitionPage } from "../../../shared/ui/transitionPage"
+import { PageTitle } from "../../../shared/ui/page-title";
+import { MetricSummary } from "./MetricSummary";
 
 export function HomePage() {
     return (
-        <ScreenStructure>
-            <TransitionPage>
-                <TitlePage
-                    title="Visão geral"
-                    subtitle="O último minuto do tráfego que passou pelo frevo, atualizado a cada segundo."
-                />
-                <MetricSummary/>
-            </TransitionPage>
-        </ScreenStructure>
-    )
+        <>
+            <PageTitle
+                title="Visão geral"
+                subtitle="O último minuto do tráfego que passou pelo frevo, atualizado a cada segundo."
+            />
+            <MetricSummary />
+        </>
+    );
 }
