@@ -133,7 +133,7 @@ Para ler o log com uma ferramenta (`jq`, Loki, Datadog), use `--log-format json`
 npm run dev --silent -- --target localhost:3000 --log-format json | jq 'select(.requestId == "3f2a9c1e-…")'
 ```
 
-O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), e já tem a sidebar, as rotas no navegador e a identidade visual do frevo (tema escuro por padrão e claro pelo botão no canto, com as fontes IBM Plex servidas pelo próprio build), e a visão geral mostra o resumo do último minuto, atualizado a cada segundo (requisições por segundo, tempo até o primeiro byte, erros 4xx e 5xx por quem os gerou e o que está aberto agora, cada um com uma explicação ao lado) e o estado de cada backend, desde quando ele está assim; as outras telas estão por vir. A API responde desde já:
+O tráfego fica visível na porta 8081, só pela própria máquina (`127.0.0.1`), porque os eventos levam os cabeçalhos como chegaram. Depois do `npm run build`, o próprio frevo entrega o painel em http://localhost:8081, num processo só; ele já se conecta à API (carrega o snapshot, segue o stream e se recupera quando o frevo reinicia), e já tem a sidebar, as rotas no navegador e a identidade visual do frevo (tema escuro por padrão e claro pelo botão no canto, com as fontes IBM Plex servidas pelo próprio build), e a visão geral mostra o resumo do último minuto, atualizado a cada segundo (requisições por segundo, tempo até o primeiro byte, erros 4xx e 5xx por quem os gerou e o que está aberto agora, cada um com uma explicação ao lado) o estado de cada backend, desde quando ele está assim, e a última falha que o frevo detectou, com o trecho do caminho em que ela aconteceu, quem a gerou (o proxy ou o seu código) e o que fazer; as outras telas estão por vir. A API responde desde já:
 
 ```bash
 curl http://127.0.0.1:8081/api/snapshot             # configuração, backends, métricas e as últimas 500 trocas, em JSON
@@ -188,6 +188,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Identidade visual no painel: cores do design system (escuro e claro, WCAG AA, com o botão de troca de tema), IBM Plex Sans e Mono
 - [x] Resumo das métricas do último minuto na visão geral, com a explicação de cada uma
 - [x] Estado de cada backend na visão geral, atualizado quando ele cai ou volta
+- [x] Último erro na visão geral: onde falhou, quem gerou e uma explicação curta com link para aprofundar
 - [ ] Telas do painel: visão geral, tráfego ao vivo e detalhe de uma troca, atualizadas via SSE
 - [ ] Mensagens educativas: explicação curta e link para aprofundar em cada erro (`502`, `504`, `413`, CORS e outros)
 
