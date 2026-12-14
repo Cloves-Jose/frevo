@@ -92,10 +92,13 @@ export type TunnelCloser = (typeof TUNNEL_CLOSER)[keyof typeof TUNNEL_CLOSER];
 // O desfecho de uma tentativa: o backend respondeu, ou o tipo da falha.
 export const ATTEMPT_RESPONDED = "responded";
 
+// Em milissegundos, desde o início da tentativa: quanto a conexão levou para abrir e até quando a requisição terminou
+// de sair. Ausentes quando a conexão não abriu, ou quando a requisição não chegou a sair inteira.
 export interface Attempt {
     backend: string;
     outcome: typeof ATTEMPT_RESPONDED | ProxyErrorType;
     connectMs?: number;
+    sentMs?: number;
 }
 
 // A requisição como o proxy a enviou ao backend: o caminho reescrito, e os campos acrescentados ou removidos.
@@ -120,21 +123,34 @@ export interface RecordedRequest {
     forwarded?: ForwardedRequest;
 }
 
-// Os campos são os que a resposta levou da aplicação ou do backend; os de enquadramento e de conexão, que a camada
-// HTTP acrescenta, ficam descritos no framing.
+// A cabeça da resposta como chegou do backend, antes de o proxy tirar os campos que só valem para uma conexão e
+// acrescentar os seus.
+export interface BackendResponseHead {
+    status: number;
+    reason: string;
+    headers: HeaderList;
+}
+
+// Os campos são a cabeça como foi ao cliente, com os de enquadramento (Content-Length, Transfer-Encoding) e de conexão
+// que a camada HTTP acrescenta. No proxy, quando o backend respondeu, a cabeça dele como chegou.
 export interface RecordedResponse {
     status: number;
     reason: string;
     origin: ResponseOrigin;
     headers: HeaderList;
     framing: Framing;
+    fromBackend?: BackendResponseHead;
 }
 
-// Em milissegundos, a partir do momento em que a requisição terminou de chegar: a conexão com o backend aberta, a
-// cabeça da resposta pronta e, no evento final, o fim da troca. Numa recusa da conexão, a requisição nunca terminou
+// Em milissegundos, a partir do momento em que a requisição terminou de chegar: a conexão com o backend aberta e a
+// requisição enviada a ele (os da última tentativa, desde o início dela), a cabeça da resposta pronta e, no evento
+// final, o fim da troca. Antes do zero, quanto a requisição levou para chegar, desde o primeiro byte que ficou
+// esperando o resto (zero para a que chegou inteira de uma vez). Numa recusa da conexão, a requisição nunca terminou
 // de chegar, e a contagem parte do primeiro byte dela: num 408, é quanto o frevo esperou.
 export interface ExchangeTimings {
+    receiveMs?: number;
     connectMs?: number;
+    sentMs?: number;
     firstByteMs: number;
     totalMs?: number;
 }
@@ -152,6 +168,12 @@ export interface ExchangeOutcome {
     tunnel?: TunnelTotals;
 }
 
+// De onde veio a conexão; sem a porta quando o socket já tinha fechado.
+export interface ClientAddress {
+    address: string;
+    port?: number;
+}
+
 export interface ExchangeEvent {
     // Identifica a troca: os dois eventos dela têm o mesmo. A posição de cada evento no stream é outra, a do SSE.
     id: string;
@@ -161,7 +183,7 @@ export interface ExchangeEvent {
     kind: ExchangeKind;
     // ISO 8601, pelo relógio de parede.
     startedAt: string;
-    client: { address: string };
+    client: ClientAddress;
     // Ausente na recusa da conexão, que não chegou a entender a requisição: no lugar dela, o que foi recebido.
     request?: RecordedRequest;
     received?: ReceivedRequest;

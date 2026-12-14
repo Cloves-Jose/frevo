@@ -8,13 +8,16 @@ import {
     type ExchangeError,
     type ExchangeEvent,
     type ExchangeOutcome,
+    type ExchangeTimings,
+    type RecordedResponse,
     type ResponseOrigin,
 } from "@frevo/events";
 import type { ConnectionInfo } from "../http/handler.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HandlerResponse, ResponseReport } from "../http/response.js";
+import { chooseWriteOptions } from "../http/response-writer.js";
 import { optionalField } from "../shared/optional-field.js";
-import { describeKind, recordRequest, recordResponse } from "./recorded-message.js";
+import { describeClient, describeKind, recordRequest, recordResponse } from "./recorded-message.js";
 import { meterResponse } from "./response-meter.js";
 import { recordSafely, type TrafficSettings } from "./traffic-settings.js";
 
@@ -60,9 +63,23 @@ export class ExchangeTrace {
             request: recordRequest(this.start.request, report.forwarded),
             ...optionalField("backend", report.backend),
             attempts: report.attempts ?? NO_ATTEMPTS,
-            response: { ...recordResponse(response, this.start.request), origin: report.origin },
-            timings: { ...optionalField("connectMs", report.connectMs), firstByteMs: this.elapsedMs() },
+            response: this.describeResponse(response, report),
+            timings: this.describeTimings(report),
             ...optionalField("error", report.error),
+        };
+    }
+
+    private describeResponse(response: HandlerResponse, report: ResponseReport): RecordedResponse {
+        const recorded = recordResponse(response, chooseWriteOptions(this.start.request));
+        return { ...recorded, origin: report.origin, ...optionalField("fromBackend", report.fromBackend) };
+    }
+
+    private describeTimings(report: ResponseReport): ExchangeTimings {
+        return {
+            ...optionalField("receiveMs", this.start.connection.receiveMs),
+            ...optionalField("connectMs", report.connectMs),
+            ...optionalField("sentMs", report.sentMs),
+            firstByteMs: this.elapsedMs(),
         };
     }
 
@@ -79,7 +96,7 @@ export class ExchangeTrace {
     // A resposta é o 500 que a conexão envia; os campos e o tamanho dela não passam por aqui.
     private describeIdentity(): Pick<ExchangeEvent, "id" | "requestId" | "startedAt" | "client"> {
         const { id, requestId, connection } = this.start;
-        return { id, requestId, startedAt: this.startedAt, client: { address: connection.remoteAddress } };
+        return { id, requestId, startedAt: this.startedAt, client: describeClient(connection) };
     }
 
     private elapsedMs(): number {

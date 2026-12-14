@@ -5,7 +5,7 @@ import { discardResponse } from "../../src/http/response.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { limitRateTo } from "../../src/proxy/rate-limiter.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
-import { findUnusedPort, replyWith, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
+import { findUnusedPort, replyWith, resetConnection, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
 import { rawResponse } from "../support/http-response.js";
@@ -22,6 +22,7 @@ import { refusedBecause } from "../support/backend-outage.js";
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 const GET_USERS = buildRequest({ target: "/api/users", headers: { host: "localhost:8080" } });
 const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
+const KEPT_ALIVE = rawResponse(["HTTP/1.1 200 Tudo certo", "Content-Length: 2", "Keep-Alive: timeout=5", "Set-Cookie: a=1", "Set-Cookie: b=2"], "ok");
 // Anuncia 10 bytes, manda 3 e fecha a conexão.
 const CUT_BODY = rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "abc");
 
@@ -40,19 +41,43 @@ afterEach(async () => {
 });
 
 describe("o proxy no registro do tráfego", () => {
-  it("relata o backend que respondeu e quanto a conexão levou para abrir", async () => {
+  it("relata o backend que respondeu, quanto a conexão levou para abrir e quando a requisição saiu", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const log = new TrafficLog();
 
     discardResponse(await recordingProxy(settingsFor(backend.port), log)(GET_USERS, BROWSER));
 
     const answering = `${LOCALHOST}:${backend.port}`;
+    const attemptTimings = { connectMs: expect.any(Number), sentMs: expect.any(Number) };
     expect(log.started()).toMatchObject({
       backend: answering,
-      attempts: [{ backend: answering, outcome: ATTEMPT_RESPONDED, connectMs: expect.any(Number) }],
+      attempts: [{ backend: answering, outcome: ATTEMPT_RESPONDED, ...attemptTimings }],
       response: { status: 201, origin: RESPONSE_ORIGIN.BACKEND },
-      timings: { connectMs: expect.any(Number) },
+      timings: attemptTimings,
     });
+  });
+
+  it("relata a cabeça da resposta como veio do backend, com os campos que só valem para a conexão com ele", async () => {
+    backend = await startFakeBackend(replyWith(KEPT_ALIVE));
+    const log = new TrafficLog();
+
+    discardResponse(await recordingProxy(settingsFor(backend.port), log)(GET_USERS, BROWSER));
+
+    expect(log.started().response.fromBackend).toEqual({
+      status: 200,
+      reason: "Tudo certo",
+      headers: [["content-length", "2"], ["keep-alive", "timeout=5"], ["set-cookie", "a=1"], ["set-cookie", "b=2"]],
+    });
+  });
+
+  it("relata os tempos da tentativa que falhou depois de a conexão abrir", async () => {
+    backend = await startFakeBackend(resetConnection);
+    const log = new TrafficLog();
+
+    await recordingProxy(settingsFor(backend.port), log)(GET_USERS, BROWSER);
+
+    expect(log.finished()).toMatchObject({ response: { status: 502 }, timings: { connectMs: expect.any(Number) } });
+    expect(log.finished().response).not.toHaveProperty("fromBackend");
   });
 
   it("relata a requisição como foi enviada: o caminho reescrito e os campos do proxy, com o X-Request-Id", async () => {

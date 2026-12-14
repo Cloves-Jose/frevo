@@ -3,19 +3,17 @@ import {
     EXCHANGE_KIND,
     EXCHANGE_PHASE,
     FAILED_HOP,
-    FRAMING,
     PROXY_ERROR,
     RESPONSE_ORIGIN,
     type ExchangeEvent,
     type ReceivedRequest,
-    type RecordedResponse,
 } from "@frevo/events";
 import { randomUUID } from "node:crypto";
 import { HEAD_ENCODING, LF, NOT_FOUND_INDEX } from "../http/constants.js";
 import { decodeForMessage } from "../http/received-text.js";
 import type { Refusal, RefusalHandler, RefusalResponse } from "../http/refusal.js";
-import { reasonPhraseOf } from "../http/status.js";
-import { listHeaders } from "./recorded-message.js";
+import { CLOSE_AFTER_RESPONSE } from "../http/response-writer.js";
+import { describeClient, recordHttpResponse } from "./recorded-message.js";
 import { withRequestIdHeader } from "./request-id.js";
 import { recordSafely, type TrafficSettings } from "./traffic-settings.js";
 
@@ -45,7 +43,8 @@ export function recordRefusals(respond: RefusalHandler, settings: TrafficSetting
     };
 }
 
-// A troca começou quando chegou o primeiro byte da requisição, e a resposta é a cabeça que a conexão vai enviar.
+// A troca começou quando chegou o primeiro byte da requisição, e a resposta é a cabeça que a conexão vai enviar, com
+// o tamanho do corpo já conhecido e o fechamento da conexão depois dela.
 function describeRefusal({ id, requestId, refusal, response }: RefusedExchange, settings: TrafficSettings): ExchangeEvent {
     const { status } = response;
     return {
@@ -54,24 +53,12 @@ function describeRefusal({ id, requestId, refusal, response }: RefusedExchange, 
         phase: EXCHANGE_PHASE.STARTED,
         kind: EXCHANGE_KIND.HTTP,
         startedAt: new Date(settings.wallClock().getTime() - refusal.waitedMs).toISOString(),
-        client: { address: refusal.connection.remoteAddress },
+        client: describeClient(refusal.connection),
         received: describeReceived(refusal.received),
         attempts: NO_ATTEMPTS,
-        response: describeResponse(response),
+        response: { ...recordHttpResponse(response, CLOSE_AFTER_RESPONSE), origin: RESPONSE_ORIGIN.CONNECTION },
         timings: { firstByteMs: refusal.waitedMs },
         error: { type: PROXY_ERROR.HTTP_REQUEST_ERROR, origin: RESPONSE_ORIGIN.CONNECTION, hop: FAILED_HOP.CLIENT_FREVO, status },
-    };
-}
-
-// A cabeça que a conexão vai enviar, com o tamanho do corpo já conhecido.
-function describeResponse(response: RefusalResponse): RecordedResponse {
-    const { status } = response;
-    return {
-        status,
-        reason: response.reason ?? reasonPhraseOf(status),
-        origin: RESPONSE_ORIGIN.CONNECTION,
-        headers: listHeaders(response.headers ?? new Map()),
-        framing: FRAMING.CONTENT_LENGTH,
     };
 }
 

@@ -68,10 +68,21 @@ describe("recordRefusals", () => {
     });
   });
 
-  it("registra os campos da resposta, inclusive o X-Request-Id", () => {
+  it("registra a cabeça como a conexão a envia: o X-Request-Id, o tamanho do corpo e o fechamento da conexão", () => {
     const { log, response } = refuseRecording();
 
-    expect(log.started().response?.headers).toContainEqual(["x-request-id", response.headers?.get("x-request-id")]);
+    expect(log.started().response.headers).toEqual([
+      ["content-type", "text/plain; charset=utf-8"],
+      ["x-request-id", response.headers?.get("x-request-id")],
+      ["content-length", String(Buffer.byteLength(response.body))],
+      ["connection", "close"],
+    ]);
+  });
+
+  it("registra a porta de onde veio a conexão, quando o socket a tinha", () => {
+    const { log } = refuseRecording({ connection: { ...REFUSED_CLIENT, remotePort: 52814 } });
+
+    expect(log.started().client).toEqual({ address: REFUSED_CLIENT.remoteAddress, port: 52814 });
   });
 
   it("não tem a requisição, que não foi entendida, e sim o que chegou dela", () => {
