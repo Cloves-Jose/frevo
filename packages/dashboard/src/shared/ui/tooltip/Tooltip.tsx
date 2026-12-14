@@ -11,7 +11,7 @@ export interface TooltipProps {
 }
 
 const CONTENT_CLASSES = [
-    "z-50 w-fit rounded-md bg-primary px-3 py-1.5 text-xs text-balance text-primary-foreground",
+    "z-50 w-fit rounded-md bg-ink px-3 py-1.5 text-label text-balance text-bg",
     "animate-in fade-in-0 zoom-in-95",
     "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
     "data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2",
@@ -28,7 +28,7 @@ export function Tooltip({ label, side = "top", children }: TooltipProps) {
                 <TooltipPrimitive.Portal>
                     <TooltipPrimitive.Content side={side} className={CONTENT_CLASSES}>
                         {label}
-                        <TooltipPrimitive.Arrow className="fill-primary" />
+                        <TooltipPrimitive.Arrow className="fill-ink" />
                     </TooltipPrimitive.Content>
                 </TooltipPrimitive.Portal>
             </TooltipPrimitive.Root>

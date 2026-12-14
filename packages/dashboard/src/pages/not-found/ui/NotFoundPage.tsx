@@ -7,10 +7,10 @@ import { ROUTE_PATH } from "../../../shared/config";
 export function NotFoundPage() {
     return (
         <div className="px-8 py-7">
-            <h1 className="text-2xl font-bold">Página não encontrada</h1>
-            <p className="mt-1.5 text-sm text-muted-foreground">
+            <h1 className="text-heading-1">Página não encontrada</h1>
+            <p className="mt-1.5 text-body-sm text-ink-muted">
                 O painel não tem uma tela neste endereço.{" "}
-                <Link to={ROUTE_PATH.OVERVIEW} className="text-primary underline">
+                <Link to={ROUTE_PATH.OVERVIEW} className="text-accent-ink underline">
                     Voltar para a visão geral
                 </Link>
             </p>

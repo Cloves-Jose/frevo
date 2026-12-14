@@ -1,48 +1,129 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* As cores do painel, num lugar só: os componentes usam os nomes (bg-card, text-primary), nunca os valores. */
+/* Só o subconjunto latino (cobre os acentos do português), nos pesos do design system, servido pelo próprio build: a
+   CSP da 8081 (default-src 'self') bloquearia o Google Fonts. */
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+
+/* As cores do design system do frevo, num lugar só: os componentes usam os nomes (bg-surface, text-ink), nunca os
+   valores. Cor na interface significa estado: o accent é o único acento, e success, info, warning e danger ficam
+   para os status HTTP. */
+
+/* Terminal noturno, o tema padrão. */
 :root {
-    --radius: 0.625rem;
-    --background: oklch(0.980 0 0);
-    --foreground: oklch(0.307 0.011 26.867);
-    --card: oklch(0.985 0 0);
-    --primary: oklch(0.460 0.218 218.210);
-    --primary-foreground: oklch(0.985 0 0);
-    --secondary: oklch(0.934 0.025 24.452);
-    /* Mais escuro que o tom de origem (0.653), que ficava em 3:1 sobre o card: assim passa dos 4,5:1 do WCAG AA. */
-    --muted-foreground: oklch(0.540 0.011 4.888);
-    --accent: oklch(0.920 0.060 218.210);
-    --accent-foreground: var(--foreground);
-    --border: oklch(0.915 0.005 20);
-    --ring: oklch(0.700 0.120 218.210);
-    --sidebar-title: #1e3a8a;
+    color-scheme: dark;
+    --bg: #0e1116;
+    --surface: #161b22;
+    --surface-raised: #1c2129;
+    --border: #2a313b;
+    --border-strong: #636d78;
+    --ink: #e6edf3;
+    --ink-muted: #9aa4af;
+    --accent: #ffb400;
+    --on-accent: #1a1300;
+    --accent-ink: #ffb400;
+    --focus: #ffb400;
+    --success: #2dd4bf;
+    --success-bg: #0f2e2a;
+    --info: #58a6ff;
+    --warning: #e3a008;
+    --warning-bg: #33270a;
+    --danger: #f85149;
+    --danger-bg: #3a1518;
+}
+
+/* Ladeiras de Olinda. O amarelo é só preenchimento: como texto, teria 1.65:1 sobre o fundo. */
+:root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #faf6ee;
+    --surface: #ffffff;
+    --surface-raised: #f3ede2;
+    --border: #e6ddcb;
+    --border-strong: #8c8276;
+    --ink: #2a2522;
+    --ink-muted: #6b625b;
+    --accent-ink: #1f5aa6;
+    --focus: #1f5aa6;
+    --success: #0f766e;
+    --success-bg: #e3f3f1;
+    --info: #075bc2;
+    --warning: #8a5a00;
+    --warning-bg: #f6ecd6;
+    --danger: #c4262e;
+    --danger-bg: #f8e3e3;
 }
 
 @theme inline {
-    --radius-sm: calc(var(--radius) - 4px);
-    --radius-md: calc(var(--radius) - 2px);
-    --radius-lg: var(--radius);
-    --color-background: var(--background);
-    --color-foreground: var(--foreground);
-    --color-card: var(--card);
-    --color-primary: var(--primary);
-    --color-primary-foreground: var(--primary-foreground);
-    --color-secondary: var(--secondary);
-    --color-muted-foreground: var(--muted-foreground);
-    --color-accent: var(--accent);
-    --color-accent-foreground: var(--accent-foreground);
+    --color-*: initial;
+    --color-bg: var(--bg);
+    --color-surface: var(--surface);
+    --color-surface-raised: var(--surface-raised);
     --color-border: var(--border);
-    --color-ring: var(--ring);
-    --color-sidebar-title: var(--sidebar-title);
+    --color-border-strong: var(--border-strong);
+    --color-ink: var(--ink);
+    --color-ink-muted: var(--ink-muted);
+    --color-accent: var(--accent);
+    --color-on-accent: var(--on-accent);
+    --color-accent-ink: var(--accent-ink);
+    --color-focus: var(--focus);
+    --color-success: var(--success);
+    --color-success-bg: var(--success-bg);
+    --color-info: var(--info);
+    --color-warning: var(--warning);
+    --color-warning-bg: var(--warning-bg);
+    --color-danger: var(--danger);
+    --color-danger-bg: var(--danger-bg);
+}
+
+/* Tipografia, raios e sombras do design system. O espaçamento já é o do Tailwind (p-1 = 4px, p-4 = 16px). */
+@theme {
+    --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+    --text-display: 40px;
+    --text-display--line-height: 44px;
+    --text-display--font-weight: 600;
+    --text-heading-1: 24px;
+    --text-heading-1--line-height: 32px;
+    --text-heading-1--font-weight: 600;
+    --text-heading-2: 18px;
+    --text-heading-2--line-height: 26px;
+    --text-heading-2--font-weight: 600;
+    --text-body: 15px;
+    --text-body--line-height: 22px;
+    --text-body-sm: 13px;
+    --text-body-sm--line-height: 20px;
+    --text-label: 12px;
+    --text-label--line-height: 16px;
+    --text-label--font-weight: 500;
+    --text-code: 13px;
+    --text-code--line-height: 20px;
+    --text-code-sm: 12px;
+    --text-code-sm--line-height: 18px;
+
+    --radius-sm: 4px;
+    --radius-md: 6px;
+    --radius-lg: 10px;
+
+    /* Sem sombras: a separação vem de surface, surface-raised e border. */
+    --shadow-*: initial;
 }
 
 @layer base {
     * {
-        @apply border-border outline-ring/50;
+        @apply border-border;
     }
 
     body {
-        @apply bg-background text-foreground;
+        @apply bg-bg font-sans text-body text-ink;
+    }
+
+    /* Anel de foco sólido de 2px, para o teclado. */
+    :focus-visible {
+        @apply outline-2 outline-offset-2 outline-focus;
     }
 }

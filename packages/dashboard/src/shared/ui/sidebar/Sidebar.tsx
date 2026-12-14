@@ -36,7 +36,7 @@ export function Sidebar({ label, brand, items, footer }: SidebarProps) {
             <div className={joinClasses("flex h-full items-center justify-center", widthOf(expanded, FRAME_WIDTHS))}>
                 <nav
                     aria-label={label}
-                    className={joinClasses("relative h-[calc(100%-1rem)] rounded-md border bg-card shadow-lg", widthOf(expanded, PANEL_WIDTHS))}
+                    className={joinClasses("relative h-[calc(100%-1rem)] rounded-lg border bg-surface", widthOf(expanded, PANEL_WIDTHS))}
                 >
                     <BrandHeader brand={brand} />
                     <ExpansionToggle onToggle={() => setExpanded(!expanded)} />
@@ -59,8 +59,8 @@ function BrandHeader({ brand }: { brand: SidebarBrand }) {
     return (
         <div className="flex h-25 w-full flex-col items-center justify-center overflow-hidden">
             <div className={joinClasses("flex w-48 flex-col items-center", expanded ? "opacity-100" : "opacity-0", EXPANSION_TRANSITION)}>
-                <h2 className="font-bold text-sidebar-title">{brand.title}</h2>
-                <span className="text-xs text-muted-foreground">{brand.subtitle}</span>
+                <h2 className="text-heading-2 text-ink">{brand.title}</h2>
+                <span className="text-label text-ink-muted">{brand.subtitle}</span>
             </div>
         </div>
     );
@@ -74,7 +74,7 @@ function ExpansionToggle({ onToggle }: { onToggle: () => void }) {
             onClick={onToggle}
             aria-expanded={expanded}
             aria-label={expanded ? "Recolher menu" : "Expandir menu"}
-            className="absolute top-20 left-full flex h-5 w-5 -translate-x-1/2 cursor-pointer items-center justify-center rounded-lg border bg-secondary"
+            className="absolute top-20 left-full flex h-5 w-5 -translate-x-1/2 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface-raised text-ink"
         >
             {expanded ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
         </button>
