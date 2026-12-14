@@ -1,19 +1,21 @@
-import { EXCHANGE_KIND, type ExchangeEvent, type ExchangeKind } from "@frevo/events";
+import type { ExchangeEvent } from "@frevo/events";
 
-import { useTrafficState, type TrafficData } from "../../../entities/traffic";
-import { joinClasses } from "../../../shared/lib";
-import { formatClockTime } from "../lib/clock-time";
-import { STATUS_CLASS, statusClassOf, type StatusClass } from "../lib/http-status";
-import { formatBytes, formatDuration } from "../lib/quantities";
-import { requestLineOf } from "../lib/request-line";
-import { EmptyNote, Panel } from "./Panel";
+import {
+    EXCHANGE_KIND_LABELS,
+    formatExchangeBytes,
+    formatExchangeDuration,
+    requestLineOf,
+    useTrafficState,
+    type TrafficData,
+} from "../../../entities/traffic";
+import { formatClockTime, joinClasses, NO_VALUE, STATUS_CLASS, statusClassOf, type StatusClass } from "../../../shared/lib";
+import { EmptyNote } from "../../../shared/ui/empty-note";
+import { Panel } from "./Panel";
 
 // A tabela rola por dentro, com o cabeçalho fixo, e o painel não muda de tamanho com o tráfego.
 const SCROLL_AREA_CLASSES = "h-80 overflow-y-auto scrollbar-panel";
 const HEADER_CELL_CLASSES = "sticky top-0 bg-surface-raised px-4 py-2 text-label text-ink-muted";
 const CELL_CLASSES = "px-4 py-3";
-const NO_VALUE = "—";
-const IN_PROGRESS = "em andamento";
 const NO_EXCHANGES_YET = "Nenhuma troca ainda: as requisições aparecem aqui assim que passam pelo frevo.";
 const ALIGN_START = "text-left";
 // Números alinhados à direita, como o design system pede para tempos e bytes.
@@ -28,12 +30,6 @@ const COLUMNS: readonly { label: string; alignment: string }[] = [
     { label: "Bytes", alignment: ALIGN_END },
 ];
 const NUMBER_CELL_CLASSES = joinClasses(CELL_CLASSES, ALIGN_END, "text-code-sm tabular-nums");
-
-const KIND_LABELS: Record<ExchangeKind, string> = {
-    [EXCHANGE_KIND.HTTP]: "HTTP",
-    [EXCHANGE_KIND.STREAM]: "Stream",
-    [EXCHANGE_KIND.WEBSOCKET]: "WebSocket",
-};
 
 // Pelo design system: 2xx em success, 3xx em info, 4xx em warning e 5xx em danger. O número aparece sempre.
 const STATUS_TEXT_CLASSES: Record<StatusClass, string> = {
@@ -93,10 +89,10 @@ function ExchangeRow({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink-muted")}>{formatClockTime(exchange.startedAt)}</td>
             <td className={joinClasses(CELL_CLASSES, "max-w-72 truncate text-code text-ink")}>{requestLineOf(exchange)}</td>
             <td className={joinClasses(CELL_CLASSES, "text-code", statusTextClassesOf(exchange))}>{exchange.response.status}</td>
-            <td className={joinClasses(CELL_CLASSES, "text-body-sm text-ink")}>{KIND_LABELS[exchange.kind]}</td>
+            <td className={joinClasses(CELL_CLASSES, "text-body-sm text-ink")}>{EXCHANGE_KIND_LABELS[exchange.kind]}</td>
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink")}>{exchange.backend ?? NO_VALUE}</td>
-            <td className={NUMBER_CELL_CLASSES}>{durationTextOf(exchange)}</td>
-            <td className={NUMBER_CELL_CLASSES}>{bytesTextOf(exchange)}</td>
+            <td className={NUMBER_CELL_CLASSES}>{formatExchangeDuration(exchange)}</td>
+            <td className={NUMBER_CELL_CLASSES}>{formatExchangeBytes(exchange)}</td>
         </tr>
     );
 }
@@ -105,17 +101,4 @@ function ExchangeRow({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
 function statusTextClassesOf(exchange: ExchangeEvent): string {
     if (exchange.error !== undefined) return STATUS_TEXT_CLASSES[STATUS_CLASS.SERVER_ERROR];
     return STATUS_TEXT_CLASSES[statusClassOf(exchange.response.status)];
-}
-
-// A duração só existe quando a troca termina: um stream ou um WebSocket aberto ainda está em andamento.
-function durationTextOf({ timings }: ExchangeEvent): string {
-    if (timings.totalMs === undefined) return IN_PROGRESS;
-    return formatDuration(timings.totalMs);
-}
-
-// Os bytes do corpo da resposta ou, num túnel, os dos dois sentidos; só no fim da troca.
-function bytesTextOf({ outcome }: ExchangeEvent): string {
-    if (outcome === undefined) return NO_VALUE;
-    if (outcome.tunnel !== undefined) return formatBytes(outcome.tunnel.bytesToBackend + outcome.tunnel.bytesToClient);
-    return formatBytes(outcome.bodyBytes);
 }

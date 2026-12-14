@@ -27,6 +27,12 @@ describe("rotas do painel", () => {
     expect(pageTitle()).toBe("Visão geral");
   });
 
+  it("abre o tráfego ao vivo no endereço dele", () => {
+    renderAppAt("/traffic");
+
+    expect(pageTitle()).toBe("Tráfego ao vivo");
+  });
+
   it("explica o endereço que o painel não conhece, com o caminho de volta", () => {
     renderAppAt("/trafego/42");
 

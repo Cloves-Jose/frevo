@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatDuration } from "../../../../src/pages/home/lib/quantities";
+import { formatBytes, formatDuration, formatNumber } from "../../../src/shared/lib";
+
+describe("formatNumber", () => {
+  it("usa a vírgula decimal e no máximo uma casa", () => {
+    expect(formatNumber(42.56)).toBe("42,6");
+  });
+});
 
 describe("formatDuration", () => {
   it("usa milissegundos abaixo de um segundo", () => {

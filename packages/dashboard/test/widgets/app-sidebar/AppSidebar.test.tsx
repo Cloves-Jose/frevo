@@ -41,6 +41,12 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("link", { name: "Visão geral" }).getAttribute("href")).toBe("/");
   });
 
+  it("leva ao tráfego ao vivo", () => {
+    renderSidebar();
+
+    expect(screen.getByRole("link", { name: "Tráfego ao vivo" }).getAttribute("href")).toBe("/traffic");
+  });
+
   it("não mostra marca no topo, nem o nome do frevo", () => {
     renderSidebar();
 

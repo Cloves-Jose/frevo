@@ -1,5 +1,6 @@
 import { FREVO_MODE, type DashboardConfiguration, type ProxyConfiguration, type SizeLimits } from "@frevo/events";
 import type { ProxyOptions } from "./cli.js";
+import { SUPPORTED_METHODS } from "./http/constants.js";
 import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "./http/limits.js";
 import { serializeAuthority } from "./proxy/backend-address.js";
 import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
@@ -10,11 +11,11 @@ const SIZE_LIMITS: SizeLimits = { requestHeadBytes: MAX_HEAD_BYTES, requestBodyB
 
 // A configuração ativa, como o painel a mostra: o que a linha de comando escolheu, com os padrões no resto.
 export function describeApplicationConfiguration(): DashboardConfiguration {
-    return { mode: FREVO_MODE.APPLICATION, limits: SIZE_LIMITS };
+    return { mode: FREVO_MODE.APPLICATION, limits: SIZE_LIMITS, methods: SUPPORTED_METHODS };
 }
 
 export function describeProxyConfiguration(proxy: ProxyOptions): DashboardConfiguration {
-    return { mode: FREVO_MODE.PROXY, limits: SIZE_LIMITS, proxy: describeProxy(proxy) };
+    return { mode: FREVO_MODE.PROXY, limits: SIZE_LIMITS, methods: SUPPORTED_METHODS, proxy: describeProxy(proxy) };
 }
 
 function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
