@@ -101,6 +101,14 @@ describe("RecentExchanges", () => {
     expect(bodyRows()[0]?.[1]).toBe("GET /nova");
   });
 
+  it("mostra só as 50 mais recentes, porque a lista inteira está no tráfego ao vivo", async () => {
+    renderTable();
+
+    await connectWith(Array.from({ length: 60 }, (_, index) => finished(String(index))));
+
+    expect([bodyRows().length, bodyRows()[0]?.[1]]).toEqual([50, "GET /59"]);
+  });
+
   it("dá à tabela um nome que diz a ordem das linhas", async () => {
     renderTable();
 

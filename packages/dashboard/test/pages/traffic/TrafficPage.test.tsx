@@ -159,6 +159,17 @@ describe("TrafficPage", () => {
     });
   });
 
+  describe("lista longa", () => {
+    it("só desenha as linhas que cabem na área, e diz ao leitor de tela quantas há", async () => {
+      renderPage();
+
+      await page.connectWith(Array.from({ length: 500 }, (_, index) => finished(String(index))));
+
+      expect(bodyRows().length).toBeLessThan(50);
+      expect(screen.getByRole("table").getAttribute("aria-rowcount")).toBe("501");
+    });
+  });
+
   describe("ações", () => {
     it("exporta as trocas guardadas pelo servidor em JSON Lines", async () => {
       renderPage();

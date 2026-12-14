@@ -6,11 +6,12 @@ import type { TrafficState } from "./traffic-state";
 // A conexão aberta uma vez para o painel inteiro, entregue pelo provider do app.
 export const TrafficConnectionContext = createContext<TrafficConnection | undefined>(undefined);
 
-// O tráfego mais novo; o componente que o lê redesenha a cada mudança.
-export function useTrafficState(): TrafficState {
+// Uma parte do tráfego; o componente só redesenha quando ela muda. O seletor devolve o que já está no estado, sem
+// montar um objeto novo: o React compara pela referência, e um objeto novo a cada leitura redesenharia sem parar.
+export function useTrafficSelector<Selected>(select: (state: TrafficState) => Selected): Selected {
     const connection = useContext(TrafficConnectionContext);
     if (connection === undefined) {
-        throw new Error("useTrafficState só funciona dentro do TrafficProvider");
+        throw new Error("useTrafficSelector só funciona dentro do TrafficProvider");
     }
-    return useSyncExternalStore(connection.subscribe, connection.getState);
+    return useSyncExternalStore(connection.subscribe, () => select(connection.getState()));
 }

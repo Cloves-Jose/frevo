@@ -1,6 +1,6 @@
 import type { MetricsSample } from "@frevo/events";
 
-import { useTrafficState } from "../../../entities/traffic";
+import { selectMetrics, useTrafficSelector } from "../../../entities/traffic";
 import { METRIC_DESCRIPTIONS, type MetricDescription } from "../config/metric-descriptions";
 import { Amount, NO_MEASUREMENT } from "./Measurements";
 import { MetricValue } from "./MetricValue";
@@ -9,7 +9,7 @@ const PANEL_CLASSES = "grid w-full grid-cols-4 divide-x rounded-lg border bg-sur
 
 // O último minuto do tráfego, que chega pronto do servidor no evento metrics, a cada segundo.
 export function MetricSummary() {
-    const metrics = useTrafficState().traffic?.metrics;
+    const metrics = useTrafficSelector(selectMetrics);
     return (
         <dl className={PANEL_CLASSES}>
             {METRIC_DESCRIPTIONS.map((description) => (

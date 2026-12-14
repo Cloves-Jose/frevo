@@ -1,6 +1,6 @@
 import type { ExchangeError, FailedExchange } from "@frevo/events";
 
-import { requestLineOf, useTrafficState, type TrafficData } from "../../../entities/traffic";
+import { requestLineOf, selectHasSnapshot, selectLastFailure, useTrafficSelector } from "../../../entities/traffic";
 import { formatClockTime, joinClasses, STATUS_CLASS, statusClassOf } from "../../../shared/lib";
 import { explainError, ORIGIN_VERDICTS, referenceUrlOf } from "../config/error-explanations";
 import { FailurePath } from "./FailurePath";
@@ -13,18 +13,24 @@ const FAILURE_BADGE = "bg-danger-bg text-danger";
 
 // A falha mais recente que o frevo detectou: o que foi pedido, onde falhou, de quem é a culpa e o que fazer.
 export function LastError() {
-    const { traffic } = useTrafficState();
+    const hasSnapshot = useTrafficSelector(selectHasSnapshot);
+    const lastFailure = useTrafficSelector(selectLastFailure);
     return (
         <Panel title="Último erro">
-            <LastErrorContent traffic={traffic} />
+            <LastErrorContent hasSnapshot={hasSnapshot} lastFailure={lastFailure} />
         </Panel>
     );
 }
 
-function LastErrorContent({ traffic }: Readonly<{ traffic: TrafficData | undefined }>) {
-    if (traffic === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    if (traffic.lastFailure === undefined) return <EmptyNote>Nenhuma falha desde que o frevo começou.</EmptyNote>;
-    return <FailureDetails exchange={traffic.lastFailure} />;
+interface LastErrorContentProps {
+    hasSnapshot: boolean;
+    lastFailure: FailedExchange | undefined;
+}
+
+function LastErrorContent({ hasSnapshot, lastFailure }: Readonly<LastErrorContentProps>) {
+    if (!hasSnapshot) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
+    if (lastFailure === undefined) return <EmptyNote>Nenhuma falha desde que o frevo começou.</EmptyNote>;
+    return <FailureDetails exchange={lastFailure} />;
 }
 
 function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {

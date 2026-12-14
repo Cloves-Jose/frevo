@@ -1,12 +1,13 @@
 import type { ExchangeEvent } from "@frevo/events";
+import { memo } from "react";
 
 import {
     EXCHANGE_KIND_LABELS,
     formatExchangeBytes,
     formatExchangeDuration,
     requestLineOf,
-    useTrafficState,
-    type TrafficData,
+    selectExchanges,
+    useTrafficSelector,
 } from "../../../entities/traffic";
 import { formatClockTime, joinClasses, NO_VALUE, STATUS_CLASS, statusClassOf, type StatusClass } from "../../../shared/lib";
 import { EmptyNote } from "../../../shared/ui/empty-note";
@@ -16,6 +17,8 @@ import { Panel } from "./Panel";
 const SCROLL_AREA_CLASSES = "h-80 overflow-y-auto scrollbar-panel";
 const HEADER_CELL_CLASSES = "sticky top-0 bg-surface-raised px-4 py-2 text-label text-ink-muted";
 const CELL_CLASSES = "px-4 py-3";
+// Um resumo: a lista inteira, com filtros, está no tráfego ao vivo. Menos linhas, menos trabalho a cada troca nova.
+const SHOWN_EXCHANGES = 50;
 const NO_EXCHANGES_YET = "Nenhuma troca ainda: as requisições aparecem aqui assim que passam pelo frevo.";
 const ALIGN_START = "text-left";
 // Números alinhados à direita, como o design system pede para tempos e bytes.
@@ -40,23 +43,23 @@ const STATUS_TEXT_CLASSES: Record<StatusClass, string> = {
     [STATUS_CLASS.SERVER_ERROR]: "text-danger",
 };
 
-// As trocas guardadas, da mais recente para a mais antiga, cada uma no estado mais novo.
+// As últimas trocas, da mais recente para a mais antiga, cada uma no estado mais novo.
 export function RecentExchanges() {
-    const { traffic } = useTrafficState();
+    const exchanges = useTrafficSelector(selectExchanges);
     return (
         <Panel title="Últimas trocas">
-            <RecentExchangesContent traffic={traffic} />
+            <RecentExchangesContent exchanges={exchanges} />
         </Panel>
     );
 }
 
-function RecentExchangesContent({ traffic }: Readonly<{ traffic: TrafficData | undefined }>) {
-    if (traffic === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    if (traffic.exchanges.length === 0) return <EmptyNote>{NO_EXCHANGES_YET}</EmptyNote>;
+function RecentExchangesContent({ exchanges }: Readonly<{ exchanges: readonly ExchangeEvent[] | undefined }>) {
+    if (exchanges === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
+    if (exchanges.length === 0) return <EmptyNote>{NO_EXCHANGES_YET}</EmptyNote>;
     // Focável, para quem usa o teclado rolar a tabela pelas setas.
     return (
         <div tabIndex={0} className={SCROLL_AREA_CLASSES}>
-            <ExchangeTable exchanges={traffic.exchanges.toReversed()} />
+            <ExchangeTable exchanges={exchanges.slice(-SHOWN_EXCHANGES).toReversed()} />
         </div>
     );
 }
@@ -83,7 +86,8 @@ function ExchangeTable({ exchanges }: Readonly<{ exchanges: readonly ExchangeEve
     );
 }
 
-function ExchangeRow({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
+// Memorizada: a troca que não mudou mantém a referência no estado, e a linha dela não redesenha a cada troca nova.
+const ExchangeRow = memo(function ExchangeRow({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
     return (
         <tr className="border-t">
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink-muted")}>{formatClockTime(exchange.startedAt)}</td>
@@ -95,7 +99,7 @@ function ExchangeRow({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
             <td className={NUMBER_CELL_CLASSES}>{formatExchangeBytes(exchange)}</td>
         </tr>
     );
-}
+});
 
 // Uma troca que falhou fica em danger mesmo com o status de sucesso que já tinha saído (uma falha no meio do corpo).
 function statusTextClassesOf(exchange: ExchangeEvent): string {
