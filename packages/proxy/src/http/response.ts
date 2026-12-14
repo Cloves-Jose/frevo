@@ -1,4 +1,4 @@
-import type { Attempt, ExchangeError, ForwardedRequest, ResponseOrigin } from "@frevo/events";
+import type { Attempt, BackendResponseHead, ExchangeError, ForwardedRequest, ResponseOrigin } from "@frevo/events";
 import type net from "node:net";
 import type { Readable } from "node:stream";
 import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, LF, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
@@ -31,7 +31,8 @@ export type InMemoryBody = string | Buffer;
 export type ResponseBody = InMemoryBody | StreamedBody | OpenEndedBody;
 
 // O que o handler conta, para o registro do tráfego, sobre como produziu a resposta: quem a deu e, no proxy, as
-// tentativas, a requisição enviada ao backend e o erro. Não vai para o cliente.
+// tentativas, a requisição enviada ao backend, os tempos da última tentativa, a cabeça que o backend respondeu e o
+// erro. Não vai para o cliente.
 export interface ResponseReport {
     origin: ResponseOrigin;
     error?: ExchangeError;
@@ -39,6 +40,8 @@ export interface ResponseReport {
     attempts?: readonly Attempt[];
     forwarded?: ForwardedRequest;
     connectMs?: number;
+    sentMs?: number;
+    fromBackend?: BackendResponseHead;
 }
 
 // O que vai na cabeça de toda resposta. O status é um número qualquer, e não só os que o frevo conhece: a resposta
@@ -89,19 +92,28 @@ interface HeadFields {
 }
 
 export function serializeHead(response: HttpResponse, options: HeadOptions): string {
+    return serializeResponseStart(response, listHeadFields(response, options));
+}
+
+// Os campos na ordem em que saem: os da aplicação, e os do servidor por último.
+export function listHeadFields(response: HttpResponse, options: HeadOptions): Map<string, FieldValue> {
     // Explícito até no HTTP/1.1, onde keep-alive é o padrão: um cliente HTTP/1.0 só mantém a conexão se ler "keep-alive".
     const connection = options.keepAlive ? CONNECTION_OPTION.KEEP_ALIVE : CONNECTION_OPTION.CLOSE;
     const server = new Map([...options.framingFields, [HEADER.CONNECTION, connection]]);
-    return serializeResponseStart(response, { defaults: defaultHeaders(response.body), server });
+    return buildHeaders(response, { defaults: defaultHeaders(response.body), server });
+}
+
+export function serializeSwitchHead(response: ProtocolSwitch): string {
+    return serializeResponseStart({ ...response, status: STATUS_CODE.SWITCHING_PROTOCOLS }, listSwitchHeadFields(response));
 }
 
 // RFC 9110 §7.6.1: o Upgrade vale só para esta conexão, e o "upgrade" no Connection diz isso a quem estiver no meio.
-export function serializeSwitchHead(response: ProtocolSwitch): string {
+export function listSwitchHeadFields(response: ProtocolSwitch): Map<string, FieldValue> {
     const server = new Map([
         [HEADER.CONNECTION, CONNECTION_OPTION.UPGRADE],
         [HEADER.UPGRADE, response.protocol],
     ]);
-    return serializeResponseStart({ ...response, status: STATUS_CODE.SWITCHING_PROTOCOLS }, { defaults: NO_DEFAULT_HEADERS, server });
+    return buildHeaders(response, { defaults: NO_DEFAULT_HEADERS, server });
 }
 
 export function isProtocolSwitch(response: HandlerResponse): response is ProtocolSwitch {
@@ -131,15 +143,15 @@ export function discardBody(body: ResponseBody): void {
     body.discard?.();
 }
 
-function serializeResponseStart(start: ResponseStart, fields: HeadFields): string {
+function serializeResponseStart(start: ResponseStart, headers: ReadonlyMap<string, FieldValue>): string {
     const statusLine = `${HTTP_VERSION.V1_1} ${start.status} ${start.reason ?? reasonPhraseOf(start.status)}`;
-    const headerLines = [...buildHeaders(start, fields)].flatMap(([name, value]) => serializeFieldLines(name, value));
+    const headerLines = [...headers].flatMap(([name, value]) => serializeFieldLines(name, value));
 
     return [statusLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
 }
 
 // Os campos do servidor vêm por último e prevalecem; os da aplicação com o mesmo nome são descartados.
-function buildHeaders(start: ResponseStart, fields: HeadFields): Map<string, FieldValue> {
+function buildHeaders(start: Pick<ResponseStart, "headers">, fields: HeadFields): Map<string, FieldValue> {
     const applicationHeaders = [...(start.headers ?? [])].filter(([name]) => isApplicationHeader(name));
     return new Map([...fields.defaults, ...applicationHeaders, ...fields.server]);
 }

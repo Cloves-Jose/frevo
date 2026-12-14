@@ -2,7 +2,7 @@ import { ATTEMPT_RESPONDED, FAILED_HOP, RESPONSE_ORIGIN, type Attempt, type Forw
 import type { OutgoingRequest } from "../http/outgoing-request.js";
 import type { ResponseReport } from "../http/response.js";
 import { optionalField } from "../shared/optional-field.js";
-import { listHeaders } from "../traffic/recorded-message.js";
+import { listHeaders, listReceivedFields } from "../traffic/recorded-message.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import type { ExchangeResult, IncomingResponse } from "./backend-exchange.js";
 import type { GatewayError } from "./proxy-status.js";
@@ -13,11 +13,14 @@ export interface ForwardingHistory {
     lastSent: OutgoingRequest | undefined;
 }
 
+// Os tempos valem também para a tentativa que falhou: um 502 depois de a conexão abrir mostra quanto ela esperou.
 export function describeAttempt(backend: BackendAddress, exchange: ExchangeResult): Attempt {
+    const timings = exchange.ok ? exchange.value.timings : exchange.error.timings;
     return {
         backend: serializeAuthority(backend),
         outcome: exchange.ok ? ATTEMPT_RESPONDED : exchange.error.error,
-        ...optionalField("connectMs", exchange.ok ? exchange.value.connectMs : undefined),
+        ...optionalField("connectMs", timings.connectMs),
+        ...optionalField("sentMs", timings.sentMs),
     };
 }
 
@@ -27,13 +30,15 @@ export interface RelayedAnswer {
     backend: BackendAddress;
 }
 
-// A resposta veio do backend, e o proxy só a repassou.
+// A resposta veio do backend, e o proxy só a repassou: a cabeça dele vai como chegou, para comparar com a que o
+// cliente recebeu.
 export function reportRelayed(history: ForwardingHistory, { incoming, backend }: RelayedAnswer): ResponseReport {
+    const { status, reason, fields } = incoming.head;
     return {
         ...describeHistory(history),
         origin: RESPONSE_ORIGIN.BACKEND,
         backend: serializeAuthority(backend),
-        connectMs: incoming.connectMs,
+        fromBackend: { status, reason, headers: listReceivedFields(fields) },
     };
 }
 
@@ -46,8 +51,17 @@ export function reportGatewayError(history: ForwardingHistory, error: GatewayErr
     };
 }
 
-function describeHistory({ attempts, lastSent }: ForwardingHistory): Pick<ResponseReport, "attempts" | "forwarded"> {
-    return { attempts, ...optionalField("forwarded", describeSent(lastSent)) };
+type HistoryReport = Pick<ResponseReport, "attempts" | "forwarded" | "connectMs" | "sentMs">;
+
+// Os tempos da troca são os da última tentativa: a que respondeu, ou a que deu o erro.
+function describeHistory({ attempts, lastSent }: ForwardingHistory): HistoryReport {
+    const last = attempts.at(-1);
+    return {
+        attempts,
+        ...optionalField("forwarded", describeSent(lastSent)),
+        ...optionalField("connectMs", last?.connectMs),
+        ...optionalField("sentMs", last?.sentMs),
+    };
 }
 
 // Sem nenhuma tentativa (nenhum backend de pé), nada foi enviado.

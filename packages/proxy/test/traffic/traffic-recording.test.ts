@@ -59,6 +59,44 @@ describe("recordTraffic", () => {
     });
   });
 
+  it("descreve de onde veio a conexão, com a porta", async () => {
+    const log = new TrafficLog();
+
+    await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(log))(GET_PAGE, { ...BROWSER, remotePort: 52814 });
+
+    expect(log.started().client).toEqual({ address: "192.0.2.10", port: 52814 });
+  });
+
+  it("conta quanto a requisição levou para chegar, como a conexão mediu", async () => {
+    const log = new TrafficLog();
+
+    await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(log))(GET_PAGE, { ...BROWSER, receiveMs: 7 });
+
+    expect(log.started().timings.receiveMs).toBe(7);
+  });
+
+  it("descreve a cabeça como vai ao cliente, com o enquadramento e a conexão que a camada HTTP acrescenta", async () => {
+    const log = new TrafficLog();
+
+    const response = await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(log))(GET_PAGE, BROWSER);
+
+    expect(log.started().response.headers).toEqual([
+      ["content-type", "text/plain; charset=utf-8"],
+      ["x-request-id", response.headers?.get("x-request-id")],
+      ["content-length", "4"],
+      ["connection", "keep-alive"],
+    ]);
+  });
+
+  it("descreve a cabeça do 101 com os campos da troca de protocolo", async () => {
+    const log = new TrafficLog();
+    const accept = { protocol: "websocket", headers: new Map([["sec-websocket-accept", "abc"]]), takeOver: () => undefined };
+
+    await recordTraffic(respondWith(accept), settingsRecordingTo(log))(GET_PAGE, BROWSER);
+
+    expect(log.started().response.headers).toEqual(expect.arrayContaining([["sec-websocket-accept", "abc"], ["connection", "upgrade"], ["upgrade", "websocket"]]));
+  });
+
   it("descreve a resposta com a origem padrão quando o handler não relata nada", async () => {
     const log = new TrafficLog();
 
@@ -204,19 +242,21 @@ describe("recordTraffic", () => {
     });
   });
 
-  it("usa o que o handler relata: origem, backend, tentativas, requisição enviada e tempo de conexão", async () => {
+  it("usa o que o handler relata: origem, backend, tentativas, requisição enviada, cabeça do backend e tempos", async () => {
     const log = new TrafficLog();
     const forwarded = { target: "/users", headers: [["host", "localhost:8080"]] as const };
-    const report = { origin: RESPONSE_ORIGIN.BACKEND, backend: "localhost:3000", attempts: [{ backend: "localhost:3000", outcome: "responded" as const }], forwarded, connectMs: 2 };
+    const fromBackend = { status: 201, reason: "Created", headers: [["keep-alive", "timeout=5"]] as const };
+    const attempts = [{ backend: "localhost:3000", outcome: "responded" as const }];
+    const report = { origin: RESPONSE_ORIGIN.BACKEND, backend: "localhost:3000", attempts, forwarded, fromBackend, connectMs: 2, sentMs: 3 };
 
     await recordTraffic(respondWith({ status: 201, body: "", report }), settingsRecordingTo(log))(GET_PAGE, BROWSER);
 
     expect(log.started()).toMatchObject({
       backend: "localhost:3000",
-      attempts: report.attempts,
+      attempts,
       request: { forwarded },
-      response: { origin: RESPONSE_ORIGIN.BACKEND },
-      timings: { connectMs: 2 },
+      response: { origin: RESPONSE_ORIGIN.BACKEND, fromBackend },
+      timings: { connectMs: 2, sentMs: 3 },
     });
   });
 

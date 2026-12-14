@@ -9,6 +9,7 @@ import type { HttpRequest } from "../src/http/request.js";
 import type { HttpResponse, ProtocolSwitch } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
 import { createHttpServer } from "../src/server.js";
+import type { Clock } from "../src/shared/clock.js";
 import { bodyOf, splitResponses, statusOf } from "./support/http-response.js";
 import { LogBook } from "./support/log-book.js";
 import { receiveUntilClosed, receiveUntilContains } from "./support/tcp-client.js";
@@ -27,6 +28,7 @@ const HUGE_BODY_CHUNK_COUNT = 1024;
 const STALLED_CONNECTION_DEADLINE_MS = 2_000;
 // O dobro do idleMs de SHORT_TIMEOUTS.
 const HANDLER_SLOWER_THAN_IDLE_MS = 400;
+const CLOCK_STEP_MS = 40;
 
 let server: net.Server;
 let port: number;
@@ -55,6 +57,34 @@ describe("HttpConnection", () => {
     const responses = await exchange([requestTo("/quem-sou", "close")]);
 
     expect(responses.map(bodyOf)).toEqual([LOCALHOST]);
+  });
+
+  it("entrega ao handler a porta de onde veio a conexão", async () => {
+    handle.mockImplementation(async (_request, connection) => ok(String(connection.remotePort)));
+
+    const [response] = await exchange([requestTo("/qual-porta", "close")]);
+
+    expect(Number(bodyOf(response ?? ""))).toBeGreaterThan(0);
+  });
+
+  it("conta zero de espera para a requisição que chegou inteira de uma vez", async () => {
+    handle.mockImplementation(async (_request, connection) => ok(String(connection.receiveMs)));
+
+    const responses = await exchange([requestTo("/de-uma-vez", "close")]);
+
+    expect(responses.map(bodyOf)).toEqual(["0"]);
+  });
+
+  it("conta quanto a requisição que chegou em pedaços esperou pelo resto", async () => {
+    const clocked = createHttpServer(handle, { logger, clock: advancingOnEveryRead(CLOCK_STEP_MS) });
+    const clockedPort = await listenOnFreePort(clocked);
+    handle.mockImplementation(async (_request, connection) => ok(String(connection.receiveMs)));
+    const request = requestTo("/em-pedacos", "close");
+
+    const responses = await exchangeWith(clockedPort, [request.slice(0, 10), request.slice(10)], SECOND_WRITE_DELAY_MS);
+    await closeServer(clocked);
+
+    expect(responses.map(bodyOf)).toEqual([String(CLOCK_STEP_MS)]);
   });
 
   it("responde 500 quando o handler falha e continua atendendo na mesma conexão", async () => {
@@ -283,8 +313,14 @@ async function exchange(pieces: string[], pauseMs = 0): Promise<string[]> {
   return splitResponses(await receiveUntilClosed({ port, pieces, pauseMs }));
 }
 
-async function exchangeWith(targetPort: number, pieces: string[]): Promise<string[]> {
-  return splitResponses(await receiveUntilClosed({ port: targetPort, pieces }));
+async function exchangeWith(targetPort: number, pieces: string[], pauseMs = 0): Promise<string[]> {
+  return splitResponses(await receiveUntilClosed({ port: targetPort, pieces, pauseMs }));
+}
+
+// Um relógio que anda a cada leitura: o prazo lê uma vez ao começar e outra ao dizer quanto esperou.
+function advancingOnEveryRead(stepMs: number): Clock {
+  let now = 0;
+  return () => (now += stepMs);
 }
 
 // Gera os pedaços sob demanda: o corpo inteiro nunca existe na memória do teste.

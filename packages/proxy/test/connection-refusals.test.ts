@@ -48,7 +48,7 @@ describe("HttpConnection recusando requisições", () => {
       expect.objectContaining({
         error: expect.objectContaining({ status: STATUS_CODE.BAD_REQUEST }),
         received: Buffer.from(MALFORMED),
-        connection: { remoteAddress: LOCALHOST },
+        connection: { remoteAddress: LOCALHOST, remotePort: expect.any(Number) },
       }),
     );
   });

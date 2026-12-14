@@ -1,20 +1,46 @@
 import type { Writable } from "node:stream";
-import { HEAD_ENCODING } from "./constants.js";
+import { HEAD_ENCODING, METHOD } from "./constants.js";
+import { shouldKeepAlive } from "./keep-alive.js";
+import type { HttpRequest } from "./request.js";
 import {
     discardBody,
     discardResponse,
     serializeHead,
     serializeSwitchHead,
+    type HeadOptions,
     type HttpResponse,
     type ProtocolSwitch,
 } from "./response.js";
-import { chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
+import { acceptsChunkedResponse, chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
 
 const CLOSED_BEFORE_BODY_END = "A conexão foi fechada antes de o corpo terminar de ser enviado";
 
 export interface WriteOptions extends FramingOptions {
     keepAlive: boolean;
     includeBody: boolean;
+}
+
+// A resposta a uma requisição que a conexão recusou: depois dela, não há fronteira confiável para a próxima.
+export const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true, acceptsChunked: false };
+
+// RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
+export function chooseWriteOptions(request: HttpRequest): WriteOptions {
+    return {
+        keepAlive: shouldKeepAlive(request),
+        includeBody: request.method !== METHOD.HEAD,
+        acceptsChunked: acceptsChunkedResponse(request),
+    };
+}
+
+// A cabeça que o writer vai escrever, decidida num lugar só: o registro do tráfego a descreve sem escrevê-la.
+export interface PlannedHead {
+    framing: BodyFraming;
+    head: HeadOptions;
+}
+
+export function planHead(response: HttpResponse, options: WriteOptions): PlannedHead {
+    const framing = chooseBodyFraming(response, options);
+    return { framing, head: { keepAlive: canKeepConnection(options, framing), framingFields: framing.fields } };
 }
 
 // Um por conexão: guarda o socket, e cada resposta só precisa dizer o que escrever e como.
@@ -57,15 +83,14 @@ export class ResponseWriter {
     }
 
     private async writeMessage(response: HttpResponse, options: WriteOptions): Promise<void> {
-        const framing = chooseBodyFraming(response, options);
-        const keepAlive = canKeepConnection(options, framing);
+        const { framing, head } = planHead(response, options);
 
         // Na mesma codificação da leitura: um valor repassado do backend sai com os mesmos bytes com que chegou.
-        await this.write(Buffer.from(serializeHead(response, { keepAlive, framingFields: framing.fields }), HEAD_ENCODING));
+        await this.write(Buffer.from(serializeHead(response, head), HEAD_ENCODING));
         if (options.includeBody) {
             await framing.writeBody((data) => this.write(data));
         }
-        if (!keepAlive) {
+        if (!head.keepAlive) {
             this.socket.end();
         }
     }

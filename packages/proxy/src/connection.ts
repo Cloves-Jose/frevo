@@ -1,6 +1,4 @@
 import type net from "node:net";
-import { METHOD } from "./http/constants.js";
-import { shouldKeepAlive } from "./http/keep-alive.js";
 import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
@@ -8,11 +6,11 @@ import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
 import { discardResponse, INTERNAL_ERROR_RESPONSE, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
-import { acceptsChunkedResponse } from "./http/response-framing.js";
-import { ResponseWriter, type WriteOptions } from "./http/response-writer.js";
+import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import type { Clock } from "./shared/clock.js";
 import { describeError, type Logger } from "./shared/logger.js";
+import { optionalField } from "./shared/optional-field.js";
 
 export interface ConnectionTimeouts {
     idleMs: number;
@@ -46,8 +44,6 @@ const REQUEST_TIMEOUT: ProtocolError = {
     message: "A requisição não chegou completa dentro do prazo",
 };
 
-const CLOSE_AFTER_RESPONSE: WriteOptions = { keepAlive: false, includeBody: true, acceptsChunked: false };
-
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 export class HttpConnection {
@@ -66,7 +62,7 @@ export class HttpConnection {
         this.responseWriter = new ResponseWriter(socket);
         this.deadline = new RequestDeadline({ timeoutMs: settings.timeouts.requestMs, clock: settings.clock });
         // Lido já na chegada: depois que o socket fecha, o endereço do outro lado deixa de estar disponível.
-        this.connectionInfo = { remoteAddress: socket.remoteAddress ?? UNKNOWN_REMOTE_ADDRESS };
+        this.connectionInfo = { remoteAddress: socket.remoteAddress ?? UNKNOWN_REMOTE_ADDRESS, ...optionalField("remotePort", socket.remotePort) };
     }
 
     start(): void {
@@ -108,16 +104,22 @@ export class HttpConnection {
     }
 
     private async respondAndContinue(request: HttpRequest): Promise<void> {
+        const connection = this.describeArrival();
         this.deadline.stop();
-        await this.respond(request);
+        await this.respond(request, connection);
         if (this.socket.writable) {
             await this.respondToNextRequest();
         }
     }
 
+    // Lida antes de parar o prazo, que sabe quanto a requisição esperou pelo resto.
+    private describeArrival(): ConnectionInfo {
+        return { ...this.connectionInfo, receiveMs: this.deadline.waitedMs() };
+    }
+
     // A linha de cada requisição sai do registro do tráfego, que já conhece o X-Request-Id: aqui, ele ainda não existe.
-    private async respond(request: HttpRequest): Promise<void> {
-        const response = await this.handleSafely(request);
+    private async respond(request: HttpRequest, connection: ConnectionInfo): Promise<void> {
+        const response = await this.handleSafely(request, connection);
         // O cliente pode ter desistido enquanto o handler trabalhava; não há mais a quem responder.
         if (!this.socket.writable) {
             return discardResponse(response);
@@ -131,9 +133,9 @@ export class HttpConnection {
     // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
     // da conexão continua íntegro e ela pode seguir aberta. Com o registro do tráfego, quem responde à falha, com o
     // X-Request-Id, é ele: aqui chega só a de um handler sem registro, como o do dashboard.
-    private async handleSafely(request: HttpRequest): Promise<HandlerResponse> {
+    private async handleSafely(request: HttpRequest, connection: ConnectionInfo): Promise<HandlerResponse> {
         try {
-            return await this.settings.handle(request, this.connectionInfo);
+            return await this.settings.handle(request, connection);
         } catch (error) {
             return this.logAndBuildInternalError(error);
         }
@@ -234,13 +236,4 @@ export class HttpConnection {
     private clientAddress(): string {
         return this.connectionInfo.remoteAddress;
     }
-}
-
-// RFC 9110 §9.3.2: HEAD recebe a mesma resposta que o GET, mas sem o corpo.
-function chooseWriteOptions(request: HttpRequest): WriteOptions {
-    return {
-        keepAlive: shouldKeepAlive(request),
-        includeBody: request.method !== METHOD.HEAD,
-        acceptsChunked: acceptsChunkedResponse(request),
-    };
 }

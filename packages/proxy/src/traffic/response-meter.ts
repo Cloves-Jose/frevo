@@ -1,6 +1,7 @@
 import { COMPLETION } from "@frevo/events";
 import type { HttpRequest } from "../http/request.js";
 import { isProtocolSwitch, type HandlerResponse, type HttpResponse } from "../http/response.js";
+import { chooseWriteOptions } from "../http/response-writer.js";
 import { meterBody, type OutcomeListener } from "./body-meter.js";
 import { sendsBody } from "./recorded-message.js";
 import { meterTunnel } from "./tunnel-meter.js";
@@ -18,7 +19,7 @@ export function meterResponse(response: HandlerResponse, { request, onEnd }: Met
     if (isProtocolSwitch(response)) {
         return meterTunnel(response, onEnd);
     }
-    if (sendsBody(response, request)) {
+    if (sendsBody(response, chooseWriteOptions(request))) {
         return { ...response, body: meterBody(response.body, onEnd) };
     }
     return reportWithoutBody(response, onEnd);

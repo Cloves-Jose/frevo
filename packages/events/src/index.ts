@@ -18,6 +18,8 @@ export {
     RESPONSE_ORIGIN,
     TUNNEL_CLOSER,
     type Attempt,
+    type BackendResponseHead,
+    type ClientAddress,
     type Completion,
     type ExchangeError,
     type ExchangeErrorType,

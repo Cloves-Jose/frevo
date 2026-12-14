@@ -5,6 +5,7 @@ import { isComplete, PARSE_STATUS, type CompletePart, type PartResult } from "..
 import { STATUS_CODE } from "../http/status.js";
 import { offersWebSocket } from "../http/upgrade.js";
 import { MONOTONIC_CLOCK } from "../shared/clock.js";
+import { optionalField } from "../shared/optional-field.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { BackendBodyStream } from "./backend-body.js";
@@ -51,13 +52,19 @@ export const RESPONSE_KIND = {
     SWITCHED: "switched",
 } as const;
 
+// Desde o início da tentativa: quanto a conexão levou para abrir e até quando a requisição terminou de sair (entregue
+// ao kernel, e não lida pelo backend). Ausentes enquanto não aconteceram.
+export interface AttemptTimings {
+    connectMs?: number;
+    sentMs?: number;
+}
+
 // A resposta assim que a cabeça chega. Até a troca terminar, o backend continua ocupado com esta requisição: um
 // corpo longo (SSE) ou um túnel podem durar muito mais que a cabeça.
 interface ResponseStart {
     head: ResponseHead;
     finished: Promise<void>;
-    // Quanto a conexão levou para abrir.
-    connectMs: number;
+    timings: AttemptTimings;
 }
 
 // O corpo vem depois, pelo stream, conforme o backend o envia.
@@ -80,6 +87,7 @@ export type IncomingResponse = ResponseWithBody | SwitchedConnection;
 // em outro backend é seguro.
 export interface ExchangeFailure extends BackendFailure {
     connected: boolean;
+    timings: AttemptTimings;
 }
 
 export type ExchangeResult = Result<IncomingResponse, ExchangeFailure>;
@@ -112,10 +120,12 @@ class BackendExchange implements ConnectionListener {
     private readonly startedMs = MONOTONIC_CLOCK();
     private received = Buffer.alloc(0);
     private connected = false;
-    private connectMs = 0;
+    private connectMs: number | undefined;
+    private sentMs: number | undefined;
     private listener: ConnectionListener = this;
 
-    // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre.
+    // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre. O
+    // callback do write só vem depois que eles saíram, ou com o erro que os impediu (e aí o evento "error" decide).
     constructor(
         private readonly settings: ExchangeSettings,
         private readonly request: BackendRequest,
@@ -123,7 +133,7 @@ class BackendExchange implements ConnectionListener {
         this.socket = net.connect(settings.backend.port, settings.backend.host, () => this.startWaitingForResponse());
         this.socket.setTimeout(settings.timeouts.connectMs);
         this.forwardConnectionEvents();
-        this.socket.write(request.bytes);
+        this.socket.write(request.bytes, (error) => this.markSentUnless(error));
     }
 
     receive(received: Buffer): void {
@@ -139,8 +149,23 @@ class BackendExchange implements ConnectionListener {
     // Uma promessa só se resolve uma vez: os eventos que o socket ainda emitir depois do desfecho
     // (o "close" provocado pelo destroy, por exemplo) não mudam o resultado.
     receiveFailure(failure: BackendFailure): void {
-        this.outcome.resolve(fail({ ...failure, connected: this.connected }));
+        this.outcome.resolve(fail({ ...failure, connected: this.connected, timings: this.describeTimings() }));
         this.socket.destroy();
+    }
+
+    private markSentUnless(error: Error | null | undefined): void {
+        if (error) {
+            return;
+        }
+        this.sentMs = this.elapsedMs();
+    }
+
+    private describeTimings(): AttemptTimings {
+        return { ...optionalField("connectMs", this.connectMs), ...optionalField("sentMs", this.sentMs) };
+    }
+
+    private elapsedMs(): number {
+        return MONOTONIC_CLOCK() - this.startedMs;
     }
 
     // Registrados junto com a conexão: desde o connect, toda troca tem um desfecho garantido, e um erro de conexão
@@ -157,7 +182,7 @@ class BackendExchange implements ConnectionListener {
     // Com a conexão aberta, o prazo do socket deixa de ser o do handshake e passa a ser o da resposta.
     private startWaitingForResponse(): void {
         this.connected = true;
-        this.connectMs = MONOTONIC_CLOCK() - this.startedMs;
+        this.connectMs = this.elapsedMs();
         this.socket.setTimeout(this.settings.timeouts.responseMs);
     }
 
@@ -191,7 +216,7 @@ class BackendExchange implements ConnectionListener {
         this.listener = DETACHED;
         const received = this.received.subarray(head.size);
         const switched = { kind: RESPONSE_KIND.SWITCHED, head: head.value, socket: this.socket, received };
-        this.outcome.resolve(succeed({ ...switched, finished: closeOf(this.socket), connectMs: this.connectMs }));
+        this.outcome.resolve(succeed({ ...switched, finished: closeOf(this.socket), timings: this.describeTimings() }));
     }
 
     // A partir daqui, o backend não tem mais prazo, e os bytes que chegarem são do corpo, inclusive os que vieram
@@ -205,7 +230,7 @@ class BackendExchange implements ConnectionListener {
         this.socket.setTimeout(NO_TIMEOUT);
         const body = new BackendBodyStream({ socket: this.socket, backend: this.settings.backend }, decoder.value);
         this.listener = body;
-        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), connectMs: this.connectMs }));
+        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), timings: this.describeTimings() }));
         body.receive(this.received.subarray(head.size));
     }
 
