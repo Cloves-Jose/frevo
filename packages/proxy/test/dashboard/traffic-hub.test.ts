@@ -2,7 +2,7 @@ import { BACKEND_STATE, EXCHANGE_PHASE, PROXY_ERROR, STREAM_EVENT } from "@frevo
 import { describe, expect, it } from "vitest";
 import { TrafficHub, type StreamMessage } from "../../src/dashboard/traffic-hub.js";
 import { buildBackendStatus, buildMetricsSample } from "../support/dashboard-sources.js";
-import { buildExchangeEvent } from "../support/exchange-event.js";
+import { buildExchangeEvent, buildFailedExchangeEvent } from "../support/exchange-event.js";
 
 const SMALL_CAPACITY = 2;
 const DOWN = { state: BACKEND_STATE.DOWN, reason: PROXY_ERROR.CONNECTION_REFUSED };
@@ -19,10 +19,13 @@ function describeMessages(messages: StreamMessage[]): string[] {
 }
 
 function identify(event: StreamMessage["event"]): string {
-  if (event.name === STREAM_EVENT.EXCHANGE) {
-    return `${event.data.id}:${event.data.phase}`;
+  if (event.name === STREAM_EVENT.METRICS) {
+    return "";
   }
-  return event.name === STREAM_EVENT.BACKEND ? `${event.data.address}:${event.data.state}` : "";
+  if (event.name === STREAM_EVENT.BACKEND) {
+    return `${event.data.address}:${event.data.state}`;
+  }
+  return `${event.data.id}:${event.data.phase}`;
 }
 
 function listen(hub: TrafficHub): StreamMessage[] {
@@ -61,6 +64,37 @@ describe("TrafficHub", () => {
     });
   });
 
+  describe("última falha", () => {
+    it("começa sem falha", () => {
+      expect(new TrafficHub().findLastFailure()).toBeUndefined();
+    });
+
+    it("guarda a troca que falhou por último, no estado mais novo", () => {
+      const hub = new TrafficHub();
+      hub.record(buildFailedExchangeEvent("a"));
+      hub.record(buildFailedExchangeEvent("b"));
+      hub.record(buildFailedExchangeEvent("b", EXCHANGE_PHASE.FINISHED));
+
+      expect(hub.findLastFailure()).toEqual(buildFailedExchangeEvent("b", EXCHANGE_PHASE.FINISHED));
+    });
+
+    it("não troca a falha por uma troca sem erro", () => {
+      const hub = new TrafficHub();
+      hub.record(buildFailedExchangeEvent("a"));
+      hub.record(buildExchangeEvent("b"));
+
+      expect(hub.findLastFailure()?.id).toBe("a");
+    });
+
+    it("continua com a falha depois que a troca dela sai das recentes", () => {
+      const hub = new TrafficHub(SMALL_CAPACITY);
+      hub.record(buildFailedExchangeEvent("a"));
+      ["b", "c"].forEach((id) => hub.record(buildExchangeEvent(id)));
+
+      expect([hub.listExchanges().map(({ id }) => id), hub.findLastFailure()?.id]).toEqual([["b", "c"], "a"]);
+    });
+  });
+
   describe("entriesAfter", () => {
     it("devolve, em ordem, o estado mais novo das trocas que mudaram depois da posição", () => {
       const hub = new TrafficHub();
@@ -92,6 +126,14 @@ describe("TrafficHub", () => {
       expect(describeMessages(hub.entriesAfter(0))).toEqual(["2:exchange:a:started", "3:backend:localhost:3001:up"]);
     });
 
+    it("inclui a última falha, depois da troca em que ela chegou", () => {
+      const hub = new TrafficHub();
+      hub.record(buildFailedExchangeEvent("a"));
+      hub.record(buildFailedExchangeEvent("b"));
+
+      expect(describeMessages(hub.entriesAfter(0))).toEqual(["1:exchange:a:started", "3:exchange:b:started", "4:failure:b:started"]);
+    });
+
     it("não inclui as métricas", () => {
       const hub = new TrafficHub();
       hub.publishMetrics(buildMetricsSample());
@@ -114,6 +156,15 @@ describe("TrafficHub", () => {
         "3:exchange:a:finished",
         "4:backend:localhost:3001:down",
       ]);
+    });
+
+    it("entrega a falha logo depois da troca que falhou", () => {
+      const hub = new TrafficHub();
+      const received = listen(hub);
+
+      hub.record(buildFailedExchangeEvent("a"));
+
+      expect(describeMessages(received)).toEqual(["1:exchange:a:started", "2:failure:a:started"]);
     });
 
     it("entrega as métricas sem posição, e sem avançar a do stream", () => {

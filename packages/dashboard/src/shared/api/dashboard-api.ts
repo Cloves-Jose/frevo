@@ -4,6 +4,7 @@ import {
     STREAM_EVENT,
     type BackendStatus,
     type ExchangeEvent,
+    type FailedExchange,
     type MetricsSample,
     type StreamEventName,
     type TrafficSnapshot,
@@ -30,11 +31,12 @@ export const BROWSER_TRANSPORT: DashboardTransport = {
     openEventSource: (url) => new EventSource(url),
 };
 
-// Um evento do stream, já lido. Trocas e backends têm posição no stream; as métricas, não: o lastEventId de um evento
+// Um evento do stream, já lido. Trocas, backends e a última falha têm posição no stream; as métricas, não: o lastEventId de um evento
 // sem id repete o do último que teve, e não diz nada sobre ele.
 export type StreamMessage =
     | { name: typeof STREAM_EVENT.EXCHANGE; event: ExchangeEvent; position: number }
     | { name: typeof STREAM_EVENT.BACKEND; event: BackendStatus; position: number }
+    | { name: typeof STREAM_EVENT.FAILURE; event: FailedExchange; position: number }
     | { name: typeof STREAM_EVENT.METRICS; event: MetricsSample };
 
 // O que acontece com o stream. Interrompido, o EventSource reconecta sozinho, pelo Last-Event-ID; fechado, ele
@@ -62,6 +64,7 @@ type MessageReader = (event: MessageEvent<string>) => StreamMessage;
 const MESSAGE_READERS: Readonly<Record<StreamEventName, MessageReader>> = {
     exchange: (event) => ({ name: STREAM_EVENT.EXCHANGE, event: readData<ExchangeEvent>(event), position: readPosition(event) }),
     backend: (event) => ({ name: STREAM_EVENT.BACKEND, event: readData<BackendStatus>(event), position: readPosition(event) }),
+    failure: (event) => ({ name: STREAM_EVENT.FAILURE, event: readData<FailedExchange>(event), position: readPosition(event) }),
     metrics: (event) => ({ name: STREAM_EVENT.METRICS, event: readData<MetricsSample>(event) }),
 };
 

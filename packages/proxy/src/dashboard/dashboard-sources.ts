@@ -1,5 +1,6 @@
 import type { BackendStatus, DashboardConfiguration, MetricsSample, TrafficSnapshot } from "@frevo/events";
 import type { WallClock } from "../shared/clock.js";
+import { optionalField } from "../shared/optional-field.js";
 import type { TrafficHub } from "./traffic-hub.js";
 import type { TrafficMetrics } from "./traffic-metrics.js";
 
@@ -39,6 +40,7 @@ export function buildSnapshot(sources: DashboardSources): TrafficSnapshot {
         backends: sources.backends.listStatuses(),
         metrics: sampleMetrics(sources),
         exchanges: sources.traffic.listExchanges(),
+        ...optionalField("lastFailure", sources.traffic.findLastFailure()),
         lastEventId: String(sources.traffic.currentPosition()),
     };
 }

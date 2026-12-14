@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { applyStreamMessage, comesFromRestartedServer, trafficFromSnapshot } from "../../../../src/entities/traffic";
 import type { StreamMessage } from "../../../../src/shared/api";
-import { buildBackend, buildExchange, buildMetrics, buildSnapshot } from "../../../support/traffic-snapshot";
+import { buildBackend, buildExchange, buildFailedExchange, buildMetrics, buildSnapshot } from "../../../support/traffic-snapshot";
 
 const LAST_POSITION = 10;
 
@@ -22,6 +22,16 @@ function exchangeIds(exchanges: readonly ExchangeEvent[]): string[] {
 describe("trafficFromSnapshot", () => {
   it("guarda a posição do snapshot como número", () => {
     expect(trafficWith().lastPosition).toBe(LAST_POSITION);
+  });
+
+  it("guarda a última falha que o servidor mandou", () => {
+    const lastFailure = buildFailedExchange("1");
+
+    expect(trafficFromSnapshot(buildSnapshot({ lastFailure })).lastFailure).toEqual(lastFailure);
+  });
+
+  it("fica sem falha quando o snapshot não traz uma", () => {
+    expect(trafficWith().lastFailure).toBeUndefined();
   });
 });
 
@@ -65,6 +75,14 @@ describe("applyStreamMessage", () => {
     const traffic = applyStreamMessage(trafficWith(), { name: STREAM_EVENT.BACKEND, event: other, position: 11 });
 
     expect(traffic.backends.map(({ address }) => address)).toEqual(["localhost:3000", "localhost:3001"]);
+  });
+
+  it("troca a última falha pela nova e avança a posição", () => {
+    const failure = buildFailedExchange("2");
+
+    const traffic = applyStreamMessage(trafficWith(), { name: STREAM_EVENT.FAILURE, event: failure, position: 13 });
+
+    expect([traffic.lastFailure, traffic.lastPosition]).toEqual([failure, 13]);
   });
 
   it("troca as métricas sem mexer na posição", () => {

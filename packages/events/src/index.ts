@@ -26,6 +26,7 @@ export {
     type ExchangeOutcome,
     type ExchangePhase,
     type ExchangeTimings,
+    type FailedExchange,
     type FailedHop,
     type ForwardedRequest,
     type Framing,

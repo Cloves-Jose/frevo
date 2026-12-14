@@ -173,3 +173,6 @@ export interface ExchangeEvent {
     error?: ExchangeError;
     outcome?: ExchangeOutcome;
 }
+
+// Uma troca com uma falha que o frevo detectou: sempre com o tipo, a origem, o salto e o status.
+export type FailedExchange = ExchangeEvent & { error: ExchangeError };

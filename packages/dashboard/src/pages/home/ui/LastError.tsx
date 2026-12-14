@@ -1,11 +1,10 @@
-import type { ExchangeError } from "@frevo/events";
+import type { ExchangeError, FailedExchange } from "@frevo/events";
 
 import { useTrafficState, type TrafficData } from "../../../entities/traffic";
 import { joinClasses } from "../../../shared/lib";
 import { explainError, ORIGIN_VERDICTS, referenceUrlOf } from "../config/error-explanations";
 import { formatClockTime } from "../lib/clock-time";
 import { STATUS_CLASS, statusClassOf } from "../lib/http-status";
-import { findLastFailure, type FailedExchange } from "../lib/last-failure";
 import { requestLineOf } from "../lib/request-line";
 import { FailurePath } from "./FailurePath";
 import { EmptyNote, Panel } from "./Panel";
@@ -26,9 +25,8 @@ export function LastError() {
 
 function LastErrorContent({ traffic }: Readonly<{ traffic: TrafficData | undefined }>) {
     if (traffic === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    const failure = findLastFailure(traffic.exchanges);
-    if (failure === undefined) return <EmptyNote>Nenhuma falha nas últimas trocas.</EmptyNote>;
-    return <FailureDetails exchange={failure} />;
+    if (traffic.lastFailure === undefined) return <EmptyNote>Nenhuma falha desde que o frevo começou.</EmptyNote>;
+    return <FailureDetails exchange={traffic.lastFailure} />;
 }
 
 function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {
