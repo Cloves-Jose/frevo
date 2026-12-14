@@ -32,6 +32,8 @@ export interface ProxyConfiguration {
 export interface DashboardConfiguration {
     mode: FrevoMode;
     limits: SizeLimits;
+    // Os métodos que o frevo aceita (os outros recebem 501): o painel filtra por eles sem repetir a lista.
+    methods: readonly string[];
     // Só no modo proxy.
     proxy?: ProxyConfiguration;
 }

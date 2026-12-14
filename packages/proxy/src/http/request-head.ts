@@ -1,5 +1,5 @@
 import { succeed, type Result } from "../shared/result.js";
-import { CRLF, HEADER, HTTP_VERSION, METHOD } from "./constants.js";
+import { CRLF, HEADER, HTTP_VERSION, SUPPORTED_METHODS } from "./constants.js";
 import { combineFields, isToken, parseHeaderLines, type HeaderField } from "./fields.js";
 import { readMessageHead } from "./message-head.js";
 import { failWith, type PartResult, type ProtocolError } from "./parse-result.js";
@@ -14,7 +14,7 @@ const MAX_HOST_FIELDS = 1;
 const HTTP_VERSION_PATTERN = /^HTTP\/(?<major>\d)\.\d$/;
 const SUPPORTED_MAJOR_VERSION = "1";
 // Os métodos que um backend comum espera receber pelo proxy; CONNECT e TRACE continuam recusados com 501.
-const SUPPORTED_METHODS: ReadonlySet<string> = new Set(Object.values(METHOD));
+const ACCEPTED_METHODS: ReadonlySet<string> = new Set(SUPPORTED_METHODS);
 
 interface RequestLine {
     method: string;
@@ -80,7 +80,7 @@ function validateRequestLine(requestLine: RequestLine): Result<RequestLine, Prot
     if (majorVersion !== SUPPORTED_MAJOR_VERSION) {
         return failWith(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, `Versão HTTP não suportada: "${version}"`);
     }
-    if (!SUPPORTED_METHODS.has(method)) {
+    if (!ACCEPTED_METHODS.has(method)) {
         return failWith(STATUS_CODE.NOT_IMPLEMENTED, `Método não implementado: "${method}"`);
     }
 

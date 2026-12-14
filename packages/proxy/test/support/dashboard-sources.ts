@@ -8,6 +8,7 @@ import { STARTED_AT } from "./traffic.js";
 export const APPLICATION_CONFIGURATION: DashboardConfiguration = {
   mode: FREVO_MODE.APPLICATION,
   limits: { requestHeadBytes: 16_384, requestBodyBytes: 1_048_576 },
+  methods: ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
 };
 
 // O que o painel lê, com valores fixos: sem backends, sem conexões e com o relógio parado.

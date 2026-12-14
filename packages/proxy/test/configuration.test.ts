@@ -4,6 +4,7 @@ import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
 import { describeApplicationConfiguration, describeProxyConfiguration } from "../src/configuration.js";
 
 const LIMITS = { requestHeadBytes: 16 * 1024, requestBodyBytes: 1024 * 1024 };
+const METHODS = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
 
 function proxyOptionsOf(args: string[]): ProxyOptions {
   const commandLine = parseCommandLine(args);
@@ -14,8 +15,8 @@ function proxyOptionsOf(args: string[]): ProxyOptions {
 }
 
 describe("describeApplicationConfiguration", () => {
-  it("descreve o modo das rotas da aplicação, só com os limites de tamanho", () => {
-    expect(describeApplicationConfiguration()).toEqual({ mode: FREVO_MODE.APPLICATION, limits: LIMITS });
+  it("descreve o modo das rotas da aplicação, só com os limites de tamanho e os métodos aceitos", () => {
+    expect(describeApplicationConfiguration()).toEqual({ mode: FREVO_MODE.APPLICATION, limits: LIMITS, methods: METHODS });
   });
 });
 
@@ -24,6 +25,7 @@ describe("describeProxyConfiguration", () => {
     expect(describeProxyConfiguration(proxyOptionsOf(["--target", "3000"]))).toEqual({
       mode: FREVO_MODE.PROXY,
       limits: LIMITS,
+      methods: METHODS,
       proxy: { backends: ["localhost:3000"], strategy: "round-robin", timeouts: { connectMs: 5_000, responseMs: 30_000 } },
     });
   });

@@ -62,6 +62,9 @@ export const METHOD = {
     OPTIONS: "OPTIONS",
 } as const;
 
+// Os métodos que o frevo atende; os outros recebem 501.
+export const SUPPORTED_METHODS: readonly string[] = Object.values(METHOD);
+
 export const TRANSFER_CODING = {
     CHUNKED: "chunked",
 } as const;

@@ -61,6 +61,7 @@ export function buildSnapshot(overrides: Partial<TrafficSnapshot> = {}): Traffic
     config: {
       mode: "proxy",
       limits: { requestHeadBytes: 16_384, requestBodyBytes: 1_048_576 },
+      methods: ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
     },
     backends: [buildBackend("localhost:3000")],
     metrics: buildMetrics(),
