@@ -1,4 +1,5 @@
 import { PageTitle } from "../../../shared/ui/page-title";
+import { BackendList } from "./BackendList";
 import { MetricSummary } from "./MetricSummary";
 
 export function HomePage() {
@@ -8,7 +9,12 @@ export function HomePage() {
                 title="Visão geral"
                 subtitle="O último minuto do tráfego que passou pelo frevo, atualizado a cada segundo."
             />
-            <MetricSummary />
+            <div className="flex flex-col gap-6">
+                <MetricSummary />
+                <div className="grid grid-cols-2 gap-6">
+                    <BackendList />
+                </div>
+            </div>
         </>
     );
 }

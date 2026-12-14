@@ -127,3 +127,24 @@
         @apply outline-2 outline-offset-2 outline-focus;
     }
 }
+
+/* Barra de rolagem fina das áreas que rolam por dentro de um painel: 6px, polegar arredondado e trilho transparente.
+   O polegar usa a borda dos controles (border-strong, 3:1), e não a decorativa, que some sobre a surface. O
+   scrollbar-color vale no Firefox e no Chrome (que então ignora o ::-webkit-scrollbar); o resto vale no Safari. */
+@utility scrollbar-panel {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+
+    &::-webkit-scrollbar {
+        width: 6px;
+    }
+
+    &::-webkit-scrollbar-thumb {
+        border-radius: 9999px;
+        background-color: var(--border-strong);
+    }
+
+    &::-webkit-scrollbar-track {
+        background-color: transparent;
+    }
+}
