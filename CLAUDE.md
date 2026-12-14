@@ -65,6 +65,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **3.1, projeto e conexão com a API:** pacote `packages/dashboard` (`@frevo/dashboard`, privado) com React 19, Vite e TypeScript estrito (DOM, sem os tipos do Node), dependendo só do `@frevo/events`, lido pela fonte; sem bibliotecas de componentes, estilo, rotas ou estado (revogado na 3.3); Feature-Sliced Design enxuto, só com as camadas que já têm conteúdo (`app`, `entities/traffic`, `shared/api`), checado pelo steiger no `typecheck` (`--fail-on-warnings`); no desenvolvimento, o Vite na `localhost:5173` repassa `/api` à 8081 (uma origem só, sem CORS, com o `Host` local; `npm run dev:dashboard`); transporte em `shared/api` com o `fetch` e o `EventSource` injetados (`DashboardTransport`), cada evento do stream como uma mensagem tipada pelo nome (trocas e backends com a posição; métricas sem ela) e o erro do `EventSource` separado em interrupção (ele reconecta) e fechamento (ele desistiu); modelo puro em `entities/traffic` (o estado vem do snapshot, e cada evento o substitui por um novo, escolhido num mapa pelo nome; trocas pelo id, na ordem de chegada, até as últimas 500, `RETAINED_EXCHANGES`, agora no contrato do `@frevo/events`; backends pelo endereço; métricas inteiras); `TrafficConnection` carrega o snapshot, segue o stream a partir dele, avisa quem assina e mostra a conexão (`connecting`, `live`, `reconnecting`); uma posição que não avança vem de um frevo reiniciado e recarrega o snapshot; o `EventSource` que desiste ou o snapshot que falha tentam de novo em 2 s; para e recomeça (StrictMode); as telas leem o tráfego pelo `useTrafficState` (`useSyncExternalStore`), com a conexão aberta uma vez pelo `TrafficProvider` (segmento `app/traffic`); o `App` é só a casca, sem telas, que o autor projeta. Ficam para as telas: servir o build pela 8081 (feito na 3.2), mascarar os cabeçalhos sensíveis e o catálogo das mensagens educativas.
     - [x] **3.2, o painel servido pela 8081:** um processo só entrega o proxy, a API e o painel compilado (`npm run build && npm start`); o build da raiz grava o `vite build` do painel em `packages/proxy/dashboard-ui/` (fora do Git, como o `dist/`): o dashboard não sabe para onde vai, e o proxy não sabe de onde veio; o proxy acha a pasta pelo caminho relativo ao módulo (`src/dashboard` e `dist/dashboard` na mesma profundidade), injetada nas configurações do dashboard (`uiDirectory`); rotas da API primeiro, depois `/` com o `index.html` e `/*` com os arquivos do build (`dashboard-ui.ts`, sobre o `serveFileInside` dos arquivos estáticos); caminho desconhecido é 404, sem *fallback* de SPA, que só entra se as telas tiverem rotas (entrou na 3.3); arquivos do painel com `Content-Security-Policy: default-src 'self'; frame-ancestors 'none'` (a página mostra cabeçalhos reais) e `Cache-Control: no-cache` (`CACHE_DIRECTIVE`, agora no `http/constants.ts`); sem o build, a raiz responde 503 explicando como compilar, e a API continua no ar; a partida anuncia `Dashboard em http://localhost:8081`, ou só a API e como compilar, com a porta que de fato abriu (antes, a porta 0 aparecia como `localhost:0`); pasta pública ausente responde 404 em vez de lançar (`realpath` da raiz sem tratar a ausência); o pacote `frevo` declara `files` (`dist`, `public` e `dashboard-ui`), e o `npm pack` deixa de levar `src/` e `test/`.
     - [x] **3.3, casca do painel: sidebar, rotas e a visão geral em branco:** bibliotecas só no painel, pelos critérios das "Decisões do dashboard" (Tailwind com o plugin do Vite, que gera um `.css` estático; `tw-animate-css`; `react-router`; `lucide-react`; o tooltip do Radix; `jsdom` e Testing Library só no desenvolvimento), revogando o "sem bibliotecas" da 3.1; tema com as cores da sidebar de referência no `app/styles/index.css`, com o cinza do texto secundário escurecido para o WCAG AA; `Sidebar` genérica no `shared/ui` (reescrita, não copiada: o mesmo visual e o mesmo comportamento da referência, sem o logo nem o nome daquela plataforma), que começa recolhida e expande pelo botão na borda (`aria-expanded`), com o rótulo num tooltip quando recolhida, o item ativo pelo `NavLink` (`aria-current`) com fundo e barra, o rótulo longo que desliza e um aviso no rodapé (`SidebarNote`, `role="status"`); sem grupos expansíveis nem setas de rolagem, que só entram quando houver grupos ou itens que transbordem; classes condicionais pelo `joinClasses` (`shared/lib`), sem `clsx` nem `tailwind-merge`; rotas no navegador (`APP_ROUTES`, `createBrowserRouter`) numa moldura comum (`AppLayout`), com a conexão com o frevo por fora das rotas; caminhos das telas no `shared/config` (`ROUTE_PATH`); a visão geral (`/`) só com o título, e a página de não encontrado para um endereço desconhecido; a sidebar do frevo no widget `app-sidebar` (sem marca no topo por enquanto, nem logo nem nome, só os itens com tela, e o estado da conexão no lugar do "Sair": Conectando, Ao vivo ou Reconectando); *fallback* de SPA na 8081: o endereço de uma tela (sem extensão e fora da API) recebe o `index.html`, e um arquivo que falta ou um caminho desconhecido da API continuam 404 (`DASHBOARD_API_SEGMENT`, agora no contrato do `@frevo/events`); testes de componente em `.test.tsx` num projeto próprio do Vitest, no jsdom, e o modelo continua no Node.
+    - [x] **3.4, identidade visual:** o tema do design system do frevo no `app/styles/index.css` (cores, tipografia, raios), no lugar das cores da sidebar de referência: Terminal noturno (escuro) como padrão e Ladeiras de Olinda (claro) pelo `data-theme="light"` no `<html>`; só os tokens do design system existem como cores (`--color-*: initial`, nada de `bg-slate-400`), e nenhuma sombra (`--shadow-*: initial`); estilos de texto como utilitários (`text-heading-1`, `text-body-sm`, `text-label`, `text-code`); anel de foco sólido de 2px no `focus` para o teclado; IBM Plex Sans e Mono pelo `@fontsource` (OFL), só o subconjunto latino e os pesos usados, empacotadas no build por causa da CSP; na sidebar, item ativo em `surface-raised` com a barra no amarelo do acento, tooltip invertido (`ink` sobre `bg`) e o ponto da conexão em `success`, `warning` ou `ink-muted`, sempre com o texto ao lado; troca de tema como no sistema de referência: um botão só com o ícone (`Contrast`), fixo no canto superior direito, com o nome da ação ("Ativar tema claro") e o tooltip, na fatia `features/theme-switch` (a primeira da camada `features`); a escolha fica no `localStorage` (`frevo-theme`) e é aplicada antes da primeira pintura por um script síncrono no `<head>` (`public/theme-init.js`, servido pela própria origem, então sem `unsafe-inline` na CSP), testado com a mesma chave do modelo; sem escolha guardada, vale o escuro.
+    - [x] **3.5, visão geral:** a visão geral (`/`) passa a ser a fatia `pages/home` (a `pages/overview`, que só tinha o título, foi removida); moldura das telas no `AppLayout` (`ScreenFrame`: um painel com borda, sem sombra, e a animação de entrada a cada troca de rota, desligada para quem pediu menos movimento), valendo também para a página de não encontrado; título e subtítulo de cada tela pelo `PageTitle` (`shared/ui`), usado pelas duas páginas; resumo das métricas do último minuto (`MetricSummary`), lido do evento `metrics` pelo `useTrafficState`, numa lista de termos e valores (`<dl>`) com quatro colunas: requisições por segundo, p50 e p95 até o primeiro byte, erros 4xx e 5xx com as origens que os geraram e conexões abertas com os streams e túneis; um traço antes do primeiro snapshot, e na latência quando nenhuma troca terminou na janela; cada métrica com a explicação num tooltip, aberto por um botão ao lado do rótulo (também pelo teclado); colunas descritas num lugar só (`METRIC_DESCRIPTIONS`: rótulo, explicação e o componente da medida), e números no formato brasileiro, total de erros e plural em funções puras (`lib/metric-numbers.ts`); o p95 sem cor de status até haver um limite que a justifique; tooltip com largura máxima, para as explicações longas; painel dos backends (`BackendList`, uma região com título e uma lista), ao lado do lugar reservado ao último erro, com altura fixa para três backends e, a partir do quarto, a lista rolando por dentro (focável, para rolar pelo teclado), com a barra fina do `scrollbar-panel` (utilidade no `index.css`: 6px, polegar arredondado em `border-strong` e trilho transparente, no modelo da barra dos componentes do react-fsd-rag; o nome evita o `scrollbar-thin` que o Tailwind já tem); cada backend com o endereço, desde quando (horário local, `formatClockTime`) e um selo do estado com o texto e as cores do design system, escolhido num mapa pelo estado (`BACKEND_STATE_BADGES`), atualizado pelo evento `backend`; "Aguardando o frevo" antes do primeiro snapshot e, sem `--target`, a explicação de que o frevo atende pelas rotas da aplicação; o título é "Backends", e não "Aplicações", que já nomeia a origem das rotas da aplicação no resumo; painel do último erro (`LastError`) ao lado dos backends, com a falha mais recente que o frevo detectou (só as trocas com `error`; um 404 ou 500 que o backend respondeu normalmente fica para a tela de tráfego): o selo do status (`warning` no 4xx, `danger` no resto, inclusive o 200 de uma falha no meio do corpo), a requisição (ou a primeira linha de uma recusa) e o horário; o caminho cliente → frevo → backend com um X no trecho que falhou, escolhido pelo salto num mapa (`FAILED_PART_BY_HOP`; no corpo, pela origem), desenhado só para quem vê e dito numa frase ao leitor de tela; quem gerou o erro (`ORIGIN_VERDICTS`) e a explicação do catálogo de mensagens educativas (`explainError`: pelo status quando ele já diz o caso, como o 503 e as recusas da conexão, e senão pelo tipo, com todo tipo do contrato coberto), com o link "Entenda este erro" para a página do status no MDN; sem tempo relativo nem "Ver todos no tráfego", que entra com a tela de tráfego; painel com região e título (`Panel`) e aviso de vazio (`EmptyNote`) compartilhados pelos painéis; últimas trocas (`RecentExchanges`) embaixo, numa tabela feita à mão (`<table>` com legenda, `<th scope="col">` e cabeçalho fixo), e não com o AG Grid, que pela decisão 6 entraria só por conveniência, injeta o CSS do tema em tempo de execução (barrado pela CSP) e traz visual próprio; altura fixa com rolagem por dentro, focável, e as mais recentes no topo; hora, requisição, status (cor pela classe, `statusClassOf`, e em `danger` numa troca que falhou), tipo, backend, duração ("em andamento" num stream aberto) e bytes (os dois sentidos de um túnel), em KiB e MiB como os limites do frevo (`formatBytes`, `formatDuration`); `requestLineOf` em módulo próprio, usado pelo último erro e pela tabela; a moldura tem a altura da janela, e a visão geral usa o `PageLayout` (`shared/ui`): o título fica parado, e só o conteúdo rola, com a barra fina por dentro da moldura, e não a página inteira com a barra na borda da janela.
 
 ## Escopo da v1
 
@@ -84,7 +86,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
-9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas (feitos), telas do painel com atualização via SSE e mensagens educativas para cada erro (explicação curta e link).
+9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas, a identidade visual e a visão geral, com o resumo das métricas, os backends, o último erro com a mensagem educativa e as últimas trocas (feitos); as telas de tráfego ao vivo e de detalhe de uma troca, com atualização via SSE e a mensagem educativa de cada erro (explicação curta e link).
 10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
@@ -134,6 +136,73 @@ Confirmadas antes do design das telas; a especificação completa está no PDF d
    Ficam de fora os kits completos (MUI, Ant Design) e, enquanto as telas não tiverem gráficos, as bibliotecas de gráfico. O painel mostra cabeçalhos reais, inclusive `Authorization`: cada dependência é código de terceiros nessa página, então poucas e conhecidas.
 
 O erro de um evento é um código estável (`type`, `origin`, `hop`, `status`); o texto e o link de cada erro ficam num catálogo no dashboard.
+
+## Identidade visual (design system)
+
+A fonte da verdade é o design system do frevo: https://claude.ai/artifact/VHBtknsdKBUdLwPCYSzHsX (tokens em `project/tokens.json` e regras em `project/README.md`). Esta seção é uma cópia de consulta; se os dois divergirem, vale o design system, e esta seção deve ser atualizada junto.
+
+Use estes valores quando o autor pedir para aplicar a identidade (no dashboard, no README, na documentação ou em peças de divulgação). O tema de `packages/dashboard/src/app/styles/index.css` segue esta paleta desde a 3.4: os componentes usam os nomes dos tokens (`bg-surface`, `text-ink-muted`, `text-heading-1`), e um selo de status nunca usa a cor do acento (no escuro, `accent` e `warning` ficam a ΔE 11; no claro, `accent-ink` e `info` a ΔE 16). Mudar um valor é decisão do autor, no design system primeiro.
+
+### Princípios
+
+- **A marca não compete com o status.** Na interface, cor significa estado: `accent` (amarelo) é o único acento, e `success`, `info`, `warning` e `danger` ficam para os códigos HTTP.
+- **Vermelho nunca é marca.** Na interface, vermelho é sempre `danger` (falha do proxy ou do backend).
+- **Status nunca só por cor:** todo selo mostra o código (`502`, `504`) ou um ícone ao lado. `success` é teal, fora do eixo vermelho–verde.
+- **Identidade fora da interface:** as cores `sombrinha-*` e `olinda-*` aparecem só no logo, na capa do README, em slides e nas redes sociais, nunca nas telas do dashboard.
+- **No tema claro, o amarelo é só preenchimento**, com texto em `on-accent`; nunca como cor de texto (1.65:1 sobre o fundo).
+
+### Cores da interface
+
+Dois temas: **Terminal noturno** (`dark`, o padrão) e **Ladeiras de Olinda** (`light`). Todo texto atinge 4.5:1 nas superfícies indicadas, nos dois temas.
+
+| Token | Escuro | Claro | Uso |
+|---|---|---|---|
+| `bg` | `#0E1116` | `#FAF6EE` | Fundo da página |
+| `surface` | `#161B22` | `#FFFFFF` | Painéis, linhas de requisição, cartões |
+| `surface-raised` | `#1C2129` | `#F3EDE2` | Linha selecionada, hover, cabeçalho de tabela |
+| `border` | `#2A313B` | `#E6DDCB` | Divisórias decorativas (não usar em controles) |
+| `border-strong` | `#636D78` | `#8C8276` | Bordas de campos e controles (3:1) |
+| `ink` | `#E6EDF3` | `#2A2522` | Texto principal |
+| `ink-muted` | `#9AA4AF` | `#6B625B` | Texto secundário, tempos, rótulos |
+| `accent` | `#FFB400` | `#FFB400` | Preenchimento do único acento |
+| `on-accent` | `#1A1300` | `#1A1300` | Texto e ícones sobre `accent` |
+| `accent-ink` | `#FFB400` | `#1F5AA6` | Links, método HTTP, texto em destaque |
+| `focus` | `#FFB400` | `#1F5AA6` | Anel de foco sólido de 2px |
+| `success` / `success-bg` | `#2DD4BF` / `#0F2E2A` | `#0F766E` / `#E3F3F1` | Status 2xx, backend saudável |
+| `info` | `#58A6FF` | `#075BC2` | Status 3xx, mensagens educativas neutras |
+| `warning` / `warning-bg` | `#E3A008` / `#33270A` | `#8A5A00` / `#F6ECD6` | Status 4xx, timeout perto do limite, chaos ativo |
+| `danger` / `danger-bg` | `#F85149` / `#3A1518` | `#C4262E` / `#F8E3E3` | Status 5xx, backend fora do ar, falha do proxy |
+
+### Cores de identidade (fora da interface)
+
+`sombrinha-amarelo` `#FFC93C`, `sombrinha-azul` `#2E6BFF`, `sombrinha-vermelho` `#E5484D` (só detalhes pequenos), `sombrinha-verde` `#2BB673`, `olinda-terracota` `#C8553D`, `olinda-ocre` `#E0A43A`.
+
+### Tipografia
+
+- `sans`: **IBM Plex Sans** para a interface; `mono`: **IBM Plex Mono** para tudo que é protocolo (método, caminho, cabeçalhos, corpo, tempos, IDs).
+- Por causa da CSP da 8081 (`default-src 'self'`), as fontes do dashboard são servidas pelo próprio pacote (por exemplo, `@fontsource/ibm-plex-sans` e `@fontsource/ibm-plex-mono` empacotados no build), nunca pelo Google Fonts.
+
+| Estilo | Família | Tamanho / altura | Peso | Uso |
+|---|---|---|---|---|
+| `display` | sans | 40 / 44 px | 600 | Nome do frevo, um número-chave por painel |
+| `heading-1` | sans | 24 / 32 px | 600 | Título de página |
+| `heading-2` | sans | 18 / 26 px | 600 | Título de painel e de seção |
+| `body` | sans | 15 / 22 px | 400 | Texto corrido, mensagens educativas |
+| `body-sm` | sans | 13 / 20 px | 400 | Texto de apoio |
+| `label` | sans | 12 / 16 px | 500 | Rótulos, cabeçalhos de tabela, selos |
+| `code` | mono | 13 / 20 px | 400 | Requisições: método, caminho, cabeçalhos |
+| `code-sm` | mono | 12 / 18 px | 400 | Tempos, `X-Request-Id`, bytes (alinhados à direita) |
+
+### Espaçamento e forma
+
+- Espaço: `space-1` 4px, `space-2` 8px, `space-3` 12px, `space-4` 16px, `space-6` 24px, `space-8` 32px, `space-12` 48px.
+- Raios: `radius-sm` 4px (selos, código), `radius-md` 6px (botões, campos), `radius-lg` 10px (painéis, cartões), `radius-pill` 999px (chips de chaos).
+- Linhas de requisição: padding `space-3` na vertical e `space-4` na horizontal; painéis em `surface` com `radius-lg` e padding `space-4`, separados por `space-6`.
+- Sem sombras na interface: a separação vem de `surface`, `surface-raised` e `border`.
+
+### Tom das mensagens
+
+Português do Brasil, frases curtas, voz ativa. Erros dizem o que aconteceu, de onde veio (proxy ou backend) e o que fazer, nessa ordem, com um link "Entenda este erro". Rótulos e botões em caixa de frase, sem ponto final e sem emoji.
 
 ## Arquitetura
 
@@ -297,10 +366,12 @@ dashboard-ui/            o build do painel, gravado pelo npm run build da raiz e
 
 ### Pacote do dashboard (`packages/dashboard`)
 
-Os caminhos abaixo são relativos a `packages/dashboard`. O painel segue o Feature-Sliced Design (FSD 2.1), checado pelo steiger: camadas `app` → `pages` → `widgets` → `features` → `entities` → `shared`, cada uma importando só as de baixo; dentro de uma camada, fatias (`entities/traffic`) que não importam umas às outras; em cada fatia, segmentos nomeados pelo propósito (`model`, `api`, `ui`, `lib`, `config`); e quem está fora de uma fatia só importa a entrada pública dela (`index.ts`). Só existem as camadas que já têm conteúdo: `features` chega com a primeira interação que mude o estado.
+Os caminhos abaixo são relativos a `packages/dashboard`. O painel segue o Feature-Sliced Design (FSD 2.1), checado pelo steiger: camadas `app` → `pages` → `widgets` → `features` → `entities` → `shared`, cada uma importando só as de baixo; dentro de uma camada, fatias (`entities/traffic`) que não importam umas às outras; em cada fatia, segmentos nomeados pelo propósito (`model`, `api`, `ui`, `lib`, `config`); e quem está fora de uma fatia só importa a entrada pública dela (`index.ts`). Só existem as camadas que já têm conteúdo.
 
 ```
-index.html             a página que o Vite serve, com o #root
+index.html             a página que o Vite serve, com o #root e o theme-init.js no <head>
+public/
+└── theme-init.js      o tema guardado aplicado antes da primeira pintura, fora do bundle
 vite.config.ts         React, o Tailwind, o @frevo/events pela fonte e, no desenvolvimento, /api repassado à 8081
 vitest.config.ts       dois projetos de teste: o modelo e o transporte (.test.ts) no Node, e os componentes (.test.tsx) no jsdom
 steiger.config.ts      as regras do FSD (recommended)
@@ -309,14 +380,36 @@ src/
 │   ├── main.tsx       monta o App no #root, em StrictMode, com o tema
 │   ├── App.tsx        a conexão com o frevo por fora e o roteador do navegador dentro dela
 │   ├── styles/
-│   │   └── index.css  o Tailwind e o tema: as cores do painel por nome (bg-card, text-primary)
+│   │   └── index.css  o Tailwind, as fontes e o tema do design system: cores, tipografia e raios por nome (bg-surface, text-ink, text-heading-1), escuro por padrão e claro pelo data-theme, e a barra de rolagem fina dos painéis (scrollbar-panel)
 │   ├── routes/
 │   │   ├── app-routes.tsx  APP_ROUTES: as telas, todas dentro da moldura, e a página de não encontrado para o resto
-│   │   └── AppLayout.tsx   a moldura: a sidebar à esquerda e a tela da rota atual ao lado
+│   │   ├── AppLayout.tsx   a moldura: a sidebar à esquerda, a tela da rota atual ao lado e a troca de tema no canto
+│   │   └── ScreenFrame.tsx o painel em volta de cada tela, da altura da janela, com a animação de entrada a cada troca de rota
 │   └── traffic/
 │       └── TrafficProvider.tsx  abre a conexão com o servidor do dashboard uma vez e a entrega às telas
 ├── pages/
-│   ├── overview/      a visão geral (/), por enquanto só o título
+│   ├── home/          a visão geral (/)
+│   │   ├── index.ts
+│   │   ├── config/metric-descriptions.ts  METRIC_DESCRIPTIONS: as colunas do resumo, com o rótulo, a explicação e a medida de cada uma
+│   │   ├── config/backend-states.ts       BACKEND_STATE_BADGES: o texto e as cores do selo de cada estado de um backend
+│   │   ├── config/error-explanations.ts   o catálogo das mensagens educativas: quem gerou o erro, a explicação pelo status ou pelo tipo e o link para o MDN
+│   │   ├── lib/metric-numbers.ts          os números no formato brasileiro, o total de erros, as origens com erro e o plural
+│   │   ├── lib/clock-time.ts              formatClockTime: o horário local de um instante, como num relógio
+│   │   ├── lib/last-failure.ts            findLastFailure: a troca mais recente com uma falha detectada
+│   │   ├── lib/request-line.ts            requestLineOf: o método e o alvo, ou a primeira linha de uma recusa
+│   │   ├── lib/http-status.ts             statusClassOf: a classe de um status (2xx a 5xx, ou neutra)
+│   │   ├── lib/quantities.ts              formatDuration e formatBytes: "23 ms", "1,2 s", "4,1 KiB"
+│   │   ├── lib/failure-path.ts            o trecho do caminho cliente → frevo → backend que falhou, a frase dele e o backend que entra no desenho
+│   │   └── ui/
+│   │       ├── HomePage.tsx       o título, o resumo das métricas, os backends e o último erro lado a lado e as últimas trocas
+│   │       ├── RecentExchanges.tsx  as últimas trocas numa tabela de altura fixa, das mais recentes para as mais antigas
+│   │       ├── Panel.tsx          Panel (uma região com título) e EmptyNote (o aviso de um painel sem dados)
+│   │       ├── LastError.tsx      o último erro: status, requisição, horário, o caminho e a explicação, ou o aviso sem snapshot ou sem falhas
+│   │       ├── FailurePath.tsx    o caminho cliente → frevo → backend com o X no trecho que falhou
+│   │       ├── BackendList.tsx    os backends numa altura fixa, que rola a partir do quarto: endereço, desde quando e o selo do estado, ou o aviso sem snapshot ou sem --target
+│   │       ├── MetricSummary.tsx  o resumo do último minuto: uma coluna por métrica, ou um traço antes do primeiro snapshot
+│   │       ├── MetricValue.tsx    uma coluna: o rótulo com o botão da explicação (<dt>) e o valor (<dd>)
+│   │       └── Measurements.tsx   a medida de cada métrica (taxa, latência, erros, abertos) e as peças comuns (número, unidade, detalhamento)
 │   └── not-found/     um endereço que o painel não conhece, com o caminho de volta
 ├── widgets/
 │   └── app-sidebar/   a sidebar do frevo
@@ -326,6 +419,10 @@ src/
 │       └── ui/
 │           ├── AppSidebar.tsx            a Sidebar com a marca, os itens e o estado da conexão no rodapé
 │           └── ConnectionStatusNote.tsx  o estado da conexão, lido do useTrafficState
+├── features/
+│   └── theme-switch/  a troca entre o tema escuro e o claro
+│       ├── model/theme.ts      THEME, a chave do localStorage, o tema aplicado e a escolha guardada
+│       └── ui/ThemeToggle.tsx  o botão com o ícone, o nome da ação e o tooltip
 ├── entities/
 │   └── traffic/       o tráfego do frevo como o painel o mostra
 │       ├── index.ts   a entrada pública da fatia
@@ -343,7 +440,9 @@ src/
     ├── lib/
     │   └── join-classes.ts  joinClasses: as classes de um elemento, sem as de um estado que não vale
     └── ui/
-        ├── tooltip/   Tooltip: o do Radix, sem atraso, com a seta e a animação do tema
+        ├── tooltip/   Tooltip: o do Radix, sem atraso, com a seta, a animação do tema e uma largura máxima
+        ├── page-title/  PageTitle: o título de uma tela (o único <h1>) e a frase sobre o que ela mostra
+        ├── page-layout/ PageLayout: o título parado em cima e o conteúdo da tela rolando embaixo, por dentro da moldura
         └── sidebar/   Sidebar: recolhível, com a marca, os itens (SidebarLink, com tooltip quando recolhida e o ativo pelo NavLink) e um aviso no rodapé (SidebarNote)
 
 test/                  espelha src/
@@ -352,7 +451,9 @@ test/                  espelha src/
 │   ├── fake-dashboard.ts     FakeDashboard: uma TrafficConnection de verdade sobre um servidor falso, que o teste conduz
 │   ├── fake-event-source.ts  FakeEventSource, que o teste abre, alimenta, interrompe e fecha, e EventSources, que guarda os abertos
 │   └── traffic-snapshot.ts   snapshot, troca, backend e métricas prontos
-├── app/routes/        as rotas: a visão geral na raiz e a página de não encontrado
+├── app/routes/        as rotas: a visão geral na raiz, com o resumo das métricas, a página de não encontrado e a troca de tela dentro da moldura
+├── pages/home/        o resumo das métricas (cada coluna, o traço sem dados, o tooltip), os backends (estado, desde quando, o evento que muda o estado, os avisos), o último erro (o que mostra, a frase do caminho, a explicação e o link, a falha nova do stream), as últimas trocas (cada coluna, em andamento, a ordem, a troca nova no topo, o nome da tabela) e, em lib/ e config/, as contas dos números, o horário, a falha mais recente, a linha da requisição, a classe do status, as durações e os bytes, o trecho que falhou e o catálogo, no Node
+├── features/theme-switch/  o botão (aplica, guarda e alterna) e o theme-init.js, rodado sobre o DOM do teste
 ├── widgets/app-sidebar/  o menu e o estado da conexão no rodapé, conforme a conexão muda
 ├── shared/            o transporte com o fetch e o EventSource falsos, o joinClasses e a Sidebar (recolher, expandir, item ativo, tooltip)
 └── entities/traffic/model/  o modelo e a conexão, com relógio falso para as novas tentativas

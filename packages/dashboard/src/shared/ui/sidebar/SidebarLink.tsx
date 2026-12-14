@@ -31,7 +31,7 @@ function LinkContent({ item, active }: { item: SidebarItem; active: boolean }) {
             className={joinClasses(
                 "flex h-full w-full items-center overflow-hidden",
                 expanded ? "justify-start pl-2" : "justify-center pl-0",
-                active ? "rounded-s-lg bg-primary/35 backdrop-blur-sm" : "hover:rounded-s-lg hover:bg-accent/35 hover:backdrop-blur-sm",
+                active ? "rounded-s-lg bg-surface-raised" : "hover:rounded-s-lg hover:bg-surface-raised",
                 EXPANSION_TRANSITION,
             )}
         >
@@ -43,7 +43,7 @@ function LinkContent({ item, active }: { item: SidebarItem; active: boolean }) {
 }
 
 function textColorOf(active: boolean): string {
-    return active ? "text-primary" : "text-muted-foreground group-hover:text-accent-foreground";
+    return active ? "font-medium text-ink" : "text-ink-muted group-hover:text-ink";
 }
 
 function LinkIcon({ icon, colorClass }: { icon: ReactNode; colorClass: string }) {
@@ -62,14 +62,14 @@ function LinkIcon({ icon, colorClass }: { icon: ReactNode; colorClass: string })
     );
 }
 
-// A barra na borda direita: acesa no item ativo, e esmaecida no item sob o mouse.
+// A barra na borda direita: no amarelo do acento no item ativo, e neutra no item sob o mouse.
 function ActiveBar({ active }: { active: boolean }) {
     return (
         <span
             aria-hidden="true"
             className={joinClasses(
                 "absolute top-0 right-0 h-full w-1 transition-opacity duration-200 ease-in-out",
-                active ? "bg-primary opacity-100" : "bg-primary/40 opacity-0 group-hover:opacity-100",
+                active ? "bg-accent opacity-100" : "bg-border-strong opacity-0 group-hover:opacity-100",
             )}
         />
     );

@@ -25,7 +25,7 @@ export function SidebarNote({ icon, label }: SidebarNoteProps) {
                 >
                     {icon}
                 </span>
-                <ItemLabel text={label} colorClass="text-sm text-muted-foreground" />
+                <ItemLabel text={label} colorClass="text-body-sm text-ink-muted" />
             </div>
         </CollapsedTooltip>
     );

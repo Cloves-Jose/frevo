@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { describe, expect, it } from "vitest";
@@ -32,5 +32,19 @@ describe("rotas do painel", () => {
 
     expect(pageTitle()).toBe("Página não encontrada");
     expect(screen.getByRole("link", { name: "Voltar para a visão geral" }).getAttribute("href")).toBe("/");
+  });
+
+  it("mostra o resumo das métricas na visão geral", () => {
+    renderAppAt("/");
+
+    expect(within(screen.getByRole("main")).getByText("Requisições por segundo")).toBeDefined();
+  });
+
+  it("troca a tela dentro da moldura ao seguir um link", () => {
+    renderAppAt("/trafego/42");
+
+    fireEvent.click(screen.getByRole("link", { name: "Voltar para a visão geral" }));
+
+    expect(within(screen.getByRole("main")).getByRole("heading", { level: 1 }).textContent).toBe("Visão geral");
   });
 });

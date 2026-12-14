@@ -8,7 +8,7 @@ export interface ConnectionNote {
 
 // O que o rodapé da sidebar mostra em cada estado da conexão com o frevo.
 export const CONNECTION_NOTES: Readonly<Record<ConnectionStatus, ConnectionNote>> = {
-    [CONNECTION_STATUS.CONNECTING]: { label: "Conectando", dotClass: "bg-slate-400" },
-    [CONNECTION_STATUS.LIVE]: { label: "Ao vivo", dotClass: "bg-emerald-600" },
-    [CONNECTION_STATUS.RECONNECTING]: { label: "Reconectando", dotClass: "bg-amber-500 animate-pulse motion-reduce:animate-none" },
+    [CONNECTION_STATUS.CONNECTING]: { label: "Conectando", dotClass: "bg-ink-muted" },
+    [CONNECTION_STATUS.LIVE]: { label: "Ao vivo", dotClass: "bg-success" },
+    [CONNECTION_STATUS.RECONNECTING]: { label: "Reconectando", dotClass: "bg-warning animate-pulse motion-reduce:animate-none" },
 };
