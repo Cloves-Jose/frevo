@@ -1,12 +1,11 @@
 import type { BackendStatus } from "@frevo/events";
-import { useId, type ReactNode } from "react";
 
 import { useTrafficState, type TrafficData } from "../../../entities/traffic";
 import { joinClasses } from "../../../shared/lib";
 import { BACKEND_STATE_BADGES } from "../config/backend-states";
 import { formatClockTime } from "../lib/clock-time";
+import { EmptyNote, Panel } from "./Panel";
 
-const PANEL_CLASSES = "rounded-lg border bg-surface p-4";
 // Cabem três backends; a partir do quarto, a lista rola por dentro, e o painel não muda de tamanho.
 const CONTENT_HEIGHT_CLASS = "h-54";
 const LIST_CLASSES = "flex h-full flex-col gap-3 overflow-y-auto pr-2 scrollbar-panel";
@@ -16,16 +15,12 @@ const BADGE_CLASSES = "rounded-sm px-2 py-1 text-label";
 // Os backends do --target, com o estado de cada um e desde quando estão assim. Mudam a cada evento backend.
 export function BackendList() {
     const { traffic } = useTrafficState();
-    const titleId = useId();
     return (
-        <section aria-labelledby={titleId} className={PANEL_CLASSES}>
-            <h2 id={titleId} className="pb-3 text-heading-2 text-ink">
-                Backends
-            </h2>
+        <Panel title="Backends">
             <div className={CONTENT_HEIGHT_CLASS}>
                 <BackendListContent traffic={traffic} />
             </div>
-        </section>
+        </Panel>
     );
 }
 
@@ -63,8 +58,4 @@ function ApplicationModeNote() {
             <code className="text-code">--target</code>.
         </EmptyNote>
     );
-}
-
-function EmptyNote({ children }: Readonly<{ children: ReactNode }>) {
-    return <p className="text-body-sm text-ink-muted">{children}</p>;
 }

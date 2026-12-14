@@ -1,5 +1,6 @@
 import { PageTitle } from "../../../shared/ui/page-title";
 import { BackendList } from "./BackendList";
+import { LastError } from "./LastError";
 import { MetricSummary } from "./MetricSummary";
 
 export function HomePage() {
@@ -13,6 +14,7 @@ export function HomePage() {
                 <MetricSummary />
                 <div className="grid grid-cols-2 gap-6">
                     <BackendList />
+                    <LastError />
                 </div>
             </div>
         </>
