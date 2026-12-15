@@ -1,7 +1,8 @@
 import type { ExchangeEvent } from "@frevo/events";
 
-import { joinClasses, statusClassOf } from "../../../shared/lib";
-import { COMPLETION_TAGS, ORIGIN_TAGS, STATUS_BADGE_STYLES, type Tag } from "../config/status-tags";
+import { joinClasses } from "../../../shared/lib";
+import { StatusBadge } from "../../../shared/ui/status-badge";
+import { COMPLETION_TAGS, ORIGIN_TAGS, type Tag } from "../config/status-tags";
 
 const TAG_CLASSES = "inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-code-sm whitespace-nowrap";
 
@@ -14,16 +15,6 @@ export function StatusCell({ exchange }: Readonly<{ exchange: ExchangeEvent }>) 
             <OptionalTag tag={ORIGIN_TAGS[response.origin]} />
             <OptionalTag tag={outcome === undefined ? undefined : COMPLETION_TAGS[outcome.completion]} />
         </div>
-    );
-}
-
-function StatusBadge({ status }: Readonly<{ status: number }>) {
-    const { icon: Icon, classes } = STATUS_BADGE_STYLES[statusClassOf(status)];
-    return (
-        <span className={joinClasses(TAG_CLASSES, classes)}>
-            <Icon aria-hidden="true" className="size-3.5" />
-            {status}
-        </span>
     );
 }
 

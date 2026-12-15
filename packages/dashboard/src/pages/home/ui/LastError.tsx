@@ -1,11 +1,18 @@
 import type { ExchangeError, FailedExchange } from "@frevo/events";
 
-import { requestLineOf, selectHasSnapshot, selectLastFailure, useTrafficSelector } from "../../../entities/traffic";
+import {
+    explainError,
+    FailurePath,
+    ORIGIN_VERDICTS,
+    referenceUrlOf,
+    requestLineOf,
+    selectHasSnapshot,
+    selectLastFailure,
+    useTrafficSelector,
+} from "../../../entities/traffic";
 import { formatClockTime, joinClasses, STATUS_CLASS, statusClassOf } from "../../../shared/lib";
-import { explainError, ORIGIN_VERDICTS, referenceUrlOf } from "../config/error-explanations";
-import { FailurePath } from "./FailurePath";
 import { EmptyNote } from "../../../shared/ui/empty-note";
-import { Panel } from "./Panel";
+import { Panel } from "../../../shared/ui/panel";
 
 const BADGE_CLASSES = "rounded-sm px-2 py-1 text-code-sm";
 const CLIENT_ERROR_BADGE = "bg-warning-bg text-warning";
@@ -58,7 +65,7 @@ function ErrorExplanationBox({ error }: Readonly<{ error: ExchangeError }>) {
     return (
         <div className="flex flex-col gap-1 rounded-lg bg-surface-raised p-3">
             <p className="text-body-sm font-semibold text-ink">{ORIGIN_VERDICTS[error.origin]}</p>
-            <p className="text-body-sm text-ink">{explanation.text}</p>
+            <p className="text-body-sm text-ink">{explanation.whatHappened} {explanation.whatToDo}</p>
             <a href={referenceUrlOf(explanation)} target="_blank" rel="noreferrer" className="w-fit text-body-sm text-accent-ink underline">
                 Entenda este erro
             </a>

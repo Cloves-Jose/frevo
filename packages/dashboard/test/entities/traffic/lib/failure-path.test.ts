@@ -1,7 +1,7 @@
 import { FAILED_HOP, FREVO_ERROR, PROXY_ERROR, RESPONSE_ORIGIN, type ExchangeError, type FailedExchange } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 
-import { backendLabelOf, failedPartOf, PATH_PART } from "../../../../src/pages/home/lib/failure-path";
+import { backendLabelOf, failedPartOf, PATH_PART } from "../../../../src/entities/traffic/lib/failure-path";
 import { buildExchange } from "../../../support/traffic-snapshot";
 
 function failedWith(error: Partial<ExchangeError>): FailedExchange {

@@ -1,27 +1,9 @@
 import { COMPLETION, RESPONSE_ORIGIN, type Completion, type ResponseOrigin } from "@frevo/events";
-import { ArrowRight, Check, Minus, TriangleAlert, X, type LucideIcon } from "lucide-react";
-
-import { STATUS_CLASS, type StatusClass } from "../../../shared/lib";
-
-export interface StatusBadgeStyle {
-    icon: LucideIcon;
-    classes: string;
-}
 
 export interface Tag {
     label: string;
     classes: string;
 }
-
-// Pelo design system: a cor do status e um ícone ao lado do código, porque status nunca é só cor. O 3xx não tem um
-// fundo próprio no tema, e fica sobre a superfície elevada.
-export const STATUS_BADGE_STYLES: Readonly<Record<StatusClass, StatusBadgeStyle>> = {
-    [STATUS_CLASS.NEUTRAL]: { icon: Minus, classes: "bg-surface-raised text-ink-muted" },
-    [STATUS_CLASS.SUCCESS]: { icon: Check, classes: "bg-success-bg text-success" },
-    [STATUS_CLASS.REDIRECTION]: { icon: ArrowRight, classes: "bg-surface-raised text-info" },
-    [STATUS_CLASS.CLIENT_ERROR]: { icon: TriangleAlert, classes: "bg-warning-bg text-warning" },
-    [STATUS_CLASS.SERVER_ERROR]: { icon: X, classes: "bg-danger-bg text-danger" },
-};
 
 // Só o contorno: o selo diz quem gerou a resposta, e a cor fica com o status.
 const ORIGIN_TAG_CLASSES = "border border-border-strong text-ink-muted";

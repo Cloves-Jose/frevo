@@ -11,7 +11,7 @@ import {
 } from "../../../entities/traffic";
 import { formatClockTime, joinClasses, NO_VALUE, STATUS_CLASS, statusClassOf, type StatusClass } from "../../../shared/lib";
 import { EmptyNote } from "../../../shared/ui/empty-note";
-import { Panel } from "./Panel";
+import { Panel } from "../../../shared/ui/panel";
 
 // A tabela rola por dentro, com o cabeçalho fixo, e o painel não muda de tamanho com o tráfego.
 const SCROLL_AREA_CLASSES = "h-80 overflow-y-auto scrollbar-panel";

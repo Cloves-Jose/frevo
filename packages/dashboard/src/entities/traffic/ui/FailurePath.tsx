@@ -19,21 +19,27 @@ const NODE_TONE_CLASSES: Record<Tone, string> = {
 const LINK_ICONS: Record<Tone, LucideIcon> = { [TONE.OK]: ArrowRight, [TONE.FAILED]: X };
 const LINK_TONE_CLASSES: Record<Tone, string> = { [TONE.OK]: "text-ink-muted", [TONE.FAILED]: "text-danger" };
 
+interface FailurePathProps {
+    exchange: FailedExchange;
+    // Sem elas, só o leitor de tela recebe a frase; onde há espaço, ela também aparece ao lado do desenho.
+    captionClasses?: string;
+}
+
 // O caminho da requisição, cliente → frevo → backend, com um X onde ela falhou. O desenho é só para quem vê; o leitor
 // de tela recebe a mesma informação numa frase.
-export function FailurePath({ exchange }: Readonly<{ exchange: FailedExchange }>) {
+export function FailurePath({ exchange, captionClasses = "sr-only" }: Readonly<FailurePathProps>) {
     const failedPart = failedPartOf(exchange);
     const backend = backendLabelOf(exchange);
     const toneOf = (part: PathPart): Tone => (part === failedPart ? TONE.FAILED : TONE.OK);
     return (
-        <div>
-            <p className="sr-only">{FAILED_PART_DESCRIPTIONS[failedPart]}</p>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div aria-hidden="true" className="flex flex-wrap items-center gap-2">
                 <PathNode label="cliente" tone={TONE.OK} />
                 <PathLink tone={toneOf(PATH_PART.CLIENT_LINK)} />
                 <PathNode label="frevo" tone={toneOf(PATH_PART.FREVO)} />
                 {backend !== undefined && <BackendHop label={backend} tone={toneOf(PATH_PART.BACKEND_LINK)} />}
             </div>
+            <p className={captionClasses}>{FAILED_PART_DESCRIPTIONS[failedPart]}</p>
         </div>
     );
 }

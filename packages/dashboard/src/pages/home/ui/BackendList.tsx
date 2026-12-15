@@ -4,7 +4,7 @@ import { selectBackends, useTrafficSelector } from "../../../entities/traffic";
 import { formatClockTime, joinClasses } from "../../../shared/lib";
 import { BACKEND_STATE_BADGES } from "../config/backend-states";
 import { EmptyNote } from "../../../shared/ui/empty-note";
-import { Panel } from "./Panel";
+import { Panel } from "../../../shared/ui/panel";
 
 // Cabem três backends; a partir do quarto, a lista rola por dentro, e o painel não muda de tamanho.
 const CONTENT_HEIGHT_CLASS = "h-54";
