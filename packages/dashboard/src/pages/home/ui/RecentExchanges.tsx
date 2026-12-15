@@ -3,6 +3,7 @@ import { memo } from "react";
 
 import {
     EXCHANGE_KIND_LABELS,
+    ExchangeLink,
     formatExchangeBytes,
     formatExchangeDuration,
     requestLineOf,
@@ -11,7 +12,7 @@ import {
 } from "../../../entities/traffic";
 import { formatClockTime, joinClasses, NO_VALUE, STATUS_CLASS, statusClassOf, type StatusClass } from "../../../shared/lib";
 import { EmptyNote } from "../../../shared/ui/empty-note";
-import { Panel } from "./Panel";
+import { Panel } from "../../../shared/ui/panel";
 
 // A tabela rola por dentro, com o cabeçalho fixo, e o painel não muda de tamanho com o tráfego.
 const SCROLL_AREA_CLASSES = "h-80 overflow-y-auto scrollbar-panel";
@@ -91,7 +92,9 @@ const ExchangeRow = memo(function ExchangeRow({ exchange }: Readonly<{ exchange:
     return (
         <tr className="border-t">
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink-muted")}>{formatClockTime(exchange.startedAt)}</td>
-            <td className={joinClasses(CELL_CLASSES, "max-w-72 truncate text-code text-ink")}>{requestLineOf(exchange)}</td>
+            <td className={joinClasses(CELL_CLASSES, "max-w-72 truncate text-code text-ink")}>
+                <ExchangeLink exchange={exchange} label={requestLineOf(exchange)} />
+            </td>
             <td className={joinClasses(CELL_CLASSES, "text-code", statusTextClassesOf(exchange))}>{exchange.response.status}</td>
             <td className={joinClasses(CELL_CLASSES, "text-body-sm text-ink")}>{EXCHANGE_KIND_LABELS[exchange.kind]}</td>
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink")}>{exchange.backend ?? NO_VALUE}</td>

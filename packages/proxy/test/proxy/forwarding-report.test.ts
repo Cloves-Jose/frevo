@@ -91,6 +91,18 @@ describe("o proxy no registro do tráfego", () => {
     expect(forwarded?.headers).toEqual(expect.arrayContaining([["x-request-id", log.started().requestId], ["x-forwarded-prefix", "/api"]]));
   });
 
+  it("relata o Content-Length que o frevo calculou, e não o enquadramento que o cliente usou", async () => {
+    backend = await startFakeBackend(replyWith(CREATED));
+    const upload = buildRequest({ method: "POST", headers: { host: "localhost:8080", "transfer-encoding": "chunked" }, body: "olá" });
+    const log = new TrafficLog();
+
+    discardResponse(await recordingProxy(settingsFor(backend.port), log)(upload, BROWSER));
+
+    const sent = new Map(log.started().request?.forwarded?.headers);
+    expect(sent.get("content-length")).toBe("4");
+    expect(sent.has("transfer-encoding")).toBe(false);
+  });
+
   it("relata cada tentativa, inclusive a do backend que recusou a conexão", async () => {
     secondBackend = await startFakeBackend(replyWith(CREATED));
     const refusing = await findUnusedPort();

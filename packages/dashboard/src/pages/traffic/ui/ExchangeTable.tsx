@@ -3,6 +3,7 @@ import { memo } from "react";
 
 import {
     EXCHANGE_KIND_LABELS,
+    ExchangeLink,
     formatExchangeBytes,
     formatExchangeDuration,
     requestTargetOf,
@@ -91,7 +92,7 @@ const ExchangeRow = memo(function ExchangeRow({ position, exchange }: Readonly<{
             <td className={TIME_CELL_CLASSES}>{formatPreciseClockTime(exchange.startedAt)}</td>
             <td className={joinClasses(CELL_CLASSES, "text-code text-accent-ink")}>{exchange.request?.method ?? NO_VALUE}</td>
             <td className={TARGET_CELL_CLASSES} title={target}>
-                {target}
+                <ExchangeLink exchange={exchange} label={target} />
             </td>
             <td className={CELL_CLASSES}>
                 <StatusCell exchange={exchange} />

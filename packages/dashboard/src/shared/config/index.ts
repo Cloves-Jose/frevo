@@ -1,1 +1,1 @@
-export { ROUTE_PATH } from "./routes";
+export { exchangePathOf, ROUTE_PATH } from "./routes";

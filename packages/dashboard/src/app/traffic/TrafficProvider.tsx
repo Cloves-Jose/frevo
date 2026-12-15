@@ -10,5 +10,20 @@ export function TrafficProvider({ children }: { children: ReactNode }) {
         connection.start();
         return () => connection.stop();
     }, [connection]);
+    useEffect(() => pauseWhileAway(connection), [connection]);
     return <TrafficConnectionContext value={connection}>{children}</TrafficConnectionContext>;
+}
+
+// O navegador mantém aberto o stream de uma página de onde a pessoa saiu, e só abre seis conexões por servidor: depois
+// de seis navegações completas na mesma aba, a próxima esperaria para sempre. Na volta pelo histórico, a página pode
+// reaparecer sem ser montada de novo, e a conexão recomeça.
+function pauseWhileAway(connection: TrafficConnection): () => void {
+    const pause = () => connection.stop();
+    const resume = () => connection.start();
+    window.addEventListener("pagehide", pause);
+    window.addEventListener("pageshow", resume);
+    return () => {
+        window.removeEventListener("pagehide", pause);
+        window.removeEventListener("pageshow", resume);
+    };
 }

@@ -1,1 +1,1 @@
-export { PageTitle } from "./PageTitle";
+export { PageTitle, type PageTitleProps } from "./PageTitle";

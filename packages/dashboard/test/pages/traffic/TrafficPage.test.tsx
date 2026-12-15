@@ -114,6 +114,15 @@ describe("TrafficPage", () => {
     });
   });
 
+  it("marca a resposta que o navegador bloqueia por CORS, mesmo com 200", async () => {
+    renderPage();
+    const exchange = finished("1");
+
+    await page.connectWith([{ ...exchange, request: { ...exchange.request!, headers: [["origin", "http://localhost:5173"]] } }]);
+
+    expect(bodyRows()[0]?.[3]).toBe("200CORS");
+  });
+
   describe("ao vivo", () => {
     it("acrescenta a troca nova embaixo", async () => {
       renderPage();

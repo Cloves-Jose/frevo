@@ -58,6 +58,16 @@ afterEach(() => {
 });
 
 describe("filtros do tráfego ao vivo", () => {
+  it("leva ao detalhe da troca com os filtros guardados para a volta", async () => {
+    await openAt("/traffic?status=5xx");
+
+    const link = screen.getByRole("link", { name: "/api/Orders/retry" });
+    expect(link.getAttribute("href")).toBe("/traffic/3");
+    await act(async () => fireEvent.click(link));
+
+    expect(page.router.state.location.state).toEqual({ listSearch: "?status=5xx" });
+  });
+
   it("filtra pelo status e guarda a escolha na URL", async () => {
     await openAt();
 
