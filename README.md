@@ -98,6 +98,14 @@ Para ver como o front se comporta diante do limite de requisições de produçã
 npm run dev -- --target localhost:3000 --rate-limit 10/s    # ou 600/m, por minuto
 ```
 
+Para ver como o seu cliente reage a uma resposta lenta (se tem timeout, se mostra que está carregando), ligue o `--chaos`. Com o exemplo abaixo, cada requisição espera de 150 a 250 ms antes de seguir para o backend, seja qual for o cliente: navegador, app móvel, outro serviço ou teste automatizado.
+
+```bash
+npm run dev -- --target localhost:3000 --chaos latency=200ms,jitter=50ms
+```
+
+O atraso nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms`, e o log e o painel separam a latência simulada do tempo do backend. Num WebSocket ou num stream, só a abertura atrasa. Para limitar a banda ou simular uma rede ruim em detalhe, use o DevTools do navegador ou o [Toxiproxy](https://github.com/Shopify/toxiproxy).
+
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
 O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`. Para depurar o backend parado num *breakpoint* sem levar um `504`, aumente o prazo com `--timeout 5m` (aceita `ms`, `s` e `m`); a conexão que não abre em 5 s é tratada como backend fora do ar.
@@ -153,9 +161,9 @@ O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de 
 
 O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênior, é uma ferramenta de diagnóstico; para quem é júnior ou pleno, torna visível o que acontece entre o front-end, o proxy e o back-end. Por isso, três princípios orientam a v1:
 
-1. **Zero configuração para começar:** `npx frevo --target localhost:3000` funciona sem ler documentação. O `frevo.config.ts` continua existindo como opção para quem quer controle total: rotas, backends, limites, timeouts e perfis de chaos próprios. Quando presente, ele sobrescreve os padrões.
+1. **Zero configuração para começar:** `npx frevo --target localhost:3000` funciona sem ler documentação. O `frevo.config.ts` continua existindo como opção para quem quer controle total: rotas, backends, limites, timeouts e chaos. Quando presente, ele sobrescreve os padrões.
 2. **Mensagens educativas:** cada erro exibido no dashboard vem com uma explicação curta (ex.: "o backend não respondeu em 30 s; este é um timeout do proxy, não do seu código") e um link para aprofundar.
-3. **Cenários prontos de chaos:** perfis como "rede 3G" e "backend instável" podem ser usados sem entender jitter ou perda de pacotes.
+3. **Chaos com um cenário pronto:** `--chaos unstable-backend` mostra como o seu cliente reage a um backend lento e instável, sem exigir que você conheça os parâmetros.
 
 **Fase 1 — Servidor HTTP**
 - [x] Parser de requisições e serializer de respostas
@@ -196,10 +204,10 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Explicação dos bloqueios de CORS, deduzidos dos cabeçalhos: o que falta na resposta e o que configurar no backend
 
 **Fase 4 — Paridade com produção**
-- [ ] Chaos local: latência, jitter, banda limitada, perda de pacotes e injeção de falhas (backend fora do ar, conexão resetada, resposta parcial, `500` intermitente)
+- [x] Chaos, latência e jitter com `--chaos`, identificados na resposta, no log e no painel
+- [ ] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
 - [ ] Múltiplas instâncias do backend e simulação de deploy (reinício com requisições em andamento)
-- [ ] Cenários prontos de chaos (ex.: "rede 3G", "backend instável", "backend fora do ar"), sem exigir conhecimento de jitter ou perda de pacotes
-- [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "rede 3G instável")
+- [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "backend instável")
   - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**
