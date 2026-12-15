@@ -1,8 +1,8 @@
 import { ATTEMPT_RESPONDED, FAILED_HOP, RESPONSE_ORIGIN, type Attempt, type ForwardedRequest } from "@frevo/events";
-import type { OutgoingRequest } from "../http/outgoing-request.js";
+import { listRequestFields, type OutgoingRequest } from "../http/outgoing-request.js";
 import type { ResponseReport } from "../http/response.js";
 import { optionalField } from "../shared/optional-field.js";
-import { listHeaders, listReceivedFields } from "../traffic/recorded-message.js";
+import { listReceivedFields } from "../traffic/recorded-message.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import type { ExchangeResult, IncomingResponse } from "./backend-exchange.js";
 import type { GatewayError } from "./proxy-status.js";
@@ -66,5 +66,5 @@ function describeHistory({ attempts, lastSent }: ForwardingHistory): HistoryRepo
 
 // Sem nenhuma tentativa (nenhum backend de pé), nada foi enviado.
 function describeSent(lastSent: OutgoingRequest | undefined): ForwardedRequest | undefined {
-    return lastSent === undefined ? undefined : { target: lastSent.target, headers: listHeaders(lastSent.headers) };
+    return lastSent === undefined ? undefined : { target: lastSent.target, headers: listRequestFields(lastSent) };
 }

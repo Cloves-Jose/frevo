@@ -18,13 +18,14 @@ export interface OutgoingRequest {
 // O corpo já está inteiro na memória, então o tamanho é conhecido e o Content-Length basta: nunca é preciso chunked.
 export function serializeRequest(request: OutgoingRequest): Buffer {
     const requestLine = `${request.method} ${request.target} ${HTTP_VERSION.V1_1}`;
-    const headerLines = buildHeaders(request).map(([name, value]) => name + SERIALIZED_FIELD_SEPARATOR + value);
+    const headerLines = listRequestFields(request).map(([name, value]) => name + SERIALIZED_FIELD_SEPARATOR + value);
     const head = [requestLine, ...headerLines].join(CRLF) + HEAD_TERMINATOR;
 
     return Buffer.concat([Buffer.from(head, HEAD_ENCODING), request.body]);
 }
 
-function buildHeaders(request: OutgoingRequest): [string, string][] {
+// Os campos na ordem em que saem, com o Content-Length calculado: os mesmos que o registro do tráfego descreve.
+export function listRequestFields(request: OutgoingRequest): [string, string][] {
     const headers = [...request.headers].filter(([name]) => isCallerDefinedField(name));
     return needsContentLength(request) ? [...headers, [HEADER.CONTENT_LENGTH, String(request.body.length)]] : headers;
 }
