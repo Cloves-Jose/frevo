@@ -1,6 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
 import type { ConnectionInfo } from "../src/http/handler.js";
+import { NO_CHAOS } from "../src/chaos/chaos-settings.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 import { UNLIMITED } from "../src/proxy/rate-limiter.js";
 import { DEFAULT_LOG_OPTIONS, type LogOptions } from "../src/shared/logger.js";
@@ -79,6 +80,14 @@ describe("parseCommandLine", () => {
     expect(proxyOptionsOf(["--target", "3000", "--timeout", "5m"]).responseTimeoutMs).toBe(300_000);
   });
 
+  it("sem --chaos, não provoca nada", () => {
+    expect(proxyOptionsOf(["--target", "3000"]).chaos).toBe(NO_CHAOS);
+  });
+
+  it("lê do --chaos a latência e o jitter", () => {
+    expect(proxyOptionsOf(["--target", "3000", "--chaos", "latency=200ms,jitter=50ms"]).chaos).toEqual({ latency: { latencyMs: 200, jitterMs: 50 } });
+  });
+
   it("sugere o --target quando o endereço vem sem ele", () => {
     expect(parseCommandLine(["localhost:3000"])).toEqual({
       ok: false,
@@ -104,6 +113,8 @@ describe("parseCommandLine", () => {
     { scenario: "um --timeout sem duração", args: ["--target", "3000", "--timeout"], message: "Falta o valor depois de --timeout" },
     { scenario: "um --timeout sem --target", args: ["--timeout", "5m"], message: "O --timeout só vale para um backend" },
     { scenario: "uma duração inválida", args: ["--target", "3000", "--timeout", "5"], message: 'Duração inválida: "5"' },
+    { scenario: "um --chaos sem parâmetros", args: ["--target", "3000", "--chaos"], message: "Falta o valor depois de --chaos" },
+    { scenario: "um --chaos sem --target", args: ["--chaos", "latency=1s"], message: "O --chaos só vale para um backend" },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
     { scenario: "um --log-format sem formato", args: ["--log-format"], message: "Falta o valor depois de --log-format" },
     { scenario: "um formato de log desconhecido", args: ["--log-format", "xml"], message: 'Formato de log desconhecido: "xml"' },

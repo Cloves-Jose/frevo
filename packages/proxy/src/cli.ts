@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { NO_CHAOS, parseChaos, type ChaosSettings } from "./chaos/chaos-settings.js";
 import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
 import { parseBackendAddress, type BackendAddress, type BackendList } from "./proxy/backend-address.js";
 import { DEFAULT_BALANCING_STRATEGY, parseBalancingStrategy, type BalancingStrategy } from "./proxy/load-balancer.js";
@@ -16,6 +17,7 @@ const STRIP_PREFIX_OPTION = "strip-prefix";
 const BALANCE_OPTION = "balance";
 const RATE_LIMIT_OPTION = "rate-limit";
 const TIMEOUT_OPTION = "timeout";
+const CHAOS_OPTION = "chaos";
 const LOG_FORMAT_OPTION = "log-format";
 const LOG_LEVEL_OPTION = "log-level";
 // No modo estrito, o parseArgs lança uma exceção em inglês, com stack trace, para qualquer argumento fora do
@@ -28,6 +30,7 @@ const PARSE_CONFIG = {
         [BALANCE_OPTION]: { type: "string" },
         [RATE_LIMIT_OPTION]: { type: "string" },
         [TIMEOUT_OPTION]: { type: "string" },
+        [CHAOS_OPTION]: { type: "string" },
         [LOG_FORMAT_OPTION]: { type: "string" },
         [LOG_LEVEL_OPTION]: { type: "string" },
     },
@@ -40,10 +43,10 @@ const OPTION_TOKEN_KIND = "option";
 const USAGE =
     `Uso: frevo [--${TARGET_OPTION} <endereço do backend>... [--${STRIP_PREFIX_OPTION} <prefixo>] ` +
     `[--${BALANCE_OPTION} round-robin|least-connections] [--${RATE_LIMIT_OPTION} <requisições>/s|m] ` +
-    `[--${TIMEOUT_OPTION} <duração>]] [--${LOG_FORMAT_OPTION} text|json] [--${LOG_LEVEL_OPTION} debug|info|warn|error], ` +
+    `[--${TIMEOUT_OPTION} <duração>] [--${CHAOS_OPTION} latency=<duração>[,jitter=<duração>]]] [--${LOG_FORMAT_OPTION} text|json] [--${LOG_LEVEL_OPTION} debug|info|warn|error], ` +
     `por exemplo: frevo --${TARGET_OPTION} localhost:3000 --${TARGET_OPTION} localhost:3001 --${STRIP_PREFIX_OPTION} /api`;
 // Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
-const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION, TIMEOUT_OPTION] as const;
+const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION, TIMEOUT_OPTION, CHAOS_OPTION] as const;
 const SERVE_APPLICATION: ServingChoice = {};
 // Sem --strip-prefix, o caminho segue como o cliente pediu.
 const PATH_REWRITE_READER: OptionReader<PathRewrite> = { option: STRIP_PREFIX_OPTION, absent: KEEP_PATH, parse: createPrefixStripper };
@@ -58,6 +61,7 @@ const RESPONSE_TIMEOUT_READER: OptionReader<number> = {
     absent: DEFAULT_BACKEND_TIMEOUTS.responseMs,
     parse: parseDuration,
 };
+const CHAOS_READER: OptionReader<ChaosSettings> = { option: CHAOS_OPTION, absent: NO_CHAOS, parse: parseChaos };
 const LOG_FORMAT_READER: OptionReader<LogFormatName> = { option: LOG_FORMAT_OPTION, absent: DEFAULT_LOG_OPTIONS.format, parse: parseLogFormat };
 const LOG_LEVEL_READER: OptionReader<LogLevel> = { option: LOG_LEVEL_OPTION, absent: DEFAULT_LOG_OPTIONS.level, parse: parseLogLevel };
 const NO_TARGETS: readonly OptionValue[] = [];
@@ -69,6 +73,7 @@ export interface ProxyOptions {
     limitRate: RateLimiting;
     // Quanto esperar a resposta do backend. Mais longo, por exemplo, para depurar o backend parado num breakpoint.
     responseTimeoutMs: number;
+    chaos: ChaosSettings;
 }
 
 // Sem proxy, o frevo atende as rotas da própria aplicação. O log vale para os dois modos.
@@ -155,6 +160,7 @@ function parseProxyOptions(backends: BackendList, values: ParsedValues): Result<
         strategy: readOption(values, STRATEGY_READER),
         limitRate: readOption(values, RATE_LIMITING_READER),
         responseTimeoutMs: readOption(values, RESPONSE_TIMEOUT_READER),
+        chaos: readOption(values, CHAOS_READER),
     });
     return options.ok ? succeed({ proxy: { backends, ...options.value } }) : options;
 }

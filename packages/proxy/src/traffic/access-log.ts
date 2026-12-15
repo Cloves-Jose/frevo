@@ -36,7 +36,7 @@ function hasFailed({ error, response }: ExchangeEvent): boolean {
 // "GET /api/users → 200 em 12 ms, 4213 B, por localhost:3000"
 function describeExchange(event: ExchangeEvent): string {
     const head = `${describeRequest(event)} → ${event.response.status}${describeError(event)}`;
-    return `${head} em ${measureDuration(event)} ms${describeBytes(event.outcome)}${describeBackend(event)}`;
+    return `${head} em ${measureDuration(event)} ms${describeBytes(event.outcome)}${describeBackend(event)}${describeChaos(event)}`;
 }
 
 // A recusa não chegou a ser entendida: no lugar do método e do alvo, a primeira linha, entre aspas.
@@ -60,6 +60,10 @@ function describeBackend({ backend }: ExchangeEvent): string {
     return backend === undefined ? NOTHING : `, por ${backend}`;
 }
 
+function describeChaos({ chaos }: ExchangeEvent): string {
+    return chaos === undefined ? NOTHING : `, com ${chaos.latencyMs} ms de latência simulada`;
+}
+
 function measureDuration({ timings }: ExchangeEvent): number {
     return Math.round(timings.totalMs ?? timings.firstByteMs);
 }
@@ -79,5 +83,6 @@ function listFields(event: ExchangeEvent): LogFields {
         backend: event.backend,
         error: event.error?.type,
         hop: event.error?.hop,
+        chaosLatencyMs: event.chaos?.latencyMs,
     };
 }

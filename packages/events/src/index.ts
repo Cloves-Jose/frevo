@@ -1,6 +1,7 @@
 export { BACKEND_STATE, type BackendState, type BackendStatus } from "./backend-status.js";
 export {
     FREVO_MODE,
+    type ChaosConfiguration,
     type DashboardConfiguration,
     type FrevoMode,
     type ProxyConfiguration,
@@ -35,6 +36,7 @@ export {
     type FrevoErrorType,
     type HeaderList,
     type HeaderPair,
+    type InjectedChaos,
     type ReceivedRequest,
     type RecordedRequest,
     type RecordedResponse,

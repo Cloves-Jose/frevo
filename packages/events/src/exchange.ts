@@ -174,6 +174,12 @@ export interface ClientAddress {
     port?: number;
 }
 
+// O que o frevo provocou de propósito nesta troca (--chaos), para não ser confundido com um problema do backend. A
+// latência simulada é a primeira espera da troca, e os tempos da tentativa contam depois dela.
+export interface InjectedChaos {
+    latencyMs: number;
+}
+
 export interface ExchangeEvent {
     // Identifica a troca: os dois eventos dela têm o mesmo. A posição de cada evento no stream é outra, a do SSE.
     id: string;
@@ -193,6 +199,8 @@ export interface ExchangeEvent {
     response: RecordedResponse;
     timings: ExchangeTimings;
     error?: ExchangeError;
+    // Ausente quando o chaos está desligado.
+    chaos?: InjectedChaos;
     outcome?: ExchangeOutcome;
 }
 

@@ -26,5 +26,6 @@ function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
         ...optionalField("rateLimit", proxy.limitRate.limit),
         // O prazo de conexão é fixo na v1; o de resposta vem do --timeout.
         timeouts: { connectMs: DEFAULT_BACKEND_TIMEOUTS.connectMs, responseMs: proxy.responseTimeoutMs },
+        chaos: proxy.chaos,
     };
 }
