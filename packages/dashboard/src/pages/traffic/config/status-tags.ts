@@ -14,6 +14,9 @@ export const ORIGIN_TAGS: Readonly<Partial<Record<ResponseOrigin, Tag>>> = {
     [RESPONSE_ORIGIN.CONNECTION]: { label: "conexão", classes: ORIGIN_TAG_CLASSES },
 };
 
+// A resposta que o navegador não entrega à página, mesmo com um status de sucesso: o detalhe da troca explica.
+export const CORS_TAG: Tag = { label: "CORS", classes: "bg-warning-bg text-warning" };
+
 // O corpo que não chegou inteiro, mesmo com um status de sucesso: o status já tinha saído quando a resposta falhou.
 export const COMPLETION_TAGS: Readonly<Partial<Record<Completion, Tag>>> = {
     [COMPLETION.INTERRUPTED]: { label: "interrompida", classes: "bg-danger-bg text-danger" },

@@ -1,7 +1,9 @@
 import type { ExchangeEvent, FailedExchange } from "@frevo/events";
 
+import { corsBlockOf } from "../../../entities/traffic";
 import type { HeaderVisibility } from "../model/use-revealed-headers";
 import { Attempts } from "./Attempts";
+import { CorsWarning } from "./CorsWarning";
 import { ReceivedLine } from "./ReceivedLine";
 import { RequestHeaders } from "./RequestHeaders";
 import { BackendResponse, ClientResponse } from "./Responses";
@@ -16,8 +18,8 @@ interface ExchangeContentProps {
 
 // Colunas iguais, quantos forem os painéis da linha; numa tela estreita, um embaixo do outro.
 const ROW_CLASSES = "grid grid-cols-1 gap-6 xl:auto-cols-fr xl:grid-flow-col xl:grid-cols-none";
-// Ao lado da explicação, a linha do tempo é o segundo item da grade. Sem ela, começa uma linha (item ímpar) e ocupa as
-// duas colunas. O último painel cresce até a altura do que está ao lado.
+// Ao lado de uma explicação só, a linha do tempo é o segundo item da grade. Com duas, ou com nenhuma, ela começa uma
+// linha (item ímpar) e ocupa as duas colunas. O último painel cresce até a altura do que está ao lado.
 const TIMELINE_COLUMN_CLASSES = "flex min-w-0 flex-col gap-6 *:last:grow xl:odd:col-span-2";
 
 export function ExchangeContent({ exchange, visibility }: Readonly<ExchangeContentProps>) {
@@ -35,11 +37,13 @@ export function ExchangeContent({ exchange, visibility }: Readonly<ExchangeConte
     );
 }
 
-// A explicação da falha, quando há uma, e a linha do tempo no espaço que sobra.
+// Até duas explicações, a da falha e a do bloqueio de CORS, e a linha do tempo no espaço que sobra.
 function Overview({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
+    const corsBlock = corsBlockOf(exchange);
     return (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {isFailed(exchange) && <WhatHappened exchange={exchange} />}
+            {corsBlock !== undefined && <CorsWarning block={corsBlock} />}
             <div className={TIMELINE_COLUMN_CLASSES}>
                 <Timeline exchange={exchange} />
                 {exchange.attempts.length > 1 && <Attempts attempts={exchange.attempts} />}

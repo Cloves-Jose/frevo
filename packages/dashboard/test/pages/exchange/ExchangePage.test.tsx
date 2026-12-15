@@ -66,6 +66,13 @@ describe("o detalhe de uma troca", () => {
     expect(panel("Linha do tempo")).toBeDefined();
   });
 
+  it("explica o bloqueio do navegador numa resposta que deu certo", async () => {
+    const exchange = buildExchange("1");
+    await open({ ...exchange, request: { ...exchange.request!, headers: [["host", "localhost:8080"], ["origin", "http://localhost:5173"]] } });
+
+    expect(panel("Bloqueada pelo navegador (CORS)").textContent).toContain("http://localhost:5173");
+  });
+
   it("lista as tentativas só quando houve mais de uma", async () => {
     const refused = { backend: "localhost:3001", outcome: PROXY_ERROR.CONNECTION_REFUSED } as const;
     await open({ ...buildExchange("1"), attempts: [refused, ANSWERED] });
