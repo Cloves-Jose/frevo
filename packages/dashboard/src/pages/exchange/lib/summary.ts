@@ -1,7 +1,7 @@
 import { RESPONSE_ORIGIN, TUNNEL_CLOSER, type ClientAddress, type ExchangeEvent, type TunnelCloser, type TunnelTotals } from "@frevo/events";
 
 import { EXCHANGE_KIND_LABELS, formatExchangeDuration } from "../../../entities/traffic";
-import { formatBytes, formatPreciseClockTime, NO_VALUE } from "../../../shared/lib";
+import { formatBytes, formatDuration, formatPreciseClockTime, NO_VALUE } from "../../../shared/lib";
 import { COMPLETION_LABELS } from "../config/status-notes";
 
 export interface SummaryRow {
@@ -15,7 +15,13 @@ const CLOSER_LABELS: Readonly<Record<TunnelCloser, string>> = {
 };
 
 export function summarizeExchange(exchange: ExchangeEvent): SummaryRow[] {
-    return [...describeIdentity(exchange), ...describeRequestSize(exchange), ...describeAnswerSize(exchange), ...describeEnding(exchange)];
+    return [
+        ...describeIdentity(exchange),
+        ...describeChaos(exchange),
+        ...describeRequestSize(exchange),
+        ...describeAnswerSize(exchange),
+        ...describeEnding(exchange),
+    ];
 }
 
 function describeIdentity(exchange: ExchangeEvent): SummaryRow[] {
@@ -27,6 +33,10 @@ function describeIdentity(exchange: ExchangeEvent): SummaryRow[] {
         { label: "Cliente", value: formatClient(exchange.client) },
         { label: "X-Request-Id", value: exchange.requestId },
     ];
+}
+
+function describeChaos({ chaos }: ExchangeEvent): SummaryRow[] {
+    return chaos === undefined ? [] : [{ label: "Latência simulada", value: formatDuration(chaos.latencyMs) }];
 }
 
 // O que respondeu ou, se nenhum respondeu, o último que o frevo procurou.

@@ -123,6 +123,14 @@ describe("TrafficPage", () => {
     expect(bodyRows()[0]?.[3]).toBe("200CORS");
   });
 
+  it("marca a resposta em que o chaos agiu", async () => {
+    renderPage();
+
+    await page.connectWith([{ ...finished("1"), chaos: { latencyMs: 200 } }]);
+
+    expect(bodyRows()[0]?.[3]).toBe("200chaos");
+  });
+
   describe("ao vivo", () => {
     it("acrescenta a troca nova embaixo", async () => {
       renderPage();
