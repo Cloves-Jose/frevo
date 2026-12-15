@@ -1,5 +1,6 @@
 import { COMPLETION, EXCHANGE_KIND, EXCHANGE_PHASE, STREAM_EVENT, type ExchangeEvent } from "@frevo/events";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { TrafficConnectionContext } from "../../../src/entities/traffic";
@@ -16,7 +17,9 @@ function renderTable(): void {
   dashboard = new FakeDashboard();
   render(
     <TrafficConnectionContext value={dashboard.connection}>
-      <RecentExchanges />
+      <MemoryRouter>
+        <RecentExchanges />
+      </MemoryRouter>
     </TrafficConnectionContext>,
   );
 }

@@ -33,6 +33,12 @@ describe("rotas do painel", () => {
     expect(pageTitle()).toBe("Tráfego ao vivo");
   });
 
+  it("abre o detalhe de uma troca pelo id dela", () => {
+    renderAppAt("/traffic/42");
+
+    expect(pageTitle()).toBe("Troca 42");
+  });
+
   it("explica o endereço que o painel não conhece, com o caminho de volta", () => {
     renderAppAt("/trafego/42");
 

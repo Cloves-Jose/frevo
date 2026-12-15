@@ -10,6 +10,7 @@ export {
     selectBackends,
     selectConfiguration,
     selectConnectionStatus,
+    selectExchangeById,
     selectExchanges,
     selectHasSnapshot,
     selectLastFailure,
@@ -23,4 +24,5 @@ export {
     type TrafficData,
     type TrafficState,
 } from "./model/traffic-state";
+export { ExchangeLink, type ExchangeLinkState } from "./ui/ExchangeLink";
 export { FailurePath } from "./ui/FailurePath";

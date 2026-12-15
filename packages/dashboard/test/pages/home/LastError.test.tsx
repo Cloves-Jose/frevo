@@ -1,5 +1,6 @@
 import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, STREAM_EVENT, type FailedExchange } from "@frevo/events";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { TrafficConnectionContext } from "../../../src/entities/traffic";
@@ -16,7 +17,9 @@ function renderPanel(): void {
   dashboard = new FakeDashboard();
   render(
     <TrafficConnectionContext value={dashboard.connection}>
-      <LastError />
+      <MemoryRouter>
+        <LastError />
+      </MemoryRouter>
     </TrafficConnectionContext>,
   );
 }
@@ -85,6 +88,14 @@ describe("LastError", () => {
     expect(within(panel()).getByRole("link", { name: "Entenda este erro" }).getAttribute("href")).toBe(
       "https://developer.mozilla.org/pt-BR/docs/Web/HTTP/Status/502",
     );
+  });
+
+  it("leva ao detalhe da troca que falhou", async () => {
+    renderPanel();
+
+    await connectWith(badGateway("7"));
+
+    expect(within(panel()).getByRole("link", { name: "POST /api/orders" }).getAttribute("href")).toBe("/traffic/7");
   });
 
   it("passa para a falha nova que chega pelo stream", async () => {

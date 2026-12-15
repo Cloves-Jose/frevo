@@ -24,7 +24,7 @@ export class TrafficPageHarness {
 
   constructor(path = TRAFFIC_PATH) {
     giveEveryElementHeight(LIST_AREA_HEIGHT_PX);
-    this.router = createMemoryRouter([{ path: TRAFFIC_PATH, element: <TrafficPage /> }], { initialEntries: [path] });
+    this.router = createMemoryRouter([{ path: TRAFFIC_PATH, element: <TrafficPage /> }, { path: `${TRAFFIC_PATH}/:id`, element: <p>O detalhe</p> }], { initialEntries: [path] });
     render(
       <TrafficConnectionContext value={this.dashboard.connection}>
         <RouterProvider router={this.router} />

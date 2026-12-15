@@ -1,6 +1,7 @@
 import type { ExchangeError, FailedExchange } from "@frevo/events";
 
 import {
+    ExchangeLink,
     explainError,
     FailurePath,
     ORIGIN_VERDICTS,
@@ -46,7 +47,9 @@ function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {
         <div className="flex flex-col gap-3">
             <p className="flex min-w-0 items-center gap-3">
                 <span className={joinClasses(BADGE_CLASSES, statusBadgeClassesFor(error.status))}>{error.status}</span>
-                <code className="truncate text-code text-ink">{requestLineOf(exchange)}</code>
+                <code className="truncate text-code text-ink">
+                    <ExchangeLink exchange={exchange} label={requestLineOf(exchange)} />
+                </code>
                 <span className="text-code-sm text-ink-muted">{formatClockTime(exchange.startedAt)}</span>
             </p>
             <FailurePath exchange={exchange} />

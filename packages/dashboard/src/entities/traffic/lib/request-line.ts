@@ -1,5 +1,7 @@
 import type { ExchangeEvent } from "@frevo/events";
 
+const EMPTY_REQUEST = "(requisição vazia)";
+
 // O que identifica a requisição: o método e o alvo ou, numa recusa da conexão, a primeira linha como chegou.
 export function requestLineOf(exchange: ExchangeEvent): string {
     if (exchange.request !== undefined) return `${exchange.request.method} ${exchange.request.target}`;
@@ -11,6 +13,7 @@ export function requestTargetOf(exchange: ExchangeEvent): string {
     return exchange.request?.target ?? receivedLineOf(exchange);
 }
 
+// Um cliente que abriu a conexão e parou no meio pode não ter enviado nem a primeira linha.
 function receivedLineOf({ received }: ExchangeEvent): string {
-    return received?.firstLine ?? "";
+    return received?.firstLine || EMPTY_REQUEST;
 }

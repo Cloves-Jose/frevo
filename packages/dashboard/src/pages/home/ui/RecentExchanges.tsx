@@ -3,6 +3,7 @@ import { memo } from "react";
 
 import {
     EXCHANGE_KIND_LABELS,
+    ExchangeLink,
     formatExchangeBytes,
     formatExchangeDuration,
     requestLineOf,
@@ -91,7 +92,9 @@ const ExchangeRow = memo(function ExchangeRow({ exchange }: Readonly<{ exchange:
     return (
         <tr className="border-t">
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink-muted")}>{formatClockTime(exchange.startedAt)}</td>
-            <td className={joinClasses(CELL_CLASSES, "max-w-72 truncate text-code text-ink")}>{requestLineOf(exchange)}</td>
+            <td className={joinClasses(CELL_CLASSES, "max-w-72 truncate text-code text-ink")}>
+                <ExchangeLink exchange={exchange} label={requestLineOf(exchange)} />
+            </td>
             <td className={joinClasses(CELL_CLASSES, "text-code", statusTextClassesOf(exchange))}>{exchange.response.status}</td>
             <td className={joinClasses(CELL_CLASSES, "text-body-sm text-ink")}>{EXCHANGE_KIND_LABELS[exchange.kind]}</td>
             <td className={joinClasses(CELL_CLASSES, "text-code-sm text-ink")}>{exchange.backend ?? NO_VALUE}</td>
