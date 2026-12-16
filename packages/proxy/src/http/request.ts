@@ -1,3 +1,4 @@
+import { MAX_BODY_BYTES } from "./limits.js";
 import { isComplete, PARSE_STATUS, type CompletePart, type IncompleteResult, type InvalidResult } from "./parse-result.js";
 import { readBody } from "./request-body.js";
 import { readHead, type RequestHead } from "./request-head.js";
@@ -14,13 +15,13 @@ interface CompleteRequest {
 
 export type ParseResult = CompleteRequest | IncompleteResult | InvalidResult;
 
-export function parseRequest(buffer: Buffer): ParseResult {
+export function parseRequest(buffer: Buffer, maxBodyBytes = MAX_BODY_BYTES): ParseResult {
     const head = readHead(buffer);
     if (!isComplete(head)) {
         return head;
     }
 
-    const body = readBody(head.value, buffer.subarray(head.size));
+    const body = readBody(head.value, buffer.subarray(head.size), maxBodyBytes);
     if (!isComplete(body)) {
         return body;
     }

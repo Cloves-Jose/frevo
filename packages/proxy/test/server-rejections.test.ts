@@ -7,6 +7,7 @@ import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../src/http/limits.js";
 import { route } from "../src/router.js";
 import { createHttpServer } from "../src/server.js";
 import { HOST, rawRequest } from "./support/http-request.js";
+import { statusOf } from "./support/http-response.js";
 import { converse, rejectWithoutClosing, sendRaw, statusCodesOf } from "./support/tcp-client.js";
 import { closeServer, connectionCount, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
@@ -90,6 +91,31 @@ describe("servidor HTTP recusando requisições", () => {
 
       expect(statusCodesOf(conversation)).toEqual(["413"]);
     });
+  });
+});
+
+describe("servidor HTTP com outro limite para o corpo", () => {
+  const LIMIT_BYTES = 8;
+  let limitedServer: net.Server;
+  let limitedPort: number;
+
+  beforeAll(async () => {
+    limitedServer = createHttpServer(route, { maxBodyBytes: LIMIT_BYTES });
+    limitedPort = await listenOnFreePort(limitedServer);
+  });
+
+  afterAll(async () => {
+    await closeServer(limitedServer);
+  });
+
+  it.each([
+    { scenario: "pelo Content-Length", raw: rawRequest(["POST /echo HTTP/1.1", HOST, `Content-Length: ${LIMIT_BYTES + ONE_BYTE}`]) },
+    { scenario: "num corpo chunked", raw: rawRequest(["POST /echo HTTP/1.1", HOST, "Transfer-Encoding: chunked"], "9" + CRLF) },
+  ])("responde 413 acima dele, $scenario", async ({ raw }) => {
+    const response = await sendRaw(limitedPort, raw);
+
+    expect(statusOf(response)).toBe("413");
+    expect(response).toContain(`limite de ${LIMIT_BYTES} bytes`);
   });
 });
 

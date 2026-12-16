@@ -25,11 +25,12 @@ export const DEFAULT_TIMEOUTS: ConnectionTimeouts = {
 };
 
 // O que a conexão precisa saber de fora: quem atende as requisições, como responder às que ela mesma recusa, quanto
-// tempo esperar pelo cliente, o relógio que mede essa espera e onde escrever o que acontece com ela.
+// tempo esperar pelo cliente, o maior corpo que ele pode enviar, o relógio que mede a espera e onde escrever o que acontece com ela.
 export interface ConnectionSettings {
     handle: RequestHandler;
     refuse: RefusalHandler;
     timeouts: ConnectionTimeouts;
+    maxBodyBytes: number;
     clock: Clock;
     logger: Logger;
 }
@@ -47,7 +48,7 @@ const REQUEST_TIMEOUT: ProtocolError = {
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 export class HttpConnection {
-    private readonly requestStream = new RequestStream();
+    private readonly requestStream: RequestStream;
     private readonly responseWriter: ResponseWriter;
     private readonly connectionInfo: ConnectionInfo;
     private readonly deadline: RequestDeadline;
@@ -63,6 +64,7 @@ export class HttpConnection {
         private readonly socket: net.Socket,
         private readonly settings: ConnectionSettings,
     ) {
+        this.requestStream = new RequestStream(settings.maxBodyBytes);
         this.responseWriter = new ResponseWriter(socket);
         this.deadline = new RequestDeadline({ timeoutMs: settings.timeouts.requestMs, clock: settings.clock });
         // Lido já na chegada: depois que o socket fecha, o endereço do outro lado deixa de estar disponível.

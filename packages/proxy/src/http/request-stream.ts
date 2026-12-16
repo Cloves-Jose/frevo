@@ -1,19 +1,30 @@
+import { MAX_BODY_BYTES } from "./limits.js";
 import { isComplete } from "./parse-result.js";
 import { parseRequest, type ParseResult } from "./request.js";
 
 const EMPTY_BUFFER = Buffer.alloc(0);
+const GROWTH_FACTOR = 2;
 
 export class RequestStream {
     private pending: Buffer = EMPTY_BUFFER;
+    // O espaço livre logo depois dos bytes pendentes, no mesmo bloco de memória.
+    private spare: Buffer = EMPTY_BUFFER;
+
+    constructor(private readonly maxBodyBytes = MAX_BODY_BYTES) {}
 
     append(chunk: Buffer): void {
-        this.pending = Buffer.concat([this.pending, chunk]);
+        if (chunk.length > this.spare.length) {
+            this.growFor(chunk);
+        }
+        chunk.copy(this.spare);
+        this.pending = Buffer.from(this.pending.buffer, this.pending.byteOffset, this.pending.length + chunk.length);
+        this.spare = this.spare.subarray(chunk.length);
     }
 
     next(): ParseResult {
-        const result = parseRequest(this.pending);
+        const result = parseRequest(this.pending, this.maxBodyBytes);
         if (isComplete(result)) {
-            this.pending = this.pending.subarray(result.consumedBytes);
+            this.consume(result.consumedBytes);
         }
 
         return result;
@@ -24,11 +35,33 @@ export class RequestStream {
     // requisição recusada.
     takePendingBytes(): Buffer {
         const pending = this.pending;
-        this.pending = EMPTY_BUFFER;
+        this.release();
         return pending;
     }
 
     hasPendingBytes(): boolean {
         return this.pending.length > 0;
+    }
+
+    // Dobrar o bloco faz cada byte ser copiado poucas vezes: um bloco justo copiaria um corpo de dezenas de MB inteiro a
+    // cada pacote que chega. O bloco antigo não é reaproveitado, porque o corpo de uma requisição já lida aponta para ele.
+    private growFor(chunk: Buffer): void {
+        const block = Buffer.allocUnsafe((this.pending.length + chunk.length) * GROWTH_FACTOR);
+        this.pending.copy(block);
+        this.spare = block.subarray(this.pending.length);
+        this.pending = block.subarray(0, this.pending.length);
+    }
+
+    private consume(size: number): void {
+        this.pending = this.pending.subarray(size);
+        if (!this.hasPendingBytes()) {
+            this.release();
+        }
+    }
+
+    // Uma conexão ociosa não segura o bloco do último corpo que recebeu.
+    private release(): void {
+        this.pending = EMPTY_BUFFER;
+        this.spare = EMPTY_BUFFER;
     }
 }
