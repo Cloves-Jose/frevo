@@ -8,18 +8,56 @@ import { DEFAULT_LOGGER } from "./shared/logger.js";
 // O que, além do handler, muda de um servidor para outro; o resto fica com os padrões.
 export type ServerOptions = Partial<Omit<ConnectionSettings, "handle">>;
 
-export function createHttpServer(handle: RequestHandler, options: ServerOptions = {}): net.Server {
-    const settings: ConnectionSettings = {
+// Um servidor TCP que entrega cada conexão a uma HttpConnection e sabe encerrar sem interromper o que está no meio.
+export class HttpServer extends net.Server {
+    private readonly openConnections = new Set<HttpConnection>();
+
+    constructor(private readonly settings: ConnectionSettings) {
+        super();
+        this.on("connection", (socket: net.Socket) => this.attend(socket));
+    }
+
+    // Para de aceitar conexões, deixa cada uma terminar a resposta em andamento e, no fim do prazo, corta as que
+    // sobraram (um stream de eventos e um WebSocket não terminam sozinhos). Devolve quantas foram cortadas.
+    async shutDown(deadlineMs: number): Promise<number> {
+        let cutCount = 0;
+        const timer = setTimeout(() => (cutCount = this.cutConnections()), deadlineMs);
+        await this.closeFinishingConnections();
+        clearTimeout(timer);
+        return cutCount;
+    }
+
+    // O close do Node só avisa quando a última conexão fecha; com erro, se o servidor nem chegou a ouvir na porta, e
+    // aí também não há o que esperar.
+    private closeFinishingConnections(): Promise<void> {
+        const closed = new Promise<void>((resolve) => this.close(() => resolve()));
+        this.openConnections.forEach((connection) => connection.closeWhenDone());
+        return closed;
+    }
+
+    private cutConnections(): number {
+        const count = this.openConnections.size;
+        this.openConnections.forEach((connection) => connection.cut());
+        return count;
+    }
+
+    private attend(socket: net.Socket): void {
+        this.settings.logger.debug(`Nova conexão de ${socket.remoteAddress}`, { client: socket.remoteAddress });
+        const connection = new HttpConnection(socket, this.settings);
+        this.openConnections.add(connection);
+        socket.once("close", () => this.openConnections.delete(connection));
+        connection.start();
+    }
+}
+
+export function createHttpServer(handle: RequestHandler, options: ServerOptions = {}): HttpServer {
+    return new HttpServer({
         refuse: RESPOND_TO_REFUSAL,
         timeouts: DEFAULT_TIMEOUTS,
         clock: MONOTONIC_CLOCK,
         logger: DEFAULT_LOGGER,
         ...options,
         handle,
-    };
-    return net.createServer((socket) => {
-        settings.logger.debug(`Nova conexão de ${socket.remoteAddress}`, { client: socket.remoteAddress });
-        new HttpConnection(socket, settings).start();
     });
 }
 

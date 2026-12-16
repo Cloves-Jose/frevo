@@ -15,10 +15,18 @@ export function openTunnel(client: TunnelEnd, backend: TunnelEnd): void {
     connectOneWay(backend, client.socket);
 }
 
-// Quando um lado fecha, o pipe encerra o outro depois de enviar o que já recebeu. Quando um lado falha, o pipe só se
-// desfaz, e o outro ficaria aberto à toa: ele cai junto, porque o que ainda viria pelo lado que falhou se perdeu.
+// Quando um lado termina, o pipe encerra o outro depois de enviar o que já recebeu. Quando um lado falha ou é cortado
+// (no encerramento do frevo), o pipe só se desfaz, e o outro ficaria aberto à toa: ele cai junto, porque o que ainda
+// viria por ali se perdeu.
 function connectOneWay(from: TunnelEnd, to: net.Socket): void {
     to.write(from.received);
     from.socket.pipe(to);
     from.socket.on("error", () => to.destroy());
+    from.socket.on("close", () => destroyUnlessEnded(from.socket, to));
+}
+
+function destroyUnlessEnded(from: net.Socket, to: net.Socket): void {
+    if (!from.readableEnded) {
+        to.destroy();
+    }
 }

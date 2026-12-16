@@ -21,6 +21,7 @@ import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
 import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
 import { createLogger, type Logger } from "./shared/logger.js";
+import { SHUTDOWN_DEADLINE_MS, shutDownOnSignals } from "./shutdown.js";
 import { recordRefusals } from "./traffic/refusal-recording.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
 import { AccessLog } from "./traffic/access-log.js";
@@ -53,10 +54,11 @@ const mode = chooseMode(commandLine.value, { recorder: recordToAll([traffic, met
 const server = createHttpServer(mode.handle, { refuse: mode.refuse, logger });
 const openConnections = trackOpenConnections(server);
 server.listen(PORT, () => logger.info(`Ouvindo na porta ${PORT}`, { port: PORT }));
-startDashboard(
+const dashboard = startDashboard(
     { traffic, metrics, backends: mode.backends, openConnections, configuration: mode.configuration, wallClock: SYSTEM_WALL_CLOCK },
     { ...DEFAULT_DASHBOARD_SETTINGS, logger },
 );
+shutDownOnSignals({ server, dashboard, deadlineMs: SHUTDOWN_DEADLINE_MS, logger });
 
 // Com backends, o frevo é um reverse proxy que distribui as requisições entre eles; sem, atende as rotas da própria aplicação.
 function chooseMode({ proxy }: CommandLine, output: TrafficOutput): ServingMode {
@@ -78,7 +80,7 @@ function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
     output.logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
     warnAboutChaos(proxy.chaos, output.logger);
     const health = new BackendHealth(proxy.backends, { wallClock: SYSTEM_WALL_CLOCK, logger: output.logger });
-    // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
+    // Roda enquanto o processo viver, inclusive no encerramento: as requisições em andamento ainda precisam de um backend.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };

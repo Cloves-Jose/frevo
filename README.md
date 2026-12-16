@@ -92,6 +92,8 @@ Nenhum backend está disponível para atender a requisição:
 - O backend em localhost:3000 recusou a conexão. Confira se ele está rodando e ouvindo nessa porta
 ```
 
+Com duas instâncias, dá para ensaiar um deploy sem parar o serviço: com o frevo no ar e requisições passando, reinicie uma instância e depois a outra, e acompanhe no painel. Uma instância que encerra em ordem (para de aceitar conexões e termina o que já começou) não deixa nenhum erro: as requisições novas vão para a outra, e ela volta ao rodízio em até 2 s. Se ela morre no meio do trabalho, as requisições que estavam nela viram `502`, e é esse o sinal de que o seu backend ainda não trata o `SIGTERM`. No Windows, encerre a instância com Ctrl+C no terminal dela: fechar o processo de outra forma o mata sem aviso.
+
 Para ver como o front se comporta diante do limite de requisições de produção, ligue o `--rate-limit`. Cada cliente (pelo endereço da conexão) ganha um *token bucket*: com `10/s`, cabem 10 requisições de uma vez, e as fichas voltam ao longo de 1 s. Além do limite, o frevo responde `429 Too Many Requests` com `Retry-After`, sem encaminhar a requisição ao backend. Sem a opção, nada é limitado.
 
 ```bash
@@ -120,6 +122,8 @@ npm run dev -- --target localhost:3000 --chaos error=10%,drop=5%,cut=5%
 A falha acontece **depois** de o backend atender a requisição: um `POST` que falhou aqui pode ter sido gravado, como em produção. É o jeito de descobrir se uma nova tentativa do cliente grava duas vezes.
 
 O chaos nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms, fault=drop`, e o log e o painel dizem o que foi simulado e separam a latência do tempo do backend. Num WebSocket ou num stream, só a abertura atrasa, e um WebSocket não sofre falhas. Para limitar a banda ou simular uma rede ruim em detalhe, use o DevTools do navegador ou o [Toxiproxy](https://github.com/Shopify/toxiproxy).
+
+O próprio frevo também encerra em ordem, com Ctrl+C ou `docker stop`: para de aceitar conexões, termina as requisições em andamento e sai. Um stream de eventos ou um WebSocket não terminam sozinhos, e são cortados depois de 5 s. Para não esperar, aperte Ctrl+C de novo.
 
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
@@ -221,7 +225,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 **Fase 4 — Paridade com produção**
 - [x] Chaos, latência e jitter com `--chaos`, identificados na resposta, no log e no painel
 - [x] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
-- [ ] Múltiplas instâncias do backend e simulação de deploy (reinício com requisições em andamento)
+- [x] Encerramento ordenado do frevo (Ctrl+C e `docker stop`), sem interromper as requisições em andamento
 - [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "backend instável")
   - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
