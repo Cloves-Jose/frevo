@@ -4,9 +4,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-16
+
+### Documentation
+
+- The README explains how to install frevo, and not only how to run it with `npx`.
+
+Nothing changes in how frevo works. This is the first version with a Docker image.
+
 ## [1.0.0] - 2026-12-16
 
-The first published version.
+The first published version, on npm only.
 
 ### Added
 
@@ -23,5 +31,6 @@ The first published version.
 - **Graceful shutdown** on Ctrl+C and `SIGTERM`.
 - **Docker image** for amd64 and arm64.
 
-[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.0.0...main
-[1.0.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.0.0
+[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.0.1...main
+[1.0.1]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.0.1
+[1.0.0]: https://www.npmjs.com/package/frevo-proxy/v/1.0.0

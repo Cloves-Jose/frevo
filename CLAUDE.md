@@ -95,7 +95,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **11.4, documentação:** o `README.md` passa a ser em inglês, curto e com links absolutos (ele vai no pacote do npm, onde um link relativo quebraria), com o `README.pt-BR.md` equivalente e um GIF do painel (`docs/images/dashboard.gif`); o guia completo sai do README para o `docs/`, nos dois idiomas (`guide.md` e `guia.md`), com a comparação com o proxy do Vite (`vite-proxy.md` e `proxy-do-vite.md`); `CONTRIBUTING.md` (o que é aceito, como rodar e conferir) e `SECURITY.md` (o que conta como vulnerabilidade, com o formulário privado do GitHub), num arquivo cada, em inglês e depois em português; `CHANGELOG.md` em inglês, com o que será a 1.0.0. Até a publicação, o README e o guia avisam que o pacote e a imagem ainda não existem: os avisos saem na 11.5. **Corrigido junto:** aberta pelo menu, com as trocas já carregadas, a lista do tráfego ao vivo ficava no começo e não seguia o fim, porque o virtualizador rolava para o topo depois do `useFollowEnd`; agora o hook roda depois dele.
   - [ ] **11.5, artigo técnico e publicação da 1.0.0:**
     - [x] **Preparação:** a versão 1.0.0 no pacote `frevo-proxy` e no `CHANGELOG.md`; saem do README e do guia os avisos de que nada foi publicado; o `@frevo/events` marcado como privado, para nunca ser publicado por engano; o artigo em português (`docs/artigo.md`), sobre o que o protocolo, o *backpressure* e o bug do DNS ensinaram; o artigo e o README dizem que o frevo foi desenvolvido com a ajuda do Claude Code.
-    - [ ] **Publicação,** pelo autor, pelos passos de "Publicar uma versão".
+    - [x] **1.0.0 no npm:** publicada e testada pelo `npx frevo-proxy`, baixada do registro numa pasta vazia. Sem tag nem imagem Docker: a primeira versão com as duas é a 1.0.1, que só acrescenta ao README como instalar o pacote.
+    - [ ] **1.0.1:** no npm, com a tag, a imagem Docker pública e a *release* no GitHub, pelos passos de "Publicar uma versão"; e a publicação do artigo.
 
 ## Escopo da v1
 
@@ -784,8 +785,10 @@ git switch main && git pull
 npm ci && npm run test:package              # compila e testa o pacote instalado
 npm login
 npm publish --workspace frevo-proxy         # uma versão publicada não pode ser trocada, só sucedida por outra
-git tag v1.0.0 && git push origin v1.0.0    # o release-image.yml testa e publica a imagem
+git tag v1.0.1 && git push origin v1.0.1    # o release-image.yml testa e publica a imagem
 ```
+
+O `npm publish` exige o 2FA na conta e termina antes de a versão aparecer: o npm ainda leva alguns minutos para processá-la. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra versão.
 
 Na primeira imagem, o GitHub cria o pacote privado: torne-o público nas configurações dele (Package settings → Change visibility). Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
 

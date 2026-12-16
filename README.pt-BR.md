@@ -21,6 +21,26 @@ npx frevo-proxy --target localhost:3000
 
 Sem arquivo de configuração e sem dependências. O `--help` explica todas as opções.
 
+## Instalação
+
+O `npx` dispensa a instalação. Para manter o frevo no seu projeto e ter os tipos do `frevo.config.ts`:
+
+```bash
+npm install --save-dev frevo-proxy
+```
+
+O comando instalado se chama `frevo`. Use-o nos scripts do `package.json`:
+
+```json
+"scripts": {
+  "proxy": "frevo --target localhost:3000"
+}
+```
+
+Para ter o comando `frevo` em qualquer pasta, instale com `npm install --global frevo-proxy`.
+
+> O pacote é o `frevo-proxy`. O pacote `frevo` do npm é de outro projeto.
+
 ## O que ele faz
 
 | | |

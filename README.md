@@ -23,6 +23,26 @@ No configuration file, no dependencies. `--help` explains every option.
 
 The dashboard, the terminal messages and `--help` are in Brazilian Portuguese for now.
 
+## Install
+
+`npx` needs no installation. To keep frevo in your project, and to get the types for `frevo.config.ts`:
+
+```bash
+npm install --save-dev frevo-proxy
+```
+
+The installed command is called `frevo`. Use it in the scripts of your `package.json`:
+
+```json
+"scripts": {
+  "proxy": "frevo --target localhost:3000"
+}
+```
+
+To have the `frevo` command in any folder, install it with `npm install --global frevo-proxy`.
+
+> The package is `frevo-proxy`. The npm package named `frevo` is another project.
+
 ## What it does
 
 | | |
