@@ -51,6 +51,7 @@ Requisitos: Node.js 22.18 ou superior, a primeira versão 22 que lê o `frevo.co
 ```bash
 npm install
 npm test           # testes unitários e de integração (Vitest)
+npm run test:package   # compila, empacota, instala numa pasta vazia e testa o frevo instalado
 ```
 
 Há três jeitos de rodar, conforme o que você vai fazer:
@@ -81,7 +82,7 @@ npm run dev:dashboard  # terminal 2: o painel em http://localhost:5173, recarreg
 
 Abra a **5173**: ela repassa `/api` à 8081 e mostra o código que você está editando. A 8081 continua com o último build.
 
-O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo`), o painel em `packages/dashboard` (React, Vite, Tailwind e react-router, organizado pelo Feature-Sliced Design; as bibliotecas ficam só no painel, e o proxy continua sem dependências de runtime) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
+O repositório é um monorepo com npm workspaces: o proxy fica em `packages/proxy` (o pacote `frevo-proxy`), o painel em `packages/dashboard` (React, Vite, Tailwind e react-router, organizado pelo Feature-Sliced Design; as bibliotecas ficam só no painel, e o proxy continua sem dependências de runtime) e o formato dos eventos de tráfego, compartilhado pelos dois, em `packages/events` (`@frevo/events`). Os comandos acima rodam a partir da raiz.
 
 Teste com requisições reais:
 
@@ -168,7 +169,7 @@ Com a porta 8080 ou a 8081 ocupada, escolha outras: `--port 9000 --dashboard-por
 Nada disso exige um arquivo. Quando o comando fica longo, ou quando o time quer versionar as opções junto com o projeto, crie um `frevo.config.ts` na pasta em que você roda o frevo:
 
 ```ts
-import type { FrevoConfig } from "frevo";
+import type { FrevoConfig } from "frevo-proxy";
 
 export default {
   targets: ["localhost:3000"],
@@ -225,14 +226,14 @@ O `--strip-prefix` só muda a requisição: a resposta segue como o backend a en
 
 #### Detalhes do arquivo
 
-- O `import type` é opcional: serve para o editor completar e conferir as opções, e só funciona com o pacote `frevo` instalado no projeto.
+- O `import type` é opcional: serve para o editor completar e conferir as opções, e só funciona com o pacote `frevo-proxy` instalado no projeto.
 - Num projeto com `"type": "commonjs"` no `package.json`, use o nome `frevo.config.mts`.
 - O arquivo é código e roda na partida, como um `vite.config.ts`. O frevo só o procura na pasta atual e diz no log qual leu.
 - Neste repositório, o `npm start` e o `npm run dev` rodam em `packages/proxy`: é lá que o arquivo fica (fora do Git).
 
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
-O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`. Para depurar o backend parado num *breakpoint* sem levar um `504`, aumente o prazo com `--timeout 5m` (aceita `ms`, `s` e `m`); a conexão que não abre em 5 s é tratada como backend fora do ar.
+O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando, e `--help` explica todas as opções. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`. Para depurar o backend parado num *breakpoint* sem levar um `504`, aumente o prazo com `--timeout 5m` (aceita `ms`, `s` e `m`); a conexão que não abre em 5 s é tratada como backend fora do ar.
 
 Para saber se um erro veio do frevo ou do backend, olhe o cabeçalho `Proxy-Status` ([RFC 9209](https://www.rfc-editor.org/rfc/rfc9209)), presente em toda resposta do modo proxy:
 
@@ -286,7 +287,7 @@ O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de 
 
 O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênior, é uma ferramenta de diagnóstico; para quem é júnior ou pleno, torna visível o que acontece entre o front-end, o proxy e o back-end. Por isso, três princípios orientam a v1:
 
-1. **Zero configuração para começar:** `npx frevo --target localhost:3000` vai funcionar sem ler documentação, quando o pacote for publicado no npm (Fase 5). O `frevo.config.ts` continua existindo como opção para quem quer controle total: rotas, backends, limites, timeouts e chaos. Quando presente, ele sobrescreve os padrões.
+1. **Zero configuração para começar:** `npx frevo-proxy --target localhost:3000` vai funcionar sem ler documentação, quando o pacote for publicado no npm (Fase 5). O `frevo.config.ts` continua existindo como opção para quem quer controle total: rotas, backends, limites, timeouts e chaos. Quando presente, ele sobrescreve os padrões.
 2. **Mensagens educativas:** cada erro exibido no dashboard vem com uma explicação curta (ex.: "o backend não respondeu em 30 s; este é um timeout do proxy, não do seu código") e um link para aprofundar.
 3. **Chaos com um cenário pronto:** `--chaos unstable-backend` mostra como o seu cliente reage a um backend lento e instável, sem exigir que você conheça os parâmetros.
 
@@ -338,7 +339,9 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 
 **Fase 5 — Entrega da v1**
 - [ ] Benchmarks comparando com o Nginx, publicados neste README
-- [ ] CLI no npm com zero configuração: `npx frevo --target localhost:3000` funciona sem arquivo de configuração
+- [x] Pacote do npm pronto para publicar: `npx frevo-proxy --target localhost:3000`, sem arquivo de configuração e sem dependências, com `--help` e `--version`
+- [x] Integração contínua: testes em Linux, macOS e Windows, e o pacote instalado numa pasta vazia
+- [ ] Publicação no npm
 - [ ] Imagem Docker multiarquitetura (amd64 e arm64) publicada no GitHub Container Registry, com um `docker-compose.yml` de exemplo
 - [ ] README bilíngue (inglês e português) com um GIF de demonstração do dashboard e um comando que funciona de primeira
 - [ ] `SECURITY.md` com canal privado para relato de vulnerabilidades (*private vulnerability reporting* do GitHub)

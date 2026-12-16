@@ -88,6 +88,13 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **Parte 2, rotas:** `routes` no arquivo, um grupo de backends por prefixo (`targets` e, se quiser, `balance`), no lugar do `targets`; vence o prefixo mais longo, em qualquer ordem e só em limite de segmento, `"/"` recebe o resto, e sem rota para o caminho o frevo responde 404 (`destination_not_found`, da RFC 9209) dizendo quais existem; a escolha é um handler por fora do encaminhamento (`createRoutedProxy`: um `createProxyHandler` e um balanceador por rota), e o `proxy-handler.ts` não sabe das rotas; o `targets` e o `--target` viram a rota `"/"` na leitura das opções, e por isso substituem todas as rotas de uma fonte mais fraca; `targets` e `routes` na mesma fonte são recusados. A saúde, a sonda e as requisições em andamento são do endereço, e não da rota (`InFlightRequests`, uma contagem só; `BackendHealth.poolOf`, os backends de uma rota): um backend em duas rotas cai nas duas e é sondado uma vez, e o least-connections pesa as requisições das duas; com os backends da rota fora do ar, 503, sem recorrer aos de outra. No painel, cada backend diz as suas rotas, quando há alguma além da `"/"`, e a configuração as descreve (`RouteConfiguration`). O `stripPrefix` é geral, e vale nas rotas sem `rewriteTo` (parte 3).
     - [x] **Parte 3, reescrita por rota:** `rewriteTo` na rota diz o que o backend recebe no lugar do prefixo (`/api` → `/v1`; `"/"` só o remove; na rota `"/"`, acrescenta), e vale sobre o `stripPrefix` geral; uma troca (`PathMapping`) aplicada na requisição (`createPathReplacer`) e desfeita na resposta por um decorador do handler da rota (`restoreResponsePaths`), sem mudar o `proxy-handler.ts`. No `Location`, o caminho, a URL com o `Host` do cliente (mantendo a origem) e a do próprio backend (só o caminho); outro site, caminho relativo e caminho fora do prefixo seguem como estão, e o resultado nunca vira `//outro-site`. No `Set-Cookie`, o `Path`, menos o `Path=/`, que já vale para a rota e que, estreitado, quebraria um cookie de sessão compartilhado. O `X-Forwarded-Prefix` só vai quando o prefixo é removido (com outro no lugar, um framework que o usa montaria o link errado), e um caminho que já volta com o prefixo do cliente não o recebe duas vezes. O corpo não é reescrito. O `--strip-prefix` continua sem mexer na resposta, de propósito: reproduz o redirecionamento quebrado atrás de um proxy que não o corrige. Com isso, a Fase 4 está completa.
 
+- [ ] **Etapa 11, entrega da v1** (ver "Decisões da entrega"):
+  - [x] **11.1, pacote do npm e integração contínua:** o pacote passa a se chamar `frevo-proxy`, com o comando `frevo` (`bin`, com o *shebang* no `index.ts`); `--help` e `--version` (`cli-information.ts`), respondidos antes de ler as opções e valendo mesmo com um erro no resto da linha, com uma explicação por opção garantida pelo tipo; sem `--target`, a partida avisa que só atende as rotas de exemplo; o build limpa o `dist/` e embute nele o `@frevo/events` (`scripts/embed-events.ts` copia o formato compilado e troca o nome do pacote pelo caminho), e o pacote instala sem nenhuma dependência; o `prepack` recusa um pacote sem build completo e copia o README e a LICENSE da raiz; `npm run test:package` empacota, instala numa pasta vazia e testa o frevo instalado (o conteúdo, o comando, o encaminhamento, o painel e os tipos do `frevo.config.ts`), fora do `npm test`, porque precisa do build; GitHub Actions (`.github/workflows/ci.yml`, só com leitura do repositório) com a verificação de tipos e todos os testes em Linux, macOS e Windows, e no Node mínimo (22.18).
+  - [ ] **11.2, imagem Docker** (amd64 e arm64) e `docker-compose.yml` de exemplo; o painel só escuta em `127.0.0.1`, e num contêiner vai precisar de uma opção para abri-lo, sem mudar o padrão.
+  - [ ] **11.3, benchmarks** contra o Nginx, os dois em contêineres com os mesmos recursos.
+  - [ ] **11.4, documentação:** README em inglês e português, GIF do painel, `SECURITY.md`, `CONTRIBUTING.md` e `CHANGELOG.md`.
+  - [ ] **11.5, artigo técnico e publicação da 1.0.0.**
+
 ## Escopo da v1
 
 A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de produção**. Tudo o que não serve a esse escopo fica em "Ideias futuras".
@@ -99,7 +106,7 @@ A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de p
 
 O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Considere estes princípios ao projetar qualquer etapa:
 
-1. **Zero configuração para começar:** `npx frevo --target localhost:3000` precisa funcionar sem ler documentação. Todo recurso novo tem um padrão sensato. O `frevo.config.ts` continua existindo como opção para desenvolvedores experientes configurarem rotas, backends, limites, timeouts e perfis de chaos; quando presente, ele sobrescreve os padrões. Todo recurso configurável deve funcionar nos dois caminhos: padrão sem configuração e personalizado pelo arquivo.
+1. **Zero configuração para começar:** `npx frevo-proxy --target localhost:3000` precisa funcionar sem ler documentação. Todo recurso novo tem um padrão sensato. O `frevo.config.ts` continua existindo como opção para desenvolvedores experientes configurarem rotas, backends, limites, timeouts e perfis de chaos; quando presente, ele sobrescreve os padrões. Todo recurso configurável deve funcionar nos dois caminhos: padrão sem configuração e personalizado pelo arquivo.
 2. **Mensagens educativas:** cada erro exibido no dashboard tem uma explicação curta e um link para aprofundar. Os eventos de tráfego (Fase 3) devem carregar informação suficiente para gerar essas explicações, como qual salto falhou e se o erro veio do proxy ou do backend.
 3. **Chaos com um cenário pronto:** `--chaos unstable-backend` mostra como o cliente reage a um backend lento e instável, sem exigir que a pessoa conheça os parâmetros (latência, jitter, probabilidade de cada falha).
 
@@ -110,7 +117,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo, prazo de conexão, rotas e reescrita de caminho por rota, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta (feitos; na CLI fica só o `--strip-prefix`, e o caminho no `--target` é recusado).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
-    - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
+    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): pacote pronto (11.1), falta publicar;
     - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo;
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard;
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta;
@@ -169,6 +176,14 @@ O frevo não gerencia processos do backend: subir, reiniciar e encerrar instânc
 
 Fora da v1: limite da cabeça configurável (16 KiB já é o padrão do Node), sonda HTTP num caminho (a sonda TCP já tira e devolve o backend ao rodízio) e recarregar o arquivo ao salvar (exigiria trocar o estado com requisições em andamento).
 
+## Decisões da entrega (Fase 5)
+
+1. **Nome no npm: `frevo-proxy`**, porque `frevo` já é o pacote de outra pessoa (um gerador de código para front-end): `npx frevo` baixaria e rodaria o código dela. O comando instalado, o projeto e o painel continuam se chamando frevo.
+2. **Um pacote publicado só:** o `@frevo/events` vai dentro do `frevo-proxy`, copiado no build, e não como dependência: um nome que não é nosso no npm poderia ser registrado por outra pessoa. Ele só sai à parte quando o analisador existir.
+3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; a publicação da imagem, na 11.2, terá a própria.
+
+Nada é publicado (npm, imagem) sem um pedido explícito do autor.
+
 ## Decisões do dashboard (Fase 3)
 
 Confirmadas antes do design das telas; a especificação completa está no PDF de referência do autor (fora do repositório).
@@ -178,7 +193,7 @@ Confirmadas antes do design das telas; a especificação completa está no PDF d
 3. **Sem corpos na v1:** só os tamanhos da requisição e da resposta.
 4. **Cabeçalhos sensíveis mascarados** por padrão (`Authorization`, `Cookie`, `Set-Cookie`), com a opção de revelar.
 5. **Telas:** visão geral, tráfego ao vivo, detalhe de uma troca e os estados especiais; o chaos não tem tela própria, e aparece nas trocas em que agiu.
-6. **Bibliotecas só no painel:** o `packages/dashboard` pode usar bibliotecas; o `proxy` e o `events` continuam sem dependências de runtime, porque o "do zero" do frevo está no protocolo, e não na interface. As do painel vão empacotadas no `dashboard-ui/` e nunca viram dependência do pacote `frevo` publicado. Cada uma precisa:
+6. **Bibliotecas só no painel:** o `packages/dashboard` pode usar bibliotecas; o `proxy` e o `events` continuam sem dependências de runtime, porque o "do zero" do frevo está no protocolo, e não na interface. As do painel vão empacotadas no `dashboard-ui/` e nunca viram dependência do pacote `frevo-proxy` publicado. Cada uma precisa:
    - entrar por usabilidade ou acessibilidade, e não por conveniência (por isso nada de `clsx` nem `tailwind-merge`);
    - funcionar com a CSP da 8081 (`default-src 'self'`): nada de CSS-in-JS em tempo de execução nem de fontes ou ícones de CDN;
    - não repetir o `TrafficConnection` (nada de React Query nem Zustand), já que os dados chegam prontos do servidor;
@@ -263,6 +278,7 @@ Português do Brasil, frases curtas, voz ativa. Erros dizem o que aconteceu, de 
 
 ```
 frevo/
+├── .github/workflows/ci.yml  a verificação de tipos e todos os testes, em cada push na main e em cada PR
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
 ├── vitest.config.ts     roda os testes de todos os pacotes (projects)
@@ -276,14 +292,14 @@ frevo/
     │       ├── metrics.ts      as métricas de cada segundo (MetricsSample): taxa, latência, erros por origem e o que está aberto
     │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho, os métodos aceitos e, no proxy, backends, rotas (com a estratégia e a reescrita de cada uma), prefixo, limite, prazos e chaos
     │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), inclusive o http_request_error das recusas da conexão, escritos no Proxy-Status e usados pelo painel
-    ├── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
+    ├── proxy/           frevo-proxy: o servidor e o reverse proxy, o pacote publicado no npm, com o comando frevo (mapa abaixo)
     └── dashboard/       @frevo/dashboard: o painel em React, privado, com DOM e sem Node (mapa abaixo)
 ```
 
 - **Dependências entre pacotes:** `proxy → events` e `dashboard → events`; o analisador, quando vier, também só depende do `events`. O `events` não depende de nenhum, e o proxy nunca importa o dashboard: ele só serve a pasta do build.
 - **Fronteiras:** imports entre pacotes sempre pelo nome (`@frevo/events`), nunca por caminho relativo; cada pacote expõe só a sua entrada pública (`exports`); cada `tsconfig` declara o ambiente do pacote (`events` sem Node nem DOM, `proxy` com Node, o dashboard com DOM).
 - **Dependências de runtime:** nenhuma no `events` e no `proxy`; o painel tem as suas, pelos critérios da decisão 6 do dashboard.
-- **Fonte × build:** nos testes, na verificação de tipos e no `npm run dev`, os pacotes se leem pela fonte (*condition* `@frevo/source`, no `exports`, no `tsconfig.json` e no `vitest.config.ts`); no build e em produção, pelo `dist/` de cada um.
+- **Fonte × build:** nos testes, na verificação de tipos e no `npm run dev`, os pacotes se leem pela fonte (*condition* `@frevo/source`, no `exports`, no `tsconfig.json` e no `vitest.config.ts`); no build e em produção, pelo `dist/` de cada um (o do `events` copiado para dentro do `dist/` do proxy).
 - Um pacote novo precisa de justificativa, como uma pasta nova.
 
 ### Pacote do proxy (`packages/proxy`)
@@ -398,6 +414,7 @@ src/
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as configurações resolvidas, descritas para o painel (DashboardConfiguration), com os limites e os métodos aceitos
 ├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --port, --dashboard-port, --log-format e --log-level nos dois modos) → opções interpretadas e a escolha do arquivo e do perfil (--config, --profile), ou mensagem de uso
+├── cli-information.ts   o --help, com uma explicação por opção, e o --version, lido do package.json
 ├── startup.ts           a linha de comando e o arquivo → as configurações da partida, e de onde vieram
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo; no encerramento, fecha quando a resposta em andamento termina (closeWhenDone) ou na hora (cut)
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido e as opções da conexão (recusa, prazos, relógio, logger), e conta as abertas (trackOpenConnections); HttpServer encerra em ordem (shutDown): espera cada conexão terminar e corta o resto no fim do prazo
@@ -435,6 +452,8 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 ├── dashboard/           espelha src/dashboard/; dashboard-server.test.ts sobe a aplicação e o dashboard e lê pelo SSE a troca que passou e a requisição recusada, e dashboard-ui.test.ts o painel servido, com e sem o build
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, backend-exchange.test.ts o corpo em stream e o 101, tunnel.test.ts o WebSocket pelo proxy, e forwarding-report.test.ts o relato do proxy ao registro do tráfego
 ├── configuration.test.ts  a configuração descrita para o painel: os padrões e o que a linha de comando escolheu
+├── cli-information.test.ts  o --help, que explica todas as opções, e o --version
+├── scripts/             espelha scripts/: o formato dos eventos embutido
 ├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, --chaos, --log-format, --log-level, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
 ├── connection-refusals.test.ts  conexão com uma recusa de teste injetada: o que ela recebe (erro, bytes, endereço, espera) e a resposta que ela escolhe
@@ -442,6 +461,17 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 ├── server-shutdown.test.ts  integração: o encerramento com uma resposta em andamento, conexões paradas, uma requisição pela metade, pipelining, um stream e um WebSocket
 ├── shutdown.test.ts     os sinais: a ordem do encerramento, o código de saída e o segundo sinal, com um processo falso
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
+
+scripts/                 rodam direto no Node, no build e ao empacotar
+├── package-paths.ts     as pastas que os scripts leem e escrevem
+├── clean-dist.ts        apaga o build anterior, para um módulo removido não ir no pacote
+├── event-embedding.ts   embedEvents: copia o @frevo/events compilado para um dist/ e aponta os imports para a cópia
+├── embed-events.ts      o passo do build que o chama
+└── prepare-package.ts   o prepack: recusa um build incompleto e copia o README e a LICENSE da raiz
+
+test-package/            o pacote instalado numa pasta vazia, como alguém o recebe (npm run test:package, com vitest.package.config.ts)
+├── installed-package.ts  InstalledPackage: empacota, instala, roda o comando, inicia o frevo e verifica os tipos de um frevo.config.ts
+└── installed-package.test.ts
 
 public/                  arquivos servidos em /static/* pelas rotas da aplicação
 dashboard-ui/            o build do painel, gravado pelo npm run build da raiz e servido pela 8081 (fora do Git)
@@ -717,6 +747,7 @@ npm run dev -- --target localhost:3000 --chaos unstable-backend  # um backend le
 npm run dev -- --profile instavel --port 9000  # um perfil do packages/proxy/frevo.config.ts, noutra porta
 npm run dev:dashboard  # Vite do painel em localhost:5173, com /api repassado à 8081 (rode junto com o npm run dev)
 npm test           # Vitest, os testes de todos os pacotes
+npm run test:package  # compila, empacota, instala numa pasta vazia e testa o frevo instalado
 npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um, e o steiger no painel
 npm run build      # compila o @frevo/events, o painel (para packages/proxy/dashboard-ui) e o proxy
 npm start          # roda o proxy compilado, com o painel em http://localhost:8081

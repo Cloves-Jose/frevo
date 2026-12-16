@@ -2,7 +2,7 @@ import type { BalancingStrategy } from "../proxy/load-balancer.js";
 import type { LogLevel } from "../shared/log-entry.js";
 import type { LogFormatName } from "../shared/log-formats.js";
 
-// O formato do frevo.config.ts, importado de "frevo" por quem o escreve. Este módulo é a entrada pública do pacote e só
+// O formato do frevo.config.ts, importado de "frevo-proxy" por quem o escreve. Este módulo é a entrada pública do pacote e só
 // tem tipos: importá-lo não inicia o servidor. Os valores são os mesmos textos da linha de comando.
 export interface FrevoOptions {
     /** Os backends, como "localhost:3000". Com mais de um, o frevo distribui as requisições. */

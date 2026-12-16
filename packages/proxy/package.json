@@ -1,8 +1,11 @@
 {
-  "name": "frevo",
+  "name": "frevo-proxy",
   "version": "0.1.0",
-  "description": "HTTP server and reverse proxy built from raw TCP sockets in TypeScript, with no frameworks.",
+  "description": "Reverse proxy for local development with production parity: load balancing, timeouts, chaos and a live dashboard. Built from raw TCP sockets, with no dependencies.",
   "type": "module",
+  "bin": {
+    "frevo": "dist/index.js"
+  },
   "exports": {
     ".": {
       "@frevo/source": "./src/config/frevo-config.ts",
@@ -12,6 +15,7 @@
   },
   "files": [
     "dist",
+    "!dist/**/*.map",
     "public",
     "dashboard-ui"
   ],
@@ -20,25 +24,35 @@
   },
   "scripts": {
     "dev": "tsx watch --conditions=@frevo/source src/index.ts",
-    "build": "tsc -p tsconfig.build.json",
+    "build": "node scripts/clean-dist.ts && tsc -p tsconfig.build.json && node scripts/embed-events.ts",
+    "prepack": "node scripts/prepare-package.ts",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:package": "vitest run --config vitest.package.config.ts"
   },
   "keywords": [
     "http",
     "reverse-proxy",
+    "proxy",
     "load-balancer",
+    "development",
+    "chaos",
+    "dashboard",
     "tcp",
     "typescript",
-    "networking",
     "from-scratch"
   ],
-  "dependencies": {
-    "@frevo/events": "0.1.0"
+  "homepage": "https://github.com/Cloves-Jose/frevo#readme",
+  "bugs": "https://github.com/Cloves-Jose/frevo/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Cloves-Jose/frevo.git",
+    "directory": "packages/proxy"
   },
   "license": "MIT",
   "devDependencies": {
+    "@frevo/events": "0.1.0",
     "@types/node": "^26.6.11",
     "tsx": "^4.23.15"
   }
