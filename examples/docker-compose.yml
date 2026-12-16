@@ -1,0 +1,29 @@
+# O frevo na frente de duas instâncias de uma API, como um load balancer de produção:
+#
+#   docker compose up
+#   curl http://localhost:8080      (repita: as duas instâncias se revezam)
+#   http://localhost:8081           (o painel)
+#
+# Para ver o frevo lidar com uma queda: docker compose stop api-2
+
+services:
+  frevo:
+    image: ghcr.io/cloves-jose/frevo:latest
+    # Entre contêineres, um backend é o nome do serviço, e não localhost.
+    command: ["--target", "api-1:80", "--target", "api-2:80"]
+    ports:
+      - "8080:8080"
+      # Só nesta máquina: o painel mostra cabeçalhos com credenciais.
+      - "127.0.0.1:8081:8081"
+    # O frevo termina as requisições em andamento, em até 5 s, antes de sair.
+    stop_grace_period: 10s
+    depends_on: [api-1, api-2]
+
+  # Uma API de exemplo, que responde com o próprio nome e os cabeçalhos que recebeu. Troque pela sua.
+  api-1:
+    image: traefik/whoami:v1.11
+    hostname: api-1
+
+  api-2:
+    image: traefik/whoami:v1.11
+    hostname: api-2

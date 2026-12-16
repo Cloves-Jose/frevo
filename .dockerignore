@@ -1,0 +1,13 @@
+.git
+.github
+**/node_modules
+**/dist
+packages/proxy/dashboard-ui
+packages/proxy/frevo.config.*
+**/test
+**/test-*
+**/.env*
+**/*.log
+**/*.tgz
+CLAUDE.md
+examples

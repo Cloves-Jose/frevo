@@ -29,7 +29,8 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:package": "vitest run --config vitest.package.config.ts"
+    "test:package": "vitest run --config vitest.package.config.ts",
+    "test:image": "vitest run --config vitest.image.config.ts"
   },
   "keywords": [
     "http",
