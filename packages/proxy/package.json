@@ -1,6 +1,6 @@
 {
   "name": "frevo-proxy",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Reverse proxy for local development with production parity: load balancing, timeouts, chaos and a live dashboard. Built from raw TCP sockets, with no dependencies.",
   "type": "module",
   "bin": {
