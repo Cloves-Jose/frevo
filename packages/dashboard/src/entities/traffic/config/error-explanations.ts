@@ -48,7 +48,7 @@ const EXPLANATIONS_BY_STATUS: Readonly<Partial<Record<number, CauseExplanation>>
     },
     413: {
         whatHappened: "O corpo da requisição passou do limite de tamanho do frevo.",
-        whatToDo: "Uploads grandes ainda não passam por ele: envie um corpo menor ou vá direto ao backend.",
+        whatToDo: "Aumente o maxBody no frevo.config.ts, até 50mb, ou envie um corpo menor.",
         referenceStatus: 413,
     },
     431: {

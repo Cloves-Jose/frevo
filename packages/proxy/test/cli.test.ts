@@ -1,12 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
+import { parseCommandLine } from "../src/cli.js";
 import type { ConnectionInfo } from "../src/http/handler.js";
 import { NO_CHAOS } from "../src/chaos/chaos-settings.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 import { UNLIMITED } from "../src/proxy/rate-limiter.js";
-import { DEFAULT_LOG_OPTIONS, type LogOptions } from "../src/shared/logger.js";
 import { buildRequest } from "./support/http-request.js";
 import { LogBook } from "./support/log-book.js";
+import { logOptionsOf, proxyOptionsOf, settingsOf } from "./support/settings.js";
 import { silenceServerLogs } from "./support/tcp-server.js";
 import { expectingHttpResponses } from "./support/handler-response.js";
 
@@ -17,8 +17,22 @@ beforeAll(() => {
 });
 
 describe("parseCommandLine", () => {
-  it("sem argumentos, atende as rotas da aplicação", () => {
-    expect(parseCommandLine([])).toEqual({ ok: true, value: { log: DEFAULT_LOG_OPTIONS } });
+  it("sem argumentos, não escolhe nada", () => {
+    expect(parseCommandLine([])).toEqual({ ok: true, value: { options: {}, config: {} } });
+  });
+
+  it("lê as portas do frevo e do painel", () => {
+    expect(settingsOf(["--port", "9000", "--dashboard-port", "9001"]).ports).toEqual({ frevo: 9000, dashboard: 9001 });
+  });
+
+  it("lê o arquivo de configuração e o perfil", () => {
+    expect(parseCommandLine(["--config", "outro.ts", "--profile", "instavel"])).toMatchObject({
+      value: { config: { configPath: "outro.ts", profile: "instavel" } },
+    });
+  });
+
+  it("numa opção repetida, vale a última", () => {
+    expect(settingsOf(["--port", "9000", "--port", "9002"]).ports.frevo).toBe(9002);
   });
 
   it("sem opções de log, escreve em texto no nível info", () => {
@@ -73,11 +87,11 @@ describe("parseCommandLine", () => {
   });
 
   it("sem --timeout, espera a resposta do backend por 30 s", () => {
-    expect(proxyOptionsOf(["--target", "3000"]).responseTimeoutMs).toBe(30_000);
+    expect(proxyOptionsOf(["--target", "3000"]).timeouts.responseMs).toBe(30_000);
   });
 
   it("lê do --timeout o prazo de resposta", () => {
-    expect(proxyOptionsOf(["--target", "3000", "--timeout", "5m"]).responseTimeoutMs).toBe(300_000);
+    expect(proxyOptionsOf(["--target", "3000", "--timeout", "5m"]).timeouts.responseMs).toBe(300_000);
   });
 
   it("sem --chaos, não provoca nada", () => {
@@ -103,18 +117,15 @@ describe("parseCommandLine", () => {
     { scenario: "um --target sem endereço", args: ["--target"], message: "Falta o valor depois de --target" },
     { scenario: "um segundo --target sem endereço", args: ["--target", "3000", "--target"], message: "Falta o valor depois de --target" },
     { scenario: "um --strip-prefix sem prefixo", args: ["--target", "3000", "--strip-prefix"], message: "Falta o valor depois de --strip-prefix" },
-    { scenario: "um --strip-prefix sem --target", args: ["--strip-prefix", "/api"], message: "só vale para um backend" },
     { scenario: "um --balance sem estratégia", args: ["--target", "3000", "--balance"], message: "Falta o valor depois de --balance" },
-    { scenario: "um --balance sem --target", args: ["--balance", "least-connections"], message: "O --balance só vale para um backend" },
     { scenario: "uma estratégia desconhecida", args: ["--target", "3000", "--balance", "random"], message: 'desconhecida: "random"' },
     { scenario: "um --rate-limit sem limite", args: ["--target", "3000", "--rate-limit"], message: "Falta o valor depois de --rate-limit" },
-    { scenario: "um --rate-limit sem --target", args: ["--rate-limit", "10/s"], message: "O --rate-limit só vale para um backend" },
     { scenario: "um limite inválido", args: ["--target", "3000", "--rate-limit", "10"], message: 'Limite inválido: "10"' },
     { scenario: "um --timeout sem duração", args: ["--target", "3000", "--timeout"], message: "Falta o valor depois de --timeout" },
-    { scenario: "um --timeout sem --target", args: ["--timeout", "5m"], message: "O --timeout só vale para um backend" },
     { scenario: "uma duração inválida", args: ["--target", "3000", "--timeout", "5"], message: 'Duração inválida: "5"' },
     { scenario: "um --chaos sem parâmetros", args: ["--target", "3000", "--chaos"], message: "Falta o valor depois de --chaos" },
-    { scenario: "um --chaos sem --target", args: ["--chaos", "latency=1s"], message: "O --chaos só vale para um backend" },
+    { scenario: "uma porta inválida", args: ["--port", "70000"], message: '--port: Porta inválida: "70000"' },
+    { scenario: "um --profile sem nome", args: ["--profile"], message: "Falta o valor depois de --profile" },
     { scenario: "um prefixo inválido", args: ["--target", "3000", "--strip-prefix", "api"], message: 'Prefixo inválido: "api"' },
     { scenario: "um --log-format sem formato", args: ["--log-format"], message: "Falta o valor depois de --log-format" },
     { scenario: "um formato de log desconhecido", args: ["--log-format", "xml"], message: 'Formato de log desconhecido: "xml"' },
@@ -131,19 +142,3 @@ describe("parseCommandLine", () => {
     expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining('"https://localhost:3000"') });
   });
 });
-
-function proxyOptionsOf(args: string[]): ProxyOptions {
-  const commandLine = parseCommandLine(args);
-  if (!commandLine.ok || commandLine.value.proxy === undefined) {
-    throw new Error(`Esperava as opções do proxy para ${args.join(" ")}`);
-  }
-  return commandLine.value.proxy;
-}
-
-function logOptionsOf(args: string[]): LogOptions {
-  const commandLine = parseCommandLine(args);
-  if (!commandLine.ok) {
-    throw new Error(`Esperava as opções de log para ${args.join(" ")}`);
-  }
-  return commandLine.value.log;
-}

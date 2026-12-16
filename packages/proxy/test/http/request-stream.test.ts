@@ -107,6 +107,17 @@ describe("RequestStream", () => {
     });
   });
 
+  it("não altera o corpo de uma requisição já lida com os bytes que chegam depois", () => {
+    const stream = new RequestStream();
+    stream.append(rawRequest(["POST / HTTP/1.1", HOST, "Content-Length: 4"], "olá"));
+    const { request } = expectComplete(stream.next());
+
+    stream.append(HEALTH_REQUEST);
+    stream.append(HEALTH_REQUEST);
+
+    expect(request.body.toString()).toBe("olá");
+  });
+
   it("continua informando a requisição inválida em vez de descartá-la", () => {
     const stream = new RequestStream();
     stream.append(rawRequest(["GET / HTTP/1.1", "Host : x"]));

@@ -1,0 +1,37 @@
+import type { BalancingStrategy } from "../proxy/load-balancer.js";
+import type { LogLevel } from "../shared/log-entry.js";
+import type { LogFormatName } from "../shared/log-formats.js";
+
+// O formato do frevo.config.ts, importado de "frevo" por quem o escreve. Este módulo é a entrada pública do pacote e só
+// tem tipos: importá-lo não inicia o servidor. Os valores são os mesmos textos da linha de comando.
+export interface FrevoOptions {
+    /** Os backends, como "localhost:3000". Com mais de um, o frevo distribui as requisições. */
+    targets?: readonly string[];
+    /** O prefixo removido do caminho antes de encaminhar, como "/api". */
+    stripPrefix?: string;
+    /** Como distribuir entre os backends. Padrão: "round-robin". */
+    balance?: BalancingStrategy;
+    /** O limite de requisições por cliente, como "10/s" ou "600/m". Padrão: sem limite. */
+    rateLimit?: string;
+    /** Quanto esperar a resposta do backend, como "30s" ou "5m". Padrão: "30s". */
+    timeout?: string;
+    /** Quanto esperar a conexão com o backend abrir. Padrão: "5s". */
+    connectTimeout?: string;
+    /** O maior corpo de requisição aceito, como "512kb" ou "10mb". Padrão: "1mb". */
+    maxBody?: string;
+    /** Problemas provocados de propósito: "unstable-backend" ou "latency=200ms,error=10%". */
+    chaos?: string;
+    /** A porta do frevo. Padrão: 8080. */
+    port?: number;
+    /** A porta do painel. Padrão: 8081. */
+    dashboardPort?: number;
+    /** Padrão: "text". */
+    logFormat?: LogFormatName;
+    /** Padrão: "info". */
+    logLevel?: LogLevel;
+}
+
+export interface FrevoConfig extends FrevoOptions {
+    /** Conjuntos de opções com nome, escolhidos com --profile: cada um muda só o que declara. */
+    profiles?: Readonly<Record<string, FrevoOptions>>;
+}

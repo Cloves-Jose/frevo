@@ -1,0 +1,83 @@
+import { NO_CHAOS, type ChaosSettings } from "../chaos/chaos-settings.js";
+import { DEFAULT_DASHBOARD_SETTINGS } from "../dashboard/dashboard-server.js";
+import { MAX_BODY_BYTES } from "../http/limits.js";
+import type { BackendList } from "../proxy/backend-address.js";
+import { DEFAULT_BACKEND_TIMEOUTS, type BackendTimeouts } from "../proxy/backend-exchange.js";
+import { DEFAULT_BALANCING_STRATEGY, type BalancingStrategy } from "../proxy/load-balancer.js";
+import { KEEP_PATH, type PathRewrite } from "../proxy/path-rewrite.js";
+import { UNLIMITED, type RateLimiting } from "../proxy/rate-limiter.js";
+import { DEFAULT_LOG_OPTIONS, type LogOptions } from "../shared/logger.js";
+import { optionalField } from "../shared/optional-field.js";
+import { fail, succeed, type Result } from "../shared/result.js";
+import { nameForPeople } from "./option-flags.js";
+import type { OptionName, ParsedOptions } from "./options.js";
+
+export interface ProxyOptions {
+    backends: BackendList;
+    strategy: BalancingStrategy;
+    rewritePath: PathRewrite;
+    limitRate: RateLimiting;
+    timeouts: BackendTimeouts;
+    chaos: ChaosSettings;
+}
+
+export interface Ports {
+    frevo: number;
+    dashboard: number;
+}
+
+// Tudo o que a partida precisa, já com os padrões. Sem proxy, o frevo atende as rotas da própria aplicação; o resto vale
+// para os dois modos.
+export interface FrevoSettings {
+    proxy?: ProxyOptions;
+    log: LogOptions;
+    ports: Ports;
+    maxBodyBytes: number;
+}
+
+const DEFAULT_PORT = 8080;
+// Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
+const PROXY_ONLY_OPTIONS: readonly OptionName[] = ["stripPrefix", "balance", "rateLimit", "timeout", "connectTimeout", "chaos"];
+
+// Da fonte mais fraca para a mais forte: cada opção vale pela última que a declarou, e o padrão preenche o resto.
+export function resolveSettings(sources: readonly ParsedOptions[]): Result<FrevoSettings, string> {
+    const options: ParsedOptions = Object.assign({}, ...sources);
+    const orphan = findOptionWithoutTarget(options);
+    if (orphan !== undefined) {
+        return fail(`O ${nameForPeople(orphan)} só vale para um backend: informe também o --target, ou targets no frevo.config.ts`);
+    }
+
+    const ports = { frevo: options.port ?? DEFAULT_PORT, dashboard: options.dashboardPort ?? DEFAULT_DASHBOARD_SETTINGS.port };
+    return ports.frevo === ports.dashboard ? fail(describeSamePort(ports.frevo)) : succeed(completeSettings(options, ports));
+}
+
+function findOptionWithoutTarget(options: ParsedOptions): OptionName | undefined {
+    return options.targets === undefined ? PROXY_ONLY_OPTIONS.find((name) => options[name] !== undefined) : undefined;
+}
+
+function describeSamePort(port: number): string {
+    return `O frevo e o painel não cabem na mesma porta, a ${port}. Escolha outra com --port ou --dashboard-port`;
+}
+
+function completeSettings(options: ParsedOptions, ports: Ports): FrevoSettings {
+    return {
+        ...optionalField("proxy", options.targets && completeProxy(options, options.targets)),
+        log: { format: options.logFormat ?? DEFAULT_LOG_OPTIONS.format, level: options.logLevel ?? DEFAULT_LOG_OPTIONS.level },
+        ports,
+        maxBodyBytes: options.maxBody ?? MAX_BODY_BYTES,
+    };
+}
+
+function completeProxy(options: ParsedOptions, backends: BackendList): ProxyOptions {
+    return {
+        backends,
+        strategy: options.balance ?? DEFAULT_BALANCING_STRATEGY,
+        rewritePath: options.stripPrefix ?? KEEP_PATH,
+        limitRate: options.rateLimit ?? UNLIMITED,
+        timeouts: {
+            connectMs: options.connectTimeout ?? DEFAULT_BACKEND_TIMEOUTS.connectMs,
+            responseMs: options.timeout ?? DEFAULT_BACKEND_TIMEOUTS.responseMs,
+        },
+        chaos: options.chaos ?? NO_CHAOS,
+    };
+}

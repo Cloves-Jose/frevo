@@ -3,6 +3,8 @@
   "compilerOptions": {
     // No build, os pacotes do monorepo são lidos como serão publicados: pelo dist/ de cada um.
     "customConditions": [],
+    // Os tipos do frevo.config.ts, importados de "frevo" por quem o escreve.
+    "declaration": true,
     "rootDir": "src"
   },
   "include": ["src"]

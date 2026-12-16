@@ -3,14 +3,20 @@
   "version": "0.1.0",
   "description": "HTTP server and reverse proxy built from raw TCP sockets in TypeScript, with no frameworks.",
   "type": "module",
-  "main": "dist/index.js",
+  "exports": {
+    ".": {
+      "@frevo/source": "./src/config/frevo-config.ts",
+      "types": "./dist/config/frevo-config.d.ts",
+      "default": "./dist/config/frevo-config.js"
+    }
+  },
   "files": [
     "dist",
     "public",
     "dashboard-ui"
   ],
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18"
   },
   "scripts": {
     "dev": "tsx watch --conditions=@frevo/source src/index.ts",
