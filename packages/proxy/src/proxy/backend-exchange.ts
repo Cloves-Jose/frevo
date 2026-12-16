@@ -1,4 +1,4 @@
-import net from "node:net";
+import type net from "node:net";
 import type { Readable } from "node:stream";
 import { chooseResponseBodyDecoder, parseResponseHead, type ResponseHead } from "../http/incoming-response.js";
 import { isComplete, PARSE_STATUS, type CompletePart, type PartResult } from "../http/parse-result.js";
@@ -9,6 +9,7 @@ import { optionalField } from "../shared/optional-field.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { BackendBodyStream } from "./backend-body.js";
+import { connectToBackend } from "./backend-connection.js";
 import {
     describeConnectionError,
     describeConnectTimeout,
@@ -130,7 +131,7 @@ class BackendExchange implements ConnectionListener {
         private readonly settings: ExchangeSettings,
         private readonly request: BackendRequest,
     ) {
-        this.socket = net.connect(settings.backend.port, settings.backend.host, () => this.startWaitingForResponse());
+        this.socket = connectToBackend(settings.backend).once("connect", () => this.startWaitingForResponse());
         this.socket.setTimeout(settings.timeouts.connectMs);
         this.forwardConnectionEvents();
         this.socket.write(request.bytes, (error) => this.markSentUnless(error));
