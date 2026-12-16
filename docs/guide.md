@@ -229,10 +229,9 @@ In the response, frevo undoes the change:
 
 ## Docker
 
-The image will be published with version 1.0.0. Until then, build your own at the root of the repository:
+The image is published for amd64 and arm64:
 
 ```bash
-docker build -t ghcr.io/cloves-jose/frevo .
 docker run --rm -p 8080:8080 -p 127.0.0.1:8081:8081 ghcr.io/cloves-jose/frevo --target host.docker.internal:3000
 ```
 
