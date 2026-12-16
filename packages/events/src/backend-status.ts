@@ -19,4 +19,6 @@ export interface BackendStatus {
     reason?: ProxyErrorType;
     // Requisições em andamento com ele, inclusive streams e WebSockets abertos.
     inFlight: number;
+    // Os prefixos das rotas que ele atende; só "/" quando não há rotas configuradas.
+    routes: readonly string[];
 }

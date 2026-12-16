@@ -90,6 +90,11 @@ const EXPLANATIONS_BY_TYPE: Record<ExchangeErrorType, CauseExplanation> = {
         whatToDo: "Confira se ele está travado, sobrecarregado ou atrás de um firewall que descarta os pacotes.",
         referenceStatus: 504,
     },
+    [PROXY_ERROR.DESTINATION_NOT_FOUND]: {
+        whatHappened: "Nenhuma rota do frevo atende esse caminho, e a requisição não chegou a nenhum backend.",
+        whatToDo: 'Confira o caminho e o routes do frevo.config.ts. A rota "/" recebe o que as outras não atendem.',
+        referenceStatus: 404,
+    },
     [PROXY_ERROR.DESTINATION_UNAVAILABLE]: {
         whatHappened: "Nenhum backend estava de pé para receber a requisição.",
         whatToDo: "Veja o estado deles na visão geral.",

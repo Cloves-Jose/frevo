@@ -3,6 +3,7 @@ import type { BackendAddress, BackendList } from "../../src/proxy/backend-addres
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { SYSTEM_WALL_CLOCK } from "../../src/shared/clock.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { availableIn, wholePoolOf } from "../support/backend-pool.js";
 import { LogBook } from "../support/log-book.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 
@@ -36,14 +37,14 @@ function healthLoggingTransitions(backends: BackendList): BackendHealth {
 
 describe("BackendHealth", () => {
   it("começa com todos os backends de pé, na ordem recebida", () => {
-    expect(new BackendHealth([FIRST, SECOND, THIRD]).listAvailable()).toEqual([FIRST, SECOND, THIRD]);
+    expect(availableIn(new BackendHealth([FIRST, SECOND, THIRD]))).toEqual([FIRST, SECOND, THIRD]);
   });
 
   it("tira do rodízio o backend marcado como fora, mantendo a ordem dos outros", () => {
     const health = new BackendHealth([FIRST, SECOND, THIRD]);
     health.markDown(SECOND, REFUSED);
 
-    expect(health.listAvailable()).toEqual([FIRST, THIRD]);
+    expect(availableIn(health)).toEqual([FIRST, THIRD]);
   });
 
   it("devolve ao rodízio o backend marcado como de pé", () => {
@@ -51,7 +52,7 @@ describe("BackendHealth", () => {
     health.markDown(SECOND, REFUSED);
     health.markUp(SECOND);
 
-    expect(health.listAvailable()).toEqual([FIRST, SECOND]);
+    expect(availableIn(health)).toEqual([FIRST, SECOND]);
   });
 
   it("explica, numa linha para cada um, por que os backends estão fora", () => {
@@ -59,11 +60,26 @@ describe("BackendHealth", () => {
     health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
     health.markDown(SECOND, refusedBecause("O backend em localhost:3001 não foi encontrado"));
 
-    expect(health.describeOutage()).toBe(
+    expect(wholePoolOf(health).describeOutage()).toBe(
       "Nenhum backend está disponível para atender a requisição:\n" +
         "- O backend em localhost:3000 recusou a conexão\n" +
         "- O backend em localhost:3001 não foi encontrado",
     );
+  });
+
+  it("explica num grupo só a falha dos backends dele", () => {
+    const health = new BackendHealth([FIRST, SECOND]);
+    health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
+    health.markDown(SECOND, REFUSED);
+
+    expect(health.poolOf([SECOND]).describeOutage()).not.toContain("localhost:3000");
+  });
+
+  it("reconhece o backend pelo endereço, e não pelo objeto", () => {
+    const health = new BackendHealth([FIRST]);
+    health.markDown({ ...FIRST }, REFUSED);
+
+    expect(health.poolOf([{ ...FIRST }]).listAvailable()).toEqual([]);
   });
 
   it("avisa no log só quando o backend sai do rodízio, e não a cada falha seguinte", () => {
@@ -112,7 +128,7 @@ describe("BackendHealth", () => {
     it("avisa quando o backend cai e quando volta, já com o estado novo", () => {
       const health = new BackendHealth([FIRST, SECOND]);
       const seen: string[] = [];
-      health.watchTransitions((backend) => seen.push(`${backend.port}:${health.listAvailable().includes(backend) ? "up" : "down"}`));
+      health.watchTransitions((backend) => seen.push(`${backend.port}:${availableIn(health).includes(backend) ? "up" : "down"}`));
 
       health.markDown(SECOND, REFUSED);
       health.markUp(SECOND);

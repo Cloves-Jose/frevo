@@ -47,11 +47,11 @@ describe("parseCommandLine", () => {
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
-    expect(proxyOptionsOf(args).backends).toEqual([{ host: "localhost", port: 3000 }]);
+    expect(proxyOptionsOf(args).routes[0].backends).toEqual([{ host: "localhost", port: 3000 }]);
   });
 
   it("lê um backend de cada --target repetido, na ordem", () => {
-    expect(proxyOptionsOf(["--target", "3000", "--target", "localhost:3001"]).backends).toEqual([
+    expect(proxyOptionsOf(["--target", "3000", "--target", "localhost:3001"]).routes[0].backends).toEqual([
       { host: "localhost", port: 3000 },
       { host: "localhost", port: 3001 },
     ]);
@@ -68,11 +68,11 @@ describe("parseCommandLine", () => {
   });
 
   it("sem --balance, distribui em rodízio", () => {
-    expect(proxyOptionsOf(["--target", "3000"]).strategy).toBe("round-robin");
+    expect(proxyOptionsOf(["--target", "3000"]).routes[0].strategy).toBe("round-robin");
   });
 
   it("lê a estratégia de balanceamento do --balance", () => {
-    expect(proxyOptionsOf(["--target", "3000", "--balance", "least-connections"]).strategy).toBe("least-connections");
+    expect(proxyOptionsOf(["--target", "3000", "--balance", "least-connections"]).routes[0].strategy).toBe("least-connections");
   });
 
   it("sem --rate-limit, não limita as requisições", () => {

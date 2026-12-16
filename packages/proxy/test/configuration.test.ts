@@ -25,7 +25,7 @@ describe("describeConfiguration", () => {
       mode: FREVO_MODE.PROXY,
       limits: LIMITS,
       methods: METHODS,
-      proxy: { backends: ["localhost:3000"], strategy: "round-robin", timeouts: { connectMs: 5_000, responseMs: 30_000 }, chaos: {} },
+      proxy: { backends: ["localhost:3000"], routes: [{ prefix: "/", backends: ["localhost:3000"], strategy: "round-robin" }], timeouts: { connectMs: 5_000, responseMs: 30_000 }, chaos: {} },
     });
   });
 
@@ -34,11 +34,23 @@ describe("describeConfiguration", () => {
 
     expect(describeConfiguration(settingsOf(args)).proxy).toEqual({
       backends: ["localhost:3001", "localhost:3002"],
-      strategy: "least-connections",
+      routes: [{ prefix: "/", backends: ["localhost:3001", "localhost:3002"], strategy: "least-connections" }],
       strippedPrefix: "/api",
       rateLimit: { capacity: 600, refillPerSecond: 10 },
       timeouts: { connectMs: 5_000, responseMs: 120_000 },
       chaos: { latency: { latencyMs: 1_000, jitterMs: 0 } },
+    });
+  });
+
+  it("descreve cada rota, e uma vez só o backend que atende duas", () => {
+    const routes = { "/api": { targets: ["3000", "3001"] }, "/": { targets: ["3001"] } };
+
+    expect(describeConfiguration(resolved({ routes })).proxy).toMatchObject({
+      backends: ["localhost:3000", "localhost:3001"],
+      routes: [
+        { prefix: "/api", backends: ["localhost:3000", "localhost:3001"] },
+        { prefix: "/", backends: ["localhost:3001"] },
+      ],
     });
   });
 });

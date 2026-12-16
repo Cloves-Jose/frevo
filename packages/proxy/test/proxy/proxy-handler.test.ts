@@ -8,6 +8,7 @@ import { discardBody, type HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
+import { InFlightRequests } from "../../src/proxy/in-flight-requests.js";
 import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
@@ -38,6 +39,7 @@ import { expectOpenEndedBody, expectStreamedBody, readBodyStream } from "../supp
 import { converse, receiveUntilClosed, receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { availableIn, wholePoolOf } from "../support/backend-pool.js";
 
 // Dentro do prazo de resposta de SHORT_TIMEOUTS, mas depois de o cliente ter ido embora.
 const HEAD_DELAY_MS = 50;
@@ -228,17 +230,17 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
-    expect(health.listAvailable()).toEqual([]);
+    expect(availableIn(health)).toEqual([]);
   });
 
   it("conta o prazo de resposta a partir da conexão aberta, e não o de conexão", async () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", health), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
@@ -281,7 +283,7 @@ describe("createProxyHandler quando um backend não aceita a conexão", () => {
 
     await proxyHandler(settings)(GET_FROM_BROWSER, BROWSER);
 
-    expect(settings.health.listAvailable()).toEqual([{ host: LOCALHOST, port: backend.port }]);
+    expect(availableIn(settings.health)).toEqual([{ host: LOCALHOST, port: backend.port }]);
   });
 
   it("não repete a requisição num backend que já aceitou a conexão", async () => {

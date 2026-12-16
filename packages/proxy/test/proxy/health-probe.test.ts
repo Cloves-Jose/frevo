@@ -6,6 +6,7 @@ import { HealthProbes, type ProbeSettings } from "../../src/proxy/health-probe.j
 import { findUnusedPort, neverReply, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { availableIn, wholePoolOf } from "../support/backend-pool.js";
 
 // Curtos para que o teste não espere os 2 s de produção.
 const FAST_PROBES: ProbeSettings = { intervalMs: 30, timeoutMs: 15 };
@@ -35,7 +36,7 @@ describe("HealthProbes", () => {
 
     probes.start();
 
-    await vi.waitFor(() => expect(health.listAvailable()).toEqual([]));
+    await vi.waitFor(() => expect(availableIn(health)).toEqual([]));
   });
 
   it("explica o motivo com as dicas dos erros de conexão", async () => {
@@ -44,7 +45,7 @@ describe("HealthProbes", () => {
 
     probes.start();
 
-    await vi.waitFor(() => expect(health.describeOutage()).toContain("recusou a conexão. Confira se ele está rodando"));
+    await vi.waitFor(() => expect(wholePoolOf(health).describeOutage()).toContain("recusou a conexão. Confira se ele está rodando"));
   });
 
   it("traz de volta ao rodízio o backend que voltou a ouvir", async () => {
@@ -56,7 +57,7 @@ describe("HealthProbes", () => {
 
     probes.start();
 
-    await vi.waitFor(() => expect(health.listAvailable()).toEqual([address]));
+    await vi.waitFor(() => expect(availableIn(health)).toEqual([address]));
   });
 
   it("para de sondar depois do stop", async () => {
@@ -71,7 +72,7 @@ describe("HealthProbes", () => {
     health.markDown(address, refusedBecause("Marcado pelo teste"));
     await delay(SEVERAL_ROUNDS_MS);
 
-    expect(health.listAvailable()).toEqual([]);
+    expect(availableIn(health)).toEqual([]);
   });
 
   it("não envia nada ao backend sondado", async () => {

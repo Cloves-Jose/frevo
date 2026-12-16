@@ -1,15 +1,16 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
+import { InFlightRequests, type BackendLease } from "../../src/proxy/in-flight-requests.js";
 import {
   createLoadBalancer,
   parseBalancingStrategy,
-  type BackendLease,
   type BalancingStrategy,
   type LoadBalancer,
 } from "../../src/proxy/load-balancer.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { wholePoolOf } from "../support/backend-pool.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3000 };
 const SECOND: BackendAddress = { host: "localhost", port: 3001 };
@@ -18,6 +19,7 @@ const THIRD: BackendAddress = { host: "localhost", port: 3002 };
 interface BalancedBackends {
   balancer: LoadBalancer;
   health: BackendHealth;
+  inFlight: InFlightRequests;
 }
 
 describe("round-robin", () => {
@@ -75,25 +77,25 @@ describe("least-connections", () => {
 
 describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s contando as requisições em andamento", (strategy) => {
   it("conta o backend emprestado até ele ser devolvido", () => {
-    const { balancer } = balance(strategy, [FIRST, SECOND]);
+    const { balancer, inFlight } = balance(strategy, [FIRST, SECOND]);
     const [first] = holdBackends(balancer, 1);
-    const counted = balancer.countInFlight(FIRST);
+    const counted = inFlight.countOf(FIRST);
     first?.release();
 
-    expect([counted, balancer.countInFlight(FIRST)]).toEqual([1, 0]);
+    expect([counted, inFlight.countOf(FIRST)]).toEqual([1, 0]);
   });
 
   it("conta zero para um backend que nunca foi emprestado", () => {
-    expect(balance(strategy, [FIRST, SECOND]).balancer.countInFlight(SECOND)).toBe(0);
+    expect(balance(strategy, [FIRST, SECOND]).inFlight.countOf(SECOND)).toBe(0);
   });
 
   it("conta só uma vez o mesmo empréstimo devolvido duas vezes", () => {
-    const { balancer } = balance(strategy, [FIRST]);
+    const { balancer, inFlight } = balance(strategy, [FIRST]);
     const [first] = holdBackends(balancer, 2);
     first?.release();
     first?.release();
 
-    expect(balancer.countInFlight(FIRST)).toBe(1);
+    expect(inFlight.countOf(FIRST)).toBe(1);
   });
 });
 
@@ -122,7 +124,20 @@ describe.each<BalancingStrategy>(["round-robin", "least-connections"])("%s com u
     health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
     health.markDown(SECOND, refusedBecause("O backend em localhost:3001 recusou a conexão"));
 
-    expect(balancer.acquire()).toEqual({ ok: false, error: health.describeOutage() });
+    expect(balancer.acquire()).toEqual({ ok: false, error: wholePoolOf(health).describeOutage() });
+  });
+});
+
+describe("um backend em duas rotas", () => {
+  it("no least-connections, pesa também as requisições da outra rota", () => {
+    const health = new BackendHealth([FIRST, SECOND]);
+    const inFlight = new InFlightRequests();
+    const otherRoute = createLoadBalancer("round-robin", health.poolOf([{ ...FIRST }]), inFlight);
+    const balancer = createLoadBalancer("least-connections", wholePoolOf(health), inFlight);
+
+    acquire(otherRoute);
+
+    expect(acquire(balancer).backend).toEqual(SECOND);
   });
 });
 
@@ -145,7 +160,8 @@ describe("parseBalancingStrategy", () => {
 
 function balance(strategy: BalancingStrategy, backends: BackendList): BalancedBackends {
   const health = new BackendHealth(backends);
-  return { balancer: createLoadBalancer(strategy, health), health };
+  const inFlight = new InFlightRequests();
+  return { balancer: createLoadBalancer(strategy, wholePoolOf(health), inFlight), health, inFlight };
 }
 
 // Nos testes com backends de pé, o empréstimo nunca falha: uma falha aqui é erro do próprio teste.

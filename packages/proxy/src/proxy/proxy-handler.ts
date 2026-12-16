@@ -26,7 +26,8 @@ import {
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import { describeAttempt, reportGatewayError, reportRelayed, type ForwardingHistory } from "./forwarding-report.js";
-import type { BackendLease, LoadBalancer } from "./load-balancer.js";
+import type { BackendLease } from "./in-flight-requests.js";
+import type { LoadBalancer } from "./load-balancer.js";
 import type { PathRewrite } from "./path-rewrite.js";
 import { openTunnel } from "./tunnel.js";
 import {

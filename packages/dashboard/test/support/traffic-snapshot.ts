@@ -39,7 +39,7 @@ export function buildFailedExchange(id: string): FailedExchange {
 }
 
 export function buildBackend(address: string, overrides: Partial<BackendStatus> = {}): BackendStatus {
-  return { address, state: BACKEND_STATE.UP, since: STARTED_AT, inFlight: 0, ...overrides };
+  return { address, state: BACKEND_STATE.UP, since: STARTED_AT, inFlight: 0, routes: ["/"], ...overrides };
 }
 
 export function buildMetrics(requestsPerSecond = 0): MetricsSample {

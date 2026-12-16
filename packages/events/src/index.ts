@@ -6,6 +6,7 @@ export {
     type FrevoMode,
     type ProxyConfiguration,
     type RateLimitConfiguration,
+    type RouteConfiguration,
     type SizeLimits,
 } from "./configuration.js";
 export {

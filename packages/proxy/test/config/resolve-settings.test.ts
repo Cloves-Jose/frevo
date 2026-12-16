@@ -27,7 +27,25 @@ describe("resolveSettings", () => {
   it("os backends de uma fonte substituem os da outra, sem juntar as listas", () => {
     const settings = resolved({ targets: ["3000", "3001"] }, { targets: ["4000"] });
 
-    expect(settings.proxy?.backends).toEqual([{ host: "localhost", port: 4000 }]);
+    expect(settings.proxy?.routes[0].backends).toEqual([{ host: "localhost", port: 4000 }]);
+  });
+
+  it("o --target substitui todas as rotas do arquivo", () => {
+    const settings = resolved({ routes: { "/api": { targets: ["3000"] }, "/auth": { targets: ["3001"] } } }, { targets: ["4000"] });
+
+    expect(settings.proxy?.routes).toEqual([{ prefix: "/", backends: [{ host: "localhost", port: 4000 }], strategy: "round-robin" }]);
+  });
+
+  it("a estratégia da rota vale sobre a geral, que fica para as outras", () => {
+    const routes = { "/api": { targets: ["3000"], balance: "round-robin" }, "/": { targets: ["3001"] } };
+
+    const settings = resolved({ routes }, { balance: "least-connections" });
+
+    expect(settings.proxy?.routes.map(({ strategy }) => strategy)).toEqual(["round-robin", "least-connections"]);
+  });
+
+  it("recusa targets e routes na mesma fonte", () => {
+    expect(resolve({ targets: ["3000"], routes: { "/api": { targets: ["3001"] } } })).toEqual({ ok: false, error: expect.stringContaining("e não os dois") });
   });
 
   it.each<[string, OptionTexts]>([

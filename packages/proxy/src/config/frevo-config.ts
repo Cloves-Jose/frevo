@@ -7,6 +7,11 @@ import type { LogFormatName } from "../shared/log-formats.js";
 export interface FrevoOptions {
     /** Os backends, como "localhost:3000". Com mais de um, o frevo distribui as requisições. */
     targets?: readonly string[];
+    /**
+     * Um grupo de backends por começo de caminho, no lugar de targets, como { "/api": { targets: ["localhost:3000"] } }.
+     * Vence o prefixo mais longo, em qualquer ordem, e "/" recebe o resto.
+     */
+    routes?: Readonly<Record<string, FrevoRoute>>;
     /** O prefixo removido do caminho antes de encaminhar, como "/api". */
     stripPrefix?: string;
     /** Como distribuir entre os backends. Padrão: "round-robin". */
@@ -29,6 +34,13 @@ export interface FrevoOptions {
     logFormat?: LogFormatName;
     /** Padrão: "info". */
     logLevel?: LogLevel;
+}
+
+export interface FrevoRoute {
+    /** Os backends que atendem o prefixo, como "localhost:3000". */
+    targets: readonly string[];
+    /** Como distribuir entre eles. Padrão: o balance geral. */
+    balance?: BalancingStrategy;
 }
 
 export interface FrevoConfig extends FrevoOptions {
