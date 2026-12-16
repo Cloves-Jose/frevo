@@ -1,0 +1,24 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org). From 1.0.0 on, an incompatible change to the command line or to `frevo.config.ts` only comes in a new major version.
+
+## [Unreleased]
+
+What will be version 1.0.0, the first one published.
+
+### Added
+
+- **Reverse proxy** over raw TCP sockets, with no runtime dependencies: HTTP/1.1 with persistent connections, pipelining and chunked encoding, responses streamed with backpressure, Server-Sent Events and WebSocket.
+- **Load balancing** between several `--target`s, by round-robin or least-connections (`--balance`), with health checks and a retry on the next backend when the connection never opened.
+- **Identifiable errors:** `Proxy-Status` (RFC 9209) on every forwarded response, and a text explaining each error.
+- **Limits:** response and connection timeouts (`--timeout`, `connectTimeout`), body size (`maxBody`) and requests per client (`--rate-limit`).
+- **Paths:** `--strip-prefix`, and `rewriteTo` per route, which also fixes `Location` and the `Path` of cookies.
+- **Forwarding fields:** `X-Forwarded-For`, `-Proto`, `-Host` and `-Prefix`, and `X-Request-Id`.
+- **Chaos:** latency, jitter, errors, dropped connections and truncated bodies (`--chaos`), with the ready-made `unstable-backend` scenario.
+- **Dashboard** on port 8081, with an overview, live traffic with filters, and the detail of each exchange: the timeline, the headers on both hops and the explanation of failures and CORS blocks. Its data is also available as JSON, Server-Sent Events and JSON Lines.
+- **`frevo.config.ts`** with routes and profiles.
+- **Structured logs** correlated by `X-Request-Id`, as text or JSON Lines (`--log-format`, `--log-level`).
+- **Graceful shutdown** on Ctrl+C and `SIGTERM`.
+- **Docker image** for amd64 and arm64.
+
+[Unreleased]: https://github.com/Cloves-Jose/frevo/commits/main
