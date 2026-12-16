@@ -8,7 +8,7 @@ export const FREVO_MODE = {
 
 export type FrevoMode = (typeof FREVO_MODE)[keyof typeof FREVO_MODE];
 
-// Fixos na v1; configuráveis com o frevo.config.ts.
+// O da cabeça é fixo; o do corpo vem do maxBody do frevo.config.ts.
 export interface SizeLimits {
     requestHeadBytes: number;
     requestBodyBytes: number;
@@ -39,7 +39,7 @@ export interface ProxyConfiguration {
     chaos: ChaosConfiguration;
 }
 
-// A configuração ativa, só para leitura: o que a linha de comando escolheu, com os padrões no que ela não disse.
+// A configuração ativa, só para leitura: o que a linha de comando e o frevo.config.ts escolheram, com os padrões no resto.
 export interface DashboardConfiguration {
     mode: FrevoMode;
     limits: SizeLimits;

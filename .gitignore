@@ -2,6 +2,8 @@ node_modules/
 dist/
 # o build do painel, que o npm run build grava dentro do pacote do proxy
 packages/proxy/dashboard-ui/
+# a configuração de quem usa o frevo a partir do repositório
+packages/proxy/frevo.config.*
 coverage/
 *.log
 .env

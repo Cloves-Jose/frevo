@@ -1,21 +1,24 @@
 import { FREVO_MODE, type DashboardConfiguration, type ProxyConfiguration, type SizeLimits } from "@frevo/events";
-import type { ProxyOptions } from "./cli.js";
+import type { FrevoSettings, ProxyOptions } from "./config/resolve-settings.js";
 import { SUPPORTED_METHODS } from "./http/constants.js";
-import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "./http/limits.js";
+import { MAX_HEAD_BYTES } from "./http/limits.js";
 import { serializeAuthority } from "./proxy/backend-address.js";
-import { DEFAULT_BACKEND_TIMEOUTS } from "./proxy/backend-exchange.js";
 import { optionalField } from "./shared/optional-field.js";
 
-// Fixos na v1: valem para os dois modos.
-const SIZE_LIMITS: SizeLimits = { requestHeadBytes: MAX_HEAD_BYTES, requestBodyBytes: MAX_BODY_BYTES };
-
-// A configuração ativa, como o painel a mostra: o que a linha de comando escolheu, com os padrões no resto.
-export function describeApplicationConfiguration(): DashboardConfiguration {
-    return { mode: FREVO_MODE.APPLICATION, limits: SIZE_LIMITS, methods: SUPPORTED_METHODS };
+// A configuração ativa, como o painel a mostra: o que a linha de comando e o frevo.config.ts escolheram, com os padrões
+// no resto.
+export function describeConfiguration({ proxy, maxBodyBytes }: FrevoSettings): DashboardConfiguration {
+    return {
+        mode: proxy === undefined ? FREVO_MODE.APPLICATION : FREVO_MODE.PROXY,
+        limits: describeLimits(maxBodyBytes),
+        methods: SUPPORTED_METHODS,
+        ...optionalField("proxy", proxy && describeProxy(proxy)),
+    };
 }
 
-export function describeProxyConfiguration(proxy: ProxyOptions): DashboardConfiguration {
-    return { mode: FREVO_MODE.PROXY, limits: SIZE_LIMITS, methods: SUPPORTED_METHODS, proxy: describeProxy(proxy) };
+// O da cabeça é fixo: 16 KiB já é o padrão do Node.
+function describeLimits(maxBodyBytes: number): SizeLimits {
+    return { requestHeadBytes: MAX_HEAD_BYTES, requestBodyBytes: maxBodyBytes };
 }
 
 function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
@@ -24,8 +27,7 @@ function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
         strategy: proxy.strategy,
         ...optionalField("strippedPrefix", proxy.rewritePath.strippedPrefix),
         ...optionalField("rateLimit", proxy.limitRate.limit),
-        // O prazo de conexão é fixo na v1; o de resposta vem do --timeout.
-        timeouts: { connectMs: DEFAULT_BACKEND_TIMEOUTS.connectMs, responseMs: proxy.responseTimeoutMs },
+        timeouts: proxy.timeouts,
         chaos: proxy.chaos,
     };
 }

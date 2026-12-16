@@ -1,28 +1,27 @@
 import { FREVO_MODE } from "@frevo/events";
 import { describe, expect, it } from "vitest";
-import { parseCommandLine, type ProxyOptions } from "../src/cli.js";
-import { describeApplicationConfiguration, describeProxyConfiguration } from "../src/configuration.js";
+import { describeConfiguration } from "../src/configuration.js";
+import { resolved, settingsOf } from "./support/settings.js";
 
 const LIMITS = { requestHeadBytes: 16 * 1024, requestBodyBytes: 1024 * 1024 };
 const METHODS = ["GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"];
 
-function proxyOptionsOf(args: string[]): ProxyOptions {
-  const commandLine = parseCommandLine(args);
-  if (!commandLine.ok || commandLine.value.proxy === undefined) {
-    throw new Error("Esperava opções de proxy");
-  }
-  return commandLine.value.proxy;
-}
-
-describe("describeApplicationConfiguration", () => {
+describe("describeConfiguration", () => {
   it("descreve o modo das rotas da aplicação, só com os limites de tamanho e os métodos aceitos", () => {
-    expect(describeApplicationConfiguration()).toEqual({ mode: FREVO_MODE.APPLICATION, limits: LIMITS, methods: METHODS });
+    expect(describeConfiguration(settingsOf([]))).toEqual({ mode: FREVO_MODE.APPLICATION, limits: LIMITS, methods: METHODS });
   });
-});
 
-describe("describeProxyConfiguration", () => {
+  it("descreve o limite do corpo e o prazo de conexão do arquivo", () => {
+    const settings = resolved({ targets: ["3000"], maxBody: "10mb", connectTimeout: "1s" });
+
+    expect(describeConfiguration(settings)).toMatchObject({
+      limits: { requestBodyBytes: 10 * 1024 * 1024 },
+      proxy: { timeouts: { connectMs: 1_000 } },
+    });
+  });
+
   it("descreve os padrões quando a linha de comando só dá o backend", () => {
-    expect(describeProxyConfiguration(proxyOptionsOf(["--target", "3000"]))).toEqual({
+    expect(describeConfiguration(settingsOf(["--target", "3000"]))).toEqual({
       mode: FREVO_MODE.PROXY,
       limits: LIMITS,
       methods: METHODS,
@@ -33,7 +32,7 @@ describe("describeProxyConfiguration", () => {
   it("descreve o que a linha de comando escolheu", () => {
     const args = ["--target", "3001", "--target", "3002", "--balance", "least-connections", "--strip-prefix", "/api/", "--rate-limit", "600/m", "--timeout", "2m", "--chaos", "latency=1s"];
 
-    expect(describeProxyConfiguration(proxyOptionsOf(args)).proxy).toEqual({
+    expect(describeConfiguration(settingsOf(args)).proxy).toEqual({
       backends: ["localhost:3001", "localhost:3002"],
       strategy: "least-connections",
       strippedPrefix: "/api",
