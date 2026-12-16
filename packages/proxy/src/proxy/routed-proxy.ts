@@ -7,11 +7,13 @@ import { STATUS_CODE } from "../http/status.js";
 import type { Logger } from "../shared/logger.js";
 import type { InFlightRequests } from "./in-flight-requests.js";
 import { createLoadBalancer } from "./load-balancer.js";
+import { createPathReplacer } from "./path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "./proxy-handler.js";
 import { serializeGeneratedStatus } from "./proxy-status.js";
+import { restoreResponsePaths } from "./response-paths.js";
 import { matchesPrefix, sortBySpecificity, type ProxyRoute, type RouteList } from "./route.js";
 
-// O que todas as rotas têm em comum; só o balanceador é de cada uma.
+// O que todas as rotas têm em comum. O balanceador é de cada uma, e a reescrita do caminho, da rota que tem rewriteTo.
 export interface SharedProxySettings extends Omit<ProxySettings, "balancer"> {
     inFlight: InFlightRequests;
 }
@@ -39,9 +41,18 @@ export function createRoutedProxy(routes: RouteList, settings: SharedProxySettin
     };
 }
 
-function createRouteHandler({ prefix, backends, strategy }: ProxyRoute, { inFlight, ...settings }: SharedProxySettings): RouteHandler {
-    const balancer = createLoadBalancer(strategy, settings.health.poolOf(backends), inFlight);
-    return { prefix, handle: createProxyHandler({ ...settings, balancer }) };
+function createRouteHandler(route: ProxyRoute, { inFlight, ...settings }: SharedProxySettings): RouteHandler {
+    const balancer = createLoadBalancer(route.strategy, settings.health.poolOf(route.backends), inFlight);
+    return { prefix: route.prefix, handle: createRewritingHandler(route, { ...settings, balancer }) };
+}
+
+// Ida e volta juntas: o caminho trocado na requisição é desfeito na resposta.
+function createRewritingHandler({ prefix, rewriteTo }: ProxyRoute, settings: ProxySettings): RequestHandler {
+    if (rewriteTo === undefined) {
+        return createProxyHandler(settings);
+    }
+    const mapping = { from: prefix, to: rewriteTo };
+    return restoreResponsePaths(createProxyHandler({ ...settings, rewritePath: createPathReplacer(mapping) }), mapping);
 }
 
 function createNoRouteHandler(routes: RouteList, logger: Logger): RequestHandler {

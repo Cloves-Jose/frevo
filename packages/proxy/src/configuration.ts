@@ -33,6 +33,6 @@ function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
     };
 }
 
-function describeRoute({ prefix, backends, strategy }: ProxyRoute): RouteConfiguration {
-    return { prefix, backends: backends.map(serializeAuthority), strategy };
+function describeRoute({ prefix, backends, strategy, rewriteTo }: ProxyRoute): RouteConfiguration {
+    return { prefix, backends: backends.map(serializeAuthority), strategy, ...optionalField("rewriteTo", rewriteTo) };
 }

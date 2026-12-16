@@ -41,6 +41,11 @@ export interface FrevoRoute {
     targets: readonly string[];
     /** Como distribuir entre eles. Padrão: o balance geral. */
     balance?: BalancingStrategy;
+    /**
+     * O que o backend recebe no lugar do prefixo: em "/api", "/v1" leva /api/users a /v1/users, e "/" só remove o /api.
+     * O Location e o Path dos cookies são desfeitos na resposta. Vale sobre o stripPrefix geral.
+     */
+    rewriteTo?: string;
 }
 
 export interface FrevoConfig extends FrevoOptions {

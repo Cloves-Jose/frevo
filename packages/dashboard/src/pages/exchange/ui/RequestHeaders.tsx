@@ -65,7 +65,7 @@ function RewrittenTarget({ request }: Readonly<{ request: RecordedRequest }>) {
     if (rewritten === undefined) return null;
     return (
         <p className="pb-3 text-body-sm text-ink-muted">
-            O backend recebeu o caminho sem o prefixo: <code className="text-code break-all text-ink">{rewritten}</code>
+            O backend recebeu o caminho reescrito: <code className="text-code break-all text-ink">{rewritten}</code>
         </p>
     );
 }
