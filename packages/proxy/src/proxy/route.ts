@@ -2,6 +2,7 @@ import { isNonEmpty, type NonEmptyArray } from "../shared/non-empty-array.js";
 import { succeed, type Result } from "../shared/result.js";
 import { serializeAuthority, type BackendAddress, type BackendList } from "./backend-address.js";
 import type { BalancingStrategy } from "./load-balancer.js";
+import { ROOT_PREFIX } from "./path-mapping.js";
 import { parsePathPrefix, startsWithPrefix } from "./path-prefix.js";
 
 // Um grupo de backends e o começo de caminho que ele atende.
@@ -9,12 +10,11 @@ export interface ProxyRoute {
     prefix: string;
     backends: BackendList;
     strategy: BalancingStrategy;
+    // O que o backend recebe no lugar do prefixo; ausente quando o caminho segue como o cliente pediu.
+    rewriteTo?: string;
 }
 
 export type RouteList = NonEmptyArray<ProxyRoute>;
-
-// Atende qualquer caminho que as outras rotas não atenderem. É a rota única de quem só usa o --target.
-export const ROOT_PREFIX = "/";
 
 export function parseRoutePrefix(text: string): Result<string, string> {
     return text === ROOT_PREFIX ? succeed(ROOT_PREFIX) : parsePathPrefix(text);
@@ -25,7 +25,7 @@ export function sortBySpecificity(routes: RouteList): ProxyRoute[] {
     return [...routes].sort((one, other) => other.prefix.length - one.prefix.length);
 }
 
-// A raiz vale também para um alvo que não começa com "/", como o do "OPTIONS *".
+// A raiz recebe o que as outras rotas não atenderem, e é a rota única de quem só usa o --target. Vale também para um alvo que não começa com "/", como o do "OPTIONS *".
 export function matchesPrefix(target: string, prefix: string): boolean {
     return prefix === ROOT_PREFIX || startsWithPrefix(target, prefix);
 }

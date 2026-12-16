@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OutgoingRequest } from "../../src/http/outgoing-request.js";
-import { createPrefixStripper, KEEP_PATH } from "../../src/proxy/path-rewrite.js";
+import { createPathReplacer, createPrefixStripper, KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { stripperOf } from "../support/path-rewrite.js";
 
 describe("KEEP_PATH", () => {
@@ -69,6 +69,27 @@ describe("createPrefixStripper", () => {
     { scenario: "com espaço", text: "/minha api" },
   ])("recusa um prefixo $scenario", ({ text }) => {
     expect(createPrefixStripper(text)).toMatchObject({ ok: false, error: expect.stringContaining("Use um caminho como /api") });
+  });
+});
+
+describe("createPathReplacer", () => {
+  it.each([
+    { from: "/api", to: "/v1", target: "/api/users?page=2", expected: "/v1/users?page=2" },
+    { from: "/api", to: "/v1", target: "/api", expected: "/v1" },
+    { from: "/api", to: "/", target: "/api/users", expected: "/users" },
+    { from: "/", to: "/v1", target: "/users", expected: "/v1/users" },
+    { from: "/", to: "/v1", target: "/", expected: "/v1/" },
+    { from: "/", to: "/v1", target: "*", expected: "*" },
+  ])("com $from → $to, reescreve $target como $expected", ({ from, to, target, expected }) => {
+    expect(createPathReplacer({ from, to })(requestTo(target)).target).toBe(expected);
+  });
+
+  it("anuncia o prefixo ao backend quando só o remove", () => {
+    expect(createPathReplacer({ from: "/api", to: "/" })(requestTo("/api/users")).headers.get("x-forwarded-prefix")).toBe("/api");
+  });
+
+  it("não anuncia o prefixo quando põe outro no lugar", () => {
+    expect(createPathReplacer({ from: "/api", to: "/v1" })(requestTo("/api/users")).headers.has("x-forwarded-prefix")).toBe(false);
   });
 });
 

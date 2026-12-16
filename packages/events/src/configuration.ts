@@ -32,6 +32,8 @@ export interface RouteConfiguration {
     prefix: string;
     backends: readonly string[];
     strategy: string;
+    // O que o backend recebe no lugar do prefixo; ausente quando o caminho segue como o cliente pediu.
+    rewriteTo?: string;
 }
 
 export interface ProxyConfiguration {

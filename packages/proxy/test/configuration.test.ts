@@ -43,12 +43,12 @@ describe("describeConfiguration", () => {
   });
 
   it("descreve cada rota, e uma vez só o backend que atende duas", () => {
-    const routes = { "/api": { targets: ["3000", "3001"] }, "/": { targets: ["3001"] } };
+    const routes = { "/api": { targets: ["3000", "3001"], rewriteTo: "/v1/" }, "/": { targets: ["3001"] } };
 
     expect(describeConfiguration(resolved({ routes })).proxy).toMatchObject({
       backends: ["localhost:3000", "localhost:3001"],
       routes: [
-        { prefix: "/api", backends: ["localhost:3000", "localhost:3001"] },
+        { prefix: "/api", backends: ["localhost:3000", "localhost:3001"], rewriteTo: "/v1" },
         { prefix: "/", backends: ["localhost:3001"] },
       ],
     });

@@ -82,6 +82,24 @@ describe("createRoutedProxy", () => {
   });
 });
 
+describe("createRoutedProxy com a rota reescrita", () => {
+  it("troca o prefixo na requisição e o desfaz no Location e nos cookies da resposta", async () => {
+    await api.close();
+    api = await startFakeBackend(replyWith(rawResponse(["HTTP/1.1 302 Found", "Location: /v1/login", "Set-Cookie: a=1; Path=/v1", "Set-Cookie: b=2; Path=/", "Content-Length: 0"])));
+
+    const { headers } = await request([{ ...routeTo("/api", api.port), rewriteTo: "/v1" }], "/api/me");
+
+    expect(targetsReceivedBy(api)).toEqual(["/v1/me"]);
+    expect([headers?.get("location"), headers?.get("set-cookie")]).toEqual([["/api/login"], ["a=1; Path=/api", "b=2; Path=/"]]);
+  });
+
+  it("não muda o caminho das outras rotas", async () => {
+    await request([{ ...routeTo("/api", api.port), rewriteTo: "/v1" }, routeTo("/", web.port)], "/users");
+
+    expect(targetsReceivedBy(web)).toEqual(["/users"]);
+  });
+});
+
 describe("createRoutedProxy sem uma rota para o caminho", () => {
   it("responde 404 dizendo quais rotas existem", async () => {
     const response = await request([routeTo("/api", api.port), routeTo("/auth", web.port)], "/users");

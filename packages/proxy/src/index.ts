@@ -14,8 +14,9 @@ import { BackendBoard } from "./proxy/backend-board.js";
 import { BackendHealth } from "./proxy/backend-health.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { InFlightRequests } from "./proxy/in-flight-requests.js";
+import { ROOT_PREFIX } from "./proxy/path-mapping.js";
 import { markRefusalsAsProxy } from "./proxy/proxy-status.js";
-import { listBackends, ROOT_PREFIX, type ProxyRoute } from "./proxy/route.js";
+import { listBackends, type ProxyRoute } from "./proxy/route.js";
 import { createRoutedProxy } from "./proxy/routed-proxy.js";
 import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
@@ -112,11 +113,12 @@ function announceProxy({ routes, chaos }: ProxyOptions, logger: Logger): void {
     warnAboutChaos(chaos, logger);
 }
 
-// "Encaminhando para http://localhost:3000 (round-robin)"; com rotas, "Encaminhando /api para ...".
-function describeRoute({ prefix, backends, strategy }: ProxyRoute): string {
+// "Encaminhando para http://localhost:3000 (round-robin)"; com rotas, "Encaminhando /api para ..., como /v1 (round-robin)".
+function describeRoute({ prefix, backends, strategy, rewriteTo }: ProxyRoute): string {
     const origin = prefix === ROOT_PREFIX ? "Encaminhando" : `Encaminhando ${prefix}`;
     const addresses = backends.map((backend) => `http://${serializeAuthority(backend)}`);
-    return `${origin} para ${addresses.join(", ")} (${strategy})`;
+    const rewrite = rewriteTo === undefined ? "" : `, como ${rewriteTo}`;
+    return `${origin} para ${addresses.join(", ")}${rewrite} (${strategy})`;
 }
 
 // Um aviso, e não uma informação: o chaos esquecido ligado parece um problema do backend.

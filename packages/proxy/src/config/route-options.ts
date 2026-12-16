@@ -1,6 +1,7 @@
 import { parseBackendAddress, type BackendList } from "../proxy/backend-address.js";
 import { parseBalancingStrategy, type BalancingStrategy } from "../proxy/load-balancer.js";
-import { parseRoutePrefix, ROOT_PREFIX } from "../proxy/route.js";
+import { ROOT_PREFIX } from "../proxy/path-mapping.js";
+import { parseRoutePrefix } from "../proxy/route.js";
 import { isNonEmpty, type NonEmptyArray } from "../shared/non-empty-array.js";
 import { optionalField } from "../shared/optional-field.js";
 import { combineNamedResults, combineResults, fail, succeed, type Result } from "../shared/result.js";
@@ -10,6 +11,7 @@ import { isFields, readFields, readText, readTextList } from "./content-shapes.j
 export interface RouteTexts {
     targets?: readonly string[];
     balance?: string;
+    rewriteTo?: string;
 }
 export type RoutesTexts = Readonly<Record<string, RouteTexts>>;
 
@@ -18,10 +20,11 @@ export interface RouteOptions {
     prefix: string;
     backends: BackendList;
     strategy?: BalancingStrategy;
+    rewriteTo?: string;
 }
 export type RouteOptionsList = NonEmptyArray<RouteOptions>;
 
-const ROUTE_READERS = { targets: readTextList, balance: readText };
+const ROUTE_READERS = { targets: readTextList, balance: readText, rewriteTo: readText };
 const ROUTE_EXAMPLE = '{ targets: ["localhost:3000"] }';
 
 // O formato do arquivo, conferido em execução: um objeto com uma rota em cada prefixo.
@@ -50,18 +53,19 @@ export function parseRoutes(texts: RoutesTexts): Result<RouteOptionsList, string
     return routes.ok ? checkRoutes(routes.value) : routes;
 }
 
-function parseRoute(prefix: string, { targets = [], balance }: RouteTexts): Result<RouteOptions, string> {
+function parseRoute(prefix: string, { targets = [], balance, rewriteTo }: RouteTexts): Result<RouteOptions, string> {
     const route = combineNamedResults({
         prefix: parseRoutePrefix(prefix),
         backends: labelError("targets", parseBackends(targets)),
-        strategy: labelError("balance", parseOwnStrategy(balance)),
+        strategy: labelError("balance", parseIfGiven(balance, parseBalancingStrategy)),
+        rewriteTo: labelError("rewriteTo", parseIfGiven(rewriteTo, parseRoutePrefix)),
     });
     if (!route.ok) {
         return fail(describeInRoute(prefix, route.error));
     }
 
-    const { strategy, ...required } = route.value;
-    return succeed({ ...required, ...optionalField("strategy", strategy) });
+    const { strategy, rewriteTo: replacement, ...required } = route.value;
+    return succeed({ ...required, ...optionalField("strategy", strategy), ...optionalField("rewriteTo", replacement) });
 }
 
 function parseBackends(texts: readonly string[]): Result<BackendList, string> {
@@ -73,8 +77,8 @@ function parseBackends(texts: readonly string[]): Result<BackendList, string> {
     return isNonEmpty(backends.value) ? succeed(backends.value) : fail("Informe pelo menos um backend, como localhost:3000");
 }
 
-function parseOwnStrategy(text: string | undefined): Result<BalancingStrategy | undefined, string> {
-    return text === undefined ? succeed(undefined) : parseBalancingStrategy(text);
+function parseIfGiven<Value>(text: string | undefined, parse: (text: string) => Result<Value, string>): Result<Value | undefined, string> {
+    return text === undefined ? succeed(undefined) : parse(text);
 }
 
 // "/api" e "/api/" são chaves diferentes no objeto, mas a mesma rota: uma das duas nunca receberia nada.
