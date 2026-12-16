@@ -104,7 +104,22 @@ Para ver como o seu cliente reage a uma resposta lenta (se tem timeout, se mostr
 npm run dev -- --target localhost:3000 --chaos latency=200ms,jitter=50ms
 ```
 
-O atraso nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms`, e o log e o painel separam a latência simulada do tempo do backend. Num WebSocket ou num stream, só a abertura atrasa. Para limitar a banda ou simular uma rede ruim em detalhe, use o DevTools do navegador ou o [Toxiproxy](https://github.com/Shopify/toxiproxy).
+Para ver como ele reage a falhas (se tenta de novo, se mostra um erro claro), use o cenário pronto ou escolha a chance de cada uma:
+
+```bash
+npm run dev -- --target localhost:3000 --chaos unstable-backend     # de 100 a 500 ms de espera, e 20% das respostas falham
+npm run dev -- --target localhost:3000 --chaos error=10%,drop=5%,cut=5%
+```
+
+| Falha | O que o cliente recebe |
+|---|---|
+| `error` | um `500` no lugar da resposta do backend |
+| `drop` | um `502`, como se o backend tivesse derrubado a conexão |
+| `cut` | o status de sucesso e só uma parte do corpo, com a conexão derrubada no meio |
+
+A falha acontece **depois** de o backend atender a requisição: um `POST` que falhou aqui pode ter sido gravado, como em produção. É o jeito de descobrir se uma nova tentativa do cliente grava duas vezes.
+
+O chaos nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms, fault=drop`, e o log e o painel dizem o que foi simulado e separam a latência do tempo do backend. Num WebSocket ou num stream, só a abertura atrasa, e um WebSocket não sofre falhas. Para limitar a banda ou simular uma rede ruim em detalhe, use o DevTools do navegador ou o [Toxiproxy](https://github.com/Shopify/toxiproxy).
 
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
@@ -205,7 +220,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 
 **Fase 4 — Paridade com produção**
 - [x] Chaos, latência e jitter com `--chaos`, identificados na resposta, no log e no painel
-- [ ] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
+- [x] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
 - [ ] Múltiplas instâncias do backend e simulação de deploy (reinício com requisições em andamento)
 - [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "backend instável")
   - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
