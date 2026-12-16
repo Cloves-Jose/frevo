@@ -15,6 +15,10 @@ export const OPTION_FLAGS = {
     logLevel: "log-level",
 } as const satisfies Partial<Record<OptionName, string>>;
 
+// As que só a linha de comando tem: dizem onde ler as outras.
+export const CONFIG_FLAG = "config";
+export const PROFILE_FLAG = "profile";
+
 const FLAGS: Readonly<Partial<Record<OptionName, string>>> = OPTION_FLAGS;
 
 // "--rate-limit", ou o nome do arquivo quando a opção só existe nele.

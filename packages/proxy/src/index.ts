@@ -1,6 +1,8 @@
+#!/usr/bin/env node
 import { RESPONSE_ORIGIN } from "@frevo/events";
 import { applyChaos } from "./chaos/apply-chaos.js";
 import { NO_CHAOS, type ChaosSettings } from "./chaos/chaos-settings.js";
+import { answerInformationRequest } from "./cli-information.js";
 import type { ProxyOptions } from "./config/resolve-settings.js";
 import { describeConfiguration } from "./configuration.js";
 import { NO_BACKENDS, type BackendSource } from "./dashboard/dashboard-sources.js";
@@ -29,9 +31,11 @@ import { recordTraffic } from "./traffic/traffic-recording.js";
 import { AccessLog } from "./traffic/access-log.js";
 import { recordToAll, trafficSettingsFor, type TrafficOutput } from "./traffic/traffic-settings.js";
 
+const SUCCESS_EXIT_CODE = 0;
 const FAILURE_EXIT_CODE = 1;
 const FIRST_USER_ARGUMENT = 2;
 const PORT_IN_USE_CODE = "EADDRINUSE";
+const APPLICATION_MODE_HINT = "Sem backend, o frevo atende só as próprias rotas de exemplo. Para encaminhar: --target localhost:3000";
 
 // O que muda entre os dois modos: quem atende, como a conexão responde às próprias recusas e de onde vêm os backends.
 interface ServingMode {
@@ -40,7 +44,12 @@ interface ServingMode {
     backends: BackendSource;
 }
 
-const startup = await readStartup(process.argv.slice(FIRST_USER_ARGUMENT), process.cwd());
+const userArguments = process.argv.slice(FIRST_USER_ARGUMENT);
+const information = answerInformationRequest(userArguments);
+if (information !== undefined) {
+    exitWithInformation(information);
+}
+const startup = await readStartup(userArguments, process.cwd());
 if (!startup.ok) {
     exitWithError(startup.error);
 }
@@ -74,6 +83,7 @@ function chooseMode(proxy: ProxyOptions | undefined, output: TrafficOutput): Ser
 
 // As respostas e as recusas registradas com as mesmas configurações: os ids das trocas vêm de uma sequência só.
 function serveApplication(output: TrafficOutput): ServingMode {
+    output.logger.info(APPLICATION_MODE_HINT);
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.APPLICATION);
     return {
         handle: recordTraffic(route, traffic),
@@ -140,6 +150,11 @@ function describeParameters(parameters: Readonly<Record<string, number>>): strin
 function describeListenFailure(error: NodeJS.ErrnoException, port: number): string {
     const cause = error.code === PORT_IN_USE_CODE ? "ela já está em uso" : error.message;
     return `O frevo não conseguiu abrir a porta ${port}: ${cause}. Escolha outra com --port`;
+}
+
+function exitWithInformation(information: string): never {
+    console.log(information);
+    process.exit(SUCCESS_EXIT_CODE);
 }
 
 function exitWithError(message: string): never {

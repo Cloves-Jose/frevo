@@ -1,12 +1,10 @@
 import { parseArgs } from "node:util";
 import type { ConfigChoice } from "./config/config-file.js";
-import { nameForPeople, OPTION_FLAGS } from "./config/option-flags.js";
+import { CONFIG_FLAG, nameForPeople, OPTION_FLAGS, PROFILE_FLAG } from "./config/option-flags.js";
 import { parseOptions, TARGETS, type OptionTexts, type ParsedOptions } from "./config/options.js";
 import { optionalField } from "./shared/optional-field.js";
 import { fail, succeed, type Result } from "./shared/result.js";
 
-const CONFIG_FLAG = "config";
-const PROFILE_FLAG = "profile";
 const KNOWN_FLAGS: readonly string[] = [...Object.values(OPTION_FLAGS), CONFIG_FLAG, PROFILE_FLAG];
 // No modo estrito, o parseArgs lança uma exceção em inglês, com stack trace, para qualquer argumento fora do
 // esperado. Sem ele, opções desconhecidas e argumentos soltos chegam como tokens e são recusados com uma mensagem de uso.
@@ -22,7 +20,7 @@ const USAGE =
     "[--rate-limit <requisições>/s|m] [--timeout <duração>] [--chaos unstable-backend|<parâmetros>]] " +
     "[--port <porta>] [--dashboard-port <porta>] [--config <arquivo>] [--profile <perfil>] " +
     "[--log-format text|json] [--log-level debug|info|warn|error], " +
-    "por exemplo: frevo --target localhost:3000 --target localhost:3001 --strip-prefix /api";
+    "por exemplo: frevo --target localhost:3000 --target localhost:3001 --strip-prefix /api. Todas as opções, explicadas: frevo --help";
 
 // As opções ditas na linha de comando, que valem sobre as do frevo.config.ts, e a escolha do arquivo e do perfil.
 export interface CommandLine {
