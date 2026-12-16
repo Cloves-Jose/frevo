@@ -200,9 +200,28 @@ export default {
 
 - Vence o prefixo mais longo, em qualquer ordem: com `/api` e `/api/admin`, `/api/admin/users` vai para a segunda. `/apis` não é `/api`.
 - A rota `"/"` recebe o resto. Sem ela, um caminho que nenhuma rota atende recebe `404` do frevo, com a lista das que existem.
-- O caminho segue inteiro para o backend. O `stripPrefix`, se usado, vale para todas as rotas.
+- O caminho segue inteiro para o backend. Para trocá-lo, use o `rewriteTo` da rota, descrito abaixo. O `stripPrefix` geral vale para as rotas sem `rewriteTo`.
 - O `balance` de uma rota vale sobre o geral. O limite de requisições, o chaos e os prazos valem para todas.
 - Um `--target` na linha de comando substitui todas as rotas do arquivo.
+
+#### Caminho diferente no backend
+
+Quando o backend não conhece o prefixo da rota, o `rewriteTo` diz o que ele recebe no lugar:
+
+```ts
+routes: {
+  "/api": { targets: ["localhost:3000"], rewriteTo: "/v1" }, // /api/users chega como /v1/users
+  "/auth": { targets: ["localhost:4000"], rewriteTo: "/" },  // /auth/login chega como /login
+},
+```
+
+Na resposta, o frevo desfaz a troca, para o navegador continuar na rota:
+
+- **`Location`:** um redirecionamento para `/v1/login` chega ao navegador como `/api/login`, e o que aponta para o endereço do próprio backend vira só o caminho. Os que vão para outro site não mudam.
+- **`Path` dos cookies:** `Path=/v1` vira `Path=/api`. `Path=/` não muda, porque já vale para todas as rotas.
+- **Corpo:** não é reescrito. Um link absoluto no HTML ou no JSON continua com o caminho do backend.
+
+O `--strip-prefix` só muda a requisição: a resposta segue como o backend a enviou, e um redirecionamento sem o prefixo quebra aqui como quebraria em produção, atrás de um proxy que não o corrige.
 
 #### Detalhes do arquivo
 
@@ -315,7 +334,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Encerramento ordenado do frevo (Ctrl+C e `docker stop`), sem interromper as requisições em andamento
 - [x] Configuração como código (opcional): `frevo.config.ts` com perfis, portas, limite do corpo e prazo de conexão
 - [x] Rotas no `frevo.config.ts`: um grupo de backends para cada prefixo (ex.: `/api` na 3000 e `/` na 5173)
-  - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
+  - [x] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**
 - [ ] Benchmarks comparando com o Nginx, publicados neste README
