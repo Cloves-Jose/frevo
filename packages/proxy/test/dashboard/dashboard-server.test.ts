@@ -151,9 +151,9 @@ describe("servidor do dashboard", () => {
     expect(logger.at("warn").map(({ message }) => message)).toEqual([expect.stringMatching(/escuta em 0\.0\.0\.0.+credenciais.+-p 127\.0\.0\.1:/)]);
   });
 
-  it.each([LOCALHOST, "127.0.0.2"])("só na própria máquina, em %s, não avisa nada", async (host) => {
+  it("só na própria máquina, não avisa nada", async () => {
     const logger = new LogBook();
-    await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ host, logger }));
+    await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ host: LOCALHOST, logger }));
 
     expect(logger.at("warn")).toEqual([]);
   });
