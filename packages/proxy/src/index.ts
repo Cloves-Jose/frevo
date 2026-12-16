@@ -1,6 +1,6 @@
 import { RESPONSE_ORIGIN, type DashboardConfiguration } from "@frevo/events";
-import type { ChaosSettings } from "./chaos/chaos-settings.js";
-import { applyChaos } from "./chaos/simulated-latency.js";
+import { applyChaos } from "./chaos/apply-chaos.js";
+import { NO_CHAOS, type ChaosSettings } from "./chaos/chaos-settings.js";
 import { parseCommandLine, type CommandLine, type ProxyOptions } from "./cli.js";
 import { describeApplicationConfiguration, describeProxyConfiguration } from "./configuration.js";
 import { NO_BACKENDS, type BackendSource } from "./dashboard/dashboard-sources.js";
@@ -96,12 +96,18 @@ function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
 }
 
 // Um aviso, e não uma informação: o chaos esquecido ligado parece um problema do backend.
-function warnAboutChaos({ latency }: ChaosSettings, logger: Logger): void {
-    if (latency === undefined) {
+function warnAboutChaos(chaos: ChaosSettings, logger: Logger): void {
+    if (chaos === NO_CHAOS) {
         return;
     }
-    const { latencyMs, jitterMs } = latency;
-    logger.warn(`Chaos ligado: cada requisição espera ${latencyMs} ms, com variação de até ${jitterMs} ms`, { latencyMs, jitterMs });
+    const { latency, faults } = chaos;
+    const parameters = { ...latency, ...faults };
+    logger.warn(`Chaos ligado, com problemas provocados pelo frevo: ${describeParameters(parameters)}`, parameters);
+}
+
+// "latencyMs=300 jitterMs=200 error=10 drop=5 cut=5"
+function describeParameters(parameters: Readonly<Record<string, number>>): string {
+    return Object.entries(parameters).map(([name, value]) => `${name}=${value}`).join(" ");
 }
 
 function describeBackend(backend: BackendAddress): string {

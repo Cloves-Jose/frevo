@@ -42,6 +42,10 @@ describe("describeTimeline", () => {
     expect(tonesOf(exchange)[0]).toBe(STEP_TONE.SIMULATED);
   });
 
+  it("não inventa um passo de latência quando o chaos só provocou uma falha", () => {
+    expect(describeSteps({ ...buildExchange("1"), attempts: [ANSWERED], chaos: { fault: "cut" } })[0]?.[0]).toBe("Conexão com o backend");
+  });
+
   it("põe a latência simulada antes de uma decisão do próprio frevo, como um 429", () => {
     const exchange = { ...buildExchange("1"), timings: { firstByteMs: 201 }, chaos: { latencyMs: 200 } };
 

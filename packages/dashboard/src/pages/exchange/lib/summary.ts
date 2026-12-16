@@ -1,4 +1,13 @@
-import { RESPONSE_ORIGIN, TUNNEL_CLOSER, type ClientAddress, type ExchangeEvent, type TunnelCloser, type TunnelTotals } from "@frevo/events";
+import {
+    RESPONSE_ORIGIN,
+    SIMULATED_FAULT,
+    TUNNEL_CLOSER,
+    type ClientAddress,
+    type ExchangeEvent,
+    type SimulatedFault,
+    type TunnelCloser,
+    type TunnelTotals,
+} from "@frevo/events";
 
 import { EXCHANGE_KIND_LABELS, formatExchangeDuration } from "../../../entities/traffic";
 import { formatBytes, formatDuration, formatPreciseClockTime, NO_VALUE } from "../../../shared/lib";
@@ -12,6 +21,12 @@ export interface SummaryRow {
 const CLOSER_LABELS: Readonly<Record<TunnelCloser, string>> = {
     [TUNNEL_CLOSER.CLIENT]: "cliente",
     [TUNNEL_CLOSER.BACKEND]: "backend",
+};
+
+const FAULT_LABELS: Readonly<Record<SimulatedFault, string>> = {
+    [SIMULATED_FAULT.ERROR]: "500 no lugar da resposta",
+    [SIMULATED_FAULT.DROP]: "conexão derrubada",
+    [SIMULATED_FAULT.CUT]: "corpo cortado no meio",
 };
 
 export function summarizeExchange(exchange: ExchangeEvent): SummaryRow[] {
@@ -36,7 +51,9 @@ function describeIdentity(exchange: ExchangeEvent): SummaryRow[] {
 }
 
 function describeChaos({ chaos }: ExchangeEvent): SummaryRow[] {
-    return chaos === undefined ? [] : [{ label: "Latência simulada", value: formatDuration(chaos.latencyMs) }];
+    const latency = chaos?.latencyMs === undefined ? [] : [{ label: "Latência simulada", value: formatDuration(chaos.latencyMs) }];
+    const fault = chaos?.fault === undefined ? [] : [{ label: "Falha simulada", value: FAULT_LABELS[chaos.fault] }];
+    return [...latency, ...fault];
 }
 
 // O que respondeu ou, se nenhum respondeu, o último que o frevo procurou.
@@ -68,9 +85,9 @@ function describeAnswerSize(exchange: ExchangeEvent): SummaryRow[] {
 }
 
 // O frevo repassa o corpo do backend como veio, então os bytes são os mesmos; de uma resposta que o próprio frevo
-// gerou, nada veio do backend.
-function formatBackendBytes({ outcome, response }: ExchangeEvent): string {
-    if (outcome === undefined) return NO_VALUE;
+// gerou, nada veio do backend. A falha simulada descartou um corpo que ninguém mediu.
+function formatBackendBytes({ outcome, response, chaos }: ExchangeEvent): string {
+    if (outcome === undefined || chaos?.fault !== undefined) return NO_VALUE;
     return formatBytes(response.origin === RESPONSE_ORIGIN.BACKEND ? outcome.bodyBytes : 0);
 }
 

@@ -73,6 +73,13 @@ describe("AccessLog", () => {
     });
   });
 
+  it("diz que a falha foi simulada pelo chaos", () => {
+    expect(logged(finished({ chaos: { fault: "cut" } })).last()).toMatchObject({
+      message: "GET /7 → 200 em 12 ms, 4213 B, falha simulada (cut)",
+      fields: { chaosFault: "cut" },
+    });
+  });
+
   it("avisa o erro, com o tipo e o salto em que aconteceu", () => {
     const line = logged(finished(BAD_GATEWAY)).last();
 

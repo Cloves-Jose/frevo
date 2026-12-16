@@ -43,7 +43,7 @@ const OPTION_TOKEN_KIND = "option";
 const USAGE =
     `Uso: frevo [--${TARGET_OPTION} <endereço do backend>... [--${STRIP_PREFIX_OPTION} <prefixo>] ` +
     `[--${BALANCE_OPTION} round-robin|least-connections] [--${RATE_LIMIT_OPTION} <requisições>/s|m] ` +
-    `[--${TIMEOUT_OPTION} <duração>] [--${CHAOS_OPTION} latency=<duração>[,jitter=<duração>]]] [--${LOG_FORMAT_OPTION} text|json] [--${LOG_LEVEL_OPTION} debug|info|warn|error], ` +
+    `[--${TIMEOUT_OPTION} <duração>] [--${CHAOS_OPTION} unstable-backend|<parâmetros>]] [--${LOG_FORMAT_OPTION} text|json] [--${LOG_LEVEL_OPTION} debug|info|warn|error], ` +
     `por exemplo: frevo --${TARGET_OPTION} localhost:3000 --${TARGET_OPTION} localhost:3001 --${STRIP_PREFIX_OPTION} /api`;
 // Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
 const PROXY_ONLY_OPTIONS = [STRIP_PREFIX_OPTION, BALANCE_OPTION, RATE_LIMIT_OPTION, TIMEOUT_OPTION, CHAOS_OPTION] as const;

@@ -1,7 +1,7 @@
 import { RESPONSE_ORIGIN } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 import { NO_CHAOS } from "../../src/chaos/chaos-settings.js";
-import { applyChaos, type ChaosEnvironment } from "../../src/chaos/simulated-latency.js";
+import { applyChaos, type ChaosEnvironment } from "../../src/chaos/apply-chaos.js";
 import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import type { Random } from "../../src/shared/random.js";

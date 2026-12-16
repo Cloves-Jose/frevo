@@ -1,3 +1,5 @@
+import type { SimulatedFault } from "./exchange.js";
+
 // O frevo atende as rotas da própria aplicação, ou encaminha a backends.
 export const FREVO_MODE = {
     APPLICATION: "application",
@@ -18,9 +20,11 @@ export interface RateLimitConfiguration {
     refillPerSecond: number;
 }
 
-// Cada requisição espera a latência, com uma variação de até jitterMs para mais ou para menos.
+// Cada requisição espera a latência, com uma variação de até jitterMs para mais ou para menos; e cada resposta do backend
+// tem a chance, em porcentagem, de sofrer uma das falhas.
 export interface ChaosConfiguration {
     latency?: { latencyMs: number; jitterMs: number };
+    faults?: Readonly<Partial<Record<SimulatedFault, number>>>;
 }
 
 export interface ProxyConfiguration {

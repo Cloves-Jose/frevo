@@ -1,4 +1,4 @@
-import { EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome, type TunnelCloser } from "@frevo/events";
+import { EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome, type SimulatedFault, type TunnelCloser } from "@frevo/events";
 import type { LogFields } from "../shared/log-entry.js";
 import type { Logger } from "../shared/logger.js";
 import type { TrafficRecorder } from "./traffic-settings.js";
@@ -61,7 +61,15 @@ function describeBackend({ backend }: ExchangeEvent): string {
 }
 
 function describeChaos({ chaos }: ExchangeEvent): string {
-    return chaos === undefined ? NOTHING : `, com ${chaos.latencyMs} ms de latência simulada`;
+    return `${describeLatency(chaos?.latencyMs)}${describeFault(chaos?.fault)}`;
+}
+
+function describeLatency(latencyMs: number | undefined): string {
+    return latencyMs === undefined ? NOTHING : `, com ${latencyMs} ms de latência simulada`;
+}
+
+function describeFault(fault: SimulatedFault | undefined): string {
+    return fault === undefined ? NOTHING : `, falha simulada (${fault})`;
 }
 
 function measureDuration({ timings }: ExchangeEvent): number {
@@ -84,5 +92,6 @@ function listFields(event: ExchangeEvent): LogFields {
         error: event.error?.type,
         hop: event.error?.hop,
         chaosLatencyMs: event.chaos?.latencyMs,
+        chaosFault: event.chaos?.fault,
     };
 }

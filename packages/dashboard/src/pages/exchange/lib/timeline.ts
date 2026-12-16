@@ -36,7 +36,7 @@ function describeArrival({ receiveMs }: ExchangeTimings): TimelineStep[] {
 }
 
 function describeSimulatedLatency(exchange: ExchangeEvent): TimelineStep[] {
-    if (exchange.chaos === undefined) return [];
+    if (exchange.chaos?.latencyMs === undefined) return [];
     return [{ label: "Latência simulada (chaos)", startMs: 0, endMs: answerStartOf(exchange), tone: STEP_TONE.SIMULATED }];
 }
 

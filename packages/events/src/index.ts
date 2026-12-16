@@ -17,6 +17,7 @@ export {
     FRAMING,
     FREVO_ERROR,
     RESPONSE_ORIGIN,
+    SIMULATED_FAULT,
     TUNNEL_CLOSER,
     type Attempt,
     type BackendResponseHead,
@@ -41,6 +42,7 @@ export {
     type RecordedRequest,
     type RecordedResponse,
     type ResponseOrigin,
+    type SimulatedFault,
     type TunnelCloser,
     type TunnelTotals,
 } from "./exchange.js";
