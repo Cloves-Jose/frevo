@@ -56,6 +56,23 @@ describe("BackendList", () => {
     expect(within(itemOf("localhost:3000")).getByText("Desde 14:02:51")).toBeDefined();
   });
 
+  it("diz quais rotas cada backend atende, quando há rotas", async () => {
+    renderList();
+
+    await connectWith([buildBackend("localhost:3000", { routes: ["/api", "/auth"] }), buildBackend("localhost:3001", { routes: ["/"] })]);
+
+    expect(itemOf("localhost:3000").textContent).toContain("Rotas: /api, /auth");
+    expect(itemOf("localhost:3001").textContent).toContain("Rotas: /");
+  });
+
+  it("não fala de rotas quando todos os backends atendem tudo", async () => {
+    renderList();
+
+    await connectWith([buildBackend("localhost:3000")]);
+
+    expect(itemOf("localhost:3000").textContent).not.toContain("Rotas");
+  });
+
   it("marca o backend de pé como ativo e o que saiu do rodízio como inativo", async () => {
     renderList();
 
