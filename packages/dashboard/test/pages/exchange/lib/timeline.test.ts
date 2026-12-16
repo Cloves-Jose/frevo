@@ -28,6 +28,30 @@ describe("describeTimeline", () => {
     ]);
   });
 
+  it("põe a latência simulada antes da tentativa, e conta os tempos do backend depois dela", () => {
+    const timings = { connectMs: 3, sentMs: 5, firstByteMs: 240, totalMs: 242 };
+    const exchange = { ...buildExchange("1"), attempts: [ANSWERED], timings, chaos: { latencyMs: 200 } };
+
+    expect(describeSteps(exchange)).toEqual([
+      ["Latência simulada (chaos)", 0, 200],
+      ["Conexão com o backend", 200, 203],
+      ["Envio ao backend", 203, 205],
+      ["Espera pela resposta", 205, 240],
+      ["200 enviado ao cliente", 240, 242],
+    ]);
+    expect(tonesOf(exchange)[0]).toBe(STEP_TONE.SIMULATED);
+  });
+
+  it("não inventa um passo de latência quando o chaos só provocou uma falha", () => {
+    expect(describeSteps({ ...buildExchange("1"), attempts: [ANSWERED], chaos: { fault: "cut" } })[0]?.[0]).toBe("Conexão com o backend");
+  });
+
+  it("põe a latência simulada antes de uma decisão do próprio frevo, como um 429", () => {
+    const exchange = { ...buildExchange("1"), timings: { firstByteMs: 201 }, chaos: { latencyMs: 200 } };
+
+    expect(describeSteps(exchange)[1]?.slice(1)).toEqual([200, 201]);
+  });
+
   it("para na conexão quando ela não abriu, e marca a falha ali", () => {
     const exchange = { ...buildFailedExchange("1"), attempts: [REFUSED], timings: { firstByteMs: 4, totalMs: 5 } };
 

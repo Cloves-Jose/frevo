@@ -10,7 +10,7 @@ const PROXY_CONFIG = {
   proxy: {
     backends: ["localhost:3000", "localhost:3001"],
     strategy: "round-robin",
-    timeouts: { connectMs: 5_000, responseMs: 30_000 },
+    timeouts: { connectMs: 5_000, responseMs: 30_000 }, chaos: {},
   },
 };
 

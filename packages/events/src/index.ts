@@ -1,6 +1,7 @@
 export { BACKEND_STATE, type BackendState, type BackendStatus } from "./backend-status.js";
 export {
     FREVO_MODE,
+    type ChaosConfiguration,
     type DashboardConfiguration,
     type FrevoMode,
     type ProxyConfiguration,
@@ -16,6 +17,7 @@ export {
     FRAMING,
     FREVO_ERROR,
     RESPONSE_ORIGIN,
+    SIMULATED_FAULT,
     TUNNEL_CLOSER,
     type Attempt,
     type BackendResponseHead,
@@ -35,10 +37,12 @@ export {
     type FrevoErrorType,
     type HeaderList,
     type HeaderPair,
+    type InjectedChaos,
     type ReceivedRequest,
     type RecordedRequest,
     type RecordedResponse,
     type ResponseOrigin,
+    type SimulatedFault,
     type TunnelCloser,
     type TunnelTotals,
 } from "./exchange.js";

@@ -22,8 +22,11 @@ const NOTES_BY_TYPE: Readonly<Partial<Record<ExchangeErrorType, NoteWriter>>> = 
 // O prazo de resposta vai só até a cabeça: depois dela, o corpo não tem prazo nenhum.
 const BODY_CUT_NOTE = "O backend fechou a conexão no meio do corpo: não foi um timeout.";
 
+const SIMULATED_NOTE = "A falha foi simulada depois de o backend responder: os tempos dele são os verdadeiros.";
+
 // Só quando o frevo chegou a procurar um backend: o 503 leva o tipo de uma falha antiga, de outra troca.
-export function failureNoteOf({ attempts, error }: ExchangeEvent, timeouts: Timeouts | undefined): string | undefined {
+export function failureNoteOf({ attempts, error, chaos }: ExchangeEvent, timeouts: Timeouts | undefined): string | undefined {
+    if (chaos?.fault !== undefined) return SIMULATED_NOTE;
     if (attempts.length === 0 || error === undefined || timeouts === undefined) return undefined;
     if (error.hop === FAILED_HOP.RESPONSE_BODY) return BODY_CUT_NOTE;
     return NOTES_BY_TYPE[error.type]?.(timeouts);

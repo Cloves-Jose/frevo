@@ -174,6 +174,23 @@ export interface ClientAddress {
     port?: number;
 }
 
+// As falhas que o chaos simula sobre uma resposta que o backend deu de verdade: um 500 no lugar dela, um 502 como se a
+// conexão tivesse caído, ou o corpo cortado no meio. Nas duas primeiras, a cabeça verdadeira continua no fromBackend.
+export const SIMULATED_FAULT = {
+    ERROR: "error",
+    DROP: "drop",
+    CUT: "cut",
+} as const;
+
+export type SimulatedFault = (typeof SIMULATED_FAULT)[keyof typeof SIMULATED_FAULT];
+
+// O que o frevo provocou de propósito nesta troca (--chaos), para não ser confundido com um problema do backend. A
+// latência simulada é a primeira espera da troca, e os tempos da tentativa contam depois dela.
+export interface InjectedChaos {
+    latencyMs?: number;
+    fault?: SimulatedFault;
+}
+
 export interface ExchangeEvent {
     // Identifica a troca: os dois eventos dela têm o mesmo. A posição de cada evento no stream é outra, a do SSE.
     id: string;
@@ -193,6 +210,8 @@ export interface ExchangeEvent {
     response: RecordedResponse;
     timings: ExchangeTimings;
     error?: ExchangeError;
+    // Ausente quando o chaos está desligado.
+    chaos?: InjectedChaos;
     outcome?: ExchangeOutcome;
 }
 

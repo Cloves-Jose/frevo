@@ -26,12 +26,12 @@ describe("describeProxyConfiguration", () => {
       mode: FREVO_MODE.PROXY,
       limits: LIMITS,
       methods: METHODS,
-      proxy: { backends: ["localhost:3000"], strategy: "round-robin", timeouts: { connectMs: 5_000, responseMs: 30_000 } },
+      proxy: { backends: ["localhost:3000"], strategy: "round-robin", timeouts: { connectMs: 5_000, responseMs: 30_000 }, chaos: {} },
     });
   });
 
   it("descreve o que a linha de comando escolheu", () => {
-    const args = ["--target", "3001", "--target", "3002", "--balance", "least-connections", "--strip-prefix", "/api/", "--rate-limit", "600/m", "--timeout", "2m"];
+    const args = ["--target", "3001", "--target", "3002", "--balance", "least-connections", "--strip-prefix", "/api/", "--rate-limit", "600/m", "--timeout", "2m", "--chaos", "latency=1s"];
 
     expect(describeProxyConfiguration(proxyOptionsOf(args)).proxy).toEqual({
       backends: ["localhost:3001", "localhost:3002"],
@@ -39,6 +39,7 @@ describe("describeProxyConfiguration", () => {
       strippedPrefix: "/api",
       rateLimit: { capacity: 600, refillPerSecond: 10 },
       timeouts: { connectMs: 5_000, responseMs: 120_000 },
+      chaos: { latency: { latencyMs: 1_000, jitterMs: 0 } },
     });
   });
 });

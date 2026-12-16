@@ -66,6 +66,7 @@ export class ExchangeTrace {
             response: this.describeResponse(response, report),
             timings: this.describeTimings(report),
             ...optionalField("error", report.error),
+            ...optionalField("chaos", report.chaos),
         };
     }
 

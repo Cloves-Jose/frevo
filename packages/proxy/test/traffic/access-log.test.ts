@@ -66,6 +66,20 @@ describe("AccessLog", () => {
     expect(logged(finished()).last().message).toBe("GET /7 → 200 em 12 ms, 4213 B");
   });
 
+  it("diz quanto da duração foi latência simulada pelo chaos", () => {
+    expect(logged(finished({ backend: BACKEND, chaos: { latencyMs: 9 } })).last()).toMatchObject({
+      message: "GET /7 → 200 em 12 ms, 4213 B, por localhost:3000, com 9 ms de latência simulada",
+      fields: { chaosLatencyMs: 9 },
+    });
+  });
+
+  it("diz que a falha foi simulada pelo chaos", () => {
+    expect(logged(finished({ chaos: { fault: "cut" } })).last()).toMatchObject({
+      message: "GET /7 → 200 em 12 ms, 4213 B, falha simulada (cut)",
+      fields: { chaosFault: "cut" },
+    });
+  });
+
   it("avisa o erro, com o tipo e o salto em que aconteceu", () => {
     const line = logged(finished(BAD_GATEWAY)).last();
 

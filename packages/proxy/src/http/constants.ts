@@ -34,6 +34,7 @@ export const HEADER = {
     TRANSFER_ENCODING: "transfer-encoding",
     UPGRADE: "upgrade",
     X_CONTENT_TYPE_OPTIONS: "x-content-type-options",
+    X_FREVO_CHAOS: "x-frevo-chaos",
     X_FORWARDED_FOR: "x-forwarded-for",
     X_FORWARDED_HOST: "x-forwarded-host",
     X_FORWARDED_PREFIX: "x-forwarded-prefix",

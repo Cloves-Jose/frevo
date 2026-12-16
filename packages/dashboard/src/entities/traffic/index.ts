@@ -1,4 +1,4 @@
-export { explainError, ORIGIN_VERDICTS, referenceUrlOf, type ErrorExplanation } from "./config/error-explanations";
+export { explainError, explainFault, referenceUrlOf, type ErrorExplanation } from "./config/error-explanations";
 export { EXCHANGE_KIND_LABELS } from "./config/exchange-kinds";
 export { CORS_PROBLEM, corsBlockOf, type CorsBlock, type CorsProblem } from "./lib/cors";
 export { formatExchangeBytes, formatExchangeDuration } from "./lib/exchange-quantities";

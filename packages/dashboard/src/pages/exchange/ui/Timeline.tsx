@@ -8,6 +8,7 @@ import { describeTimeline, layOutSteps, STEP_TONE, stepDurationOf, type LaidOutS
 
 const BAR_TONE_CLASSES: Readonly<Record<StepTone, string>> = {
     [STEP_TONE.NORMAL]: "bg-info",
+    [STEP_TONE.SIMULATED]: "bg-warning",
     [STEP_TONE.FAILED]: "bg-danger",
     [STEP_TONE.ERROR_RESPONSE]: "bg-warning",
 };

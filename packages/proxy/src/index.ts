@@ -1,4 +1,6 @@
 import { RESPONSE_ORIGIN, type DashboardConfiguration } from "@frevo/events";
+import { applyChaos } from "./chaos/apply-chaos.js";
+import { NO_CHAOS, type ChaosSettings } from "./chaos/chaos-settings.js";
 import { parseCommandLine, type CommandLine, type ProxyOptions } from "./cli.js";
 import { describeApplicationConfiguration, describeProxyConfiguration } from "./configuration.js";
 import { NO_BACKENDS, type BackendSource } from "./dashboard/dashboard-sources.js";
@@ -18,7 +20,7 @@ import { markRefusalsAsProxy } from "./proxy/proxy-status.js";
 import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
 import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
-import { createLogger } from "./shared/logger.js";
+import { createLogger, type Logger } from "./shared/logger.js";
 import { recordRefusals } from "./traffic/refusal-recording.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
 import { AccessLog } from "./traffic/access-log.js";
@@ -74,13 +76,15 @@ function serveApplication(output: TrafficOutput): ServingMode {
 
 function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
     output.logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
+    warnAboutChaos(proxy.chaos, output.logger);
     const health = new BackendHealth(proxy.backends, { wallClock: SYSTEM_WALL_CLOCK, logger: output.logger });
     // Roda enquanto o processo viver: o frevo não tem, por enquanto, um encerramento ordenado que a pare.
     new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
     const balancer = createLoadBalancer(proxy.strategy, health);
     const timeouts = { ...DEFAULT_BACKEND_TIMEOUTS, responseMs: proxy.responseTimeoutMs };
     const proxyHandler = createProxyHandler({ balancer, health, rewritePath: proxy.rewritePath, timeouts, logger: output.logger });
-    const handle = proxy.limitRate(proxyHandler, output.logger);
+    // A latência por fora do limite de requisições: é a do caminho até o frevo, e um 429 também a percorre.
+    const handle = applyChaos(proxy.limitRate(proxyHandler, output.logger), proxy.chaos);
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.PROXY);
     return {
         // Por fora do limite de requisições: um 429 também é tráfego.
@@ -89,6 +93,21 @@ function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
         backends: new BackendBoard(health, balancer),
         configuration: describeProxyConfiguration(proxy),
     };
+}
+
+// Um aviso, e não uma informação: o chaos esquecido ligado parece um problema do backend.
+function warnAboutChaos(chaos: ChaosSettings, logger: Logger): void {
+    if (chaos === NO_CHAOS) {
+        return;
+    }
+    const { latency, faults } = chaos;
+    const parameters = { ...latency, ...faults };
+    logger.warn(`Chaos ligado, com problemas provocados pelo frevo: ${describeParameters(parameters)}`, parameters);
+}
+
+// "latencyMs=300 jitterMs=200 error=10 drop=5 cut=5"
+function describeParameters(parameters: Readonly<Record<string, number>>): string {
+    return Object.entries(parameters).map(([name, value]) => `${name}=${value}`).join(" ");
 }
 
 function describeBackend(backend: BackendAddress): string {

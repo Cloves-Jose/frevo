@@ -1,4 +1,4 @@
-import { EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome, type TunnelCloser } from "@frevo/events";
+import { EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome, type SimulatedFault, type TunnelCloser } from "@frevo/events";
 import type { LogFields } from "../shared/log-entry.js";
 import type { Logger } from "../shared/logger.js";
 import type { TrafficRecorder } from "./traffic-settings.js";
@@ -36,7 +36,7 @@ function hasFailed({ error, response }: ExchangeEvent): boolean {
 // "GET /api/users → 200 em 12 ms, 4213 B, por localhost:3000"
 function describeExchange(event: ExchangeEvent): string {
     const head = `${describeRequest(event)} → ${event.response.status}${describeError(event)}`;
-    return `${head} em ${measureDuration(event)} ms${describeBytes(event.outcome)}${describeBackend(event)}`;
+    return `${head} em ${measureDuration(event)} ms${describeBytes(event.outcome)}${describeBackend(event)}${describeChaos(event)}`;
 }
 
 // A recusa não chegou a ser entendida: no lugar do método e do alvo, a primeira linha, entre aspas.
@@ -60,6 +60,18 @@ function describeBackend({ backend }: ExchangeEvent): string {
     return backend === undefined ? NOTHING : `, por ${backend}`;
 }
 
+function describeChaos({ chaos }: ExchangeEvent): string {
+    return `${describeLatency(chaos?.latencyMs)}${describeFault(chaos?.fault)}`;
+}
+
+function describeLatency(latencyMs: number | undefined): string {
+    return latencyMs === undefined ? NOTHING : `, com ${latencyMs} ms de latência simulada`;
+}
+
+function describeFault(fault: SimulatedFault | undefined): string {
+    return fault === undefined ? NOTHING : `, falha simulada (${fault})`;
+}
+
 function measureDuration({ timings }: ExchangeEvent): number {
     return Math.round(timings.totalMs ?? timings.firstByteMs);
 }
@@ -79,5 +91,7 @@ function listFields(event: ExchangeEvent): LogFields {
         backend: event.backend,
         error: event.error?.type,
         hop: event.error?.hop,
+        chaosLatencyMs: event.chaos?.latencyMs,
+        chaosFault: event.chaos?.fault,
     };
 }

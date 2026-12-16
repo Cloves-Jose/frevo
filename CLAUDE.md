@@ -76,6 +76,10 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
       - [x] **Parte 1, o que o evento conta:** a resposta passa a ser gravada como foi ao cliente, com os campos de enquadramento e de conexão (`listHeadFields`, a partir do mesmo plano do writer, `planHead`, com as opções de escrita escolhidas num lugar só, `chooseWriteOptions` e `CLOSE_AFTER_RESPONSE`, agora no `response-writer.ts`), nas trocas, no 101 e nas recusas; no proxy, a cabeça que o backend respondeu, com as linhas como chegaram (`fromBackend`); o cliente com a porta (`ClientAddress`); os tempos de cada passo: quanto a requisição levou para chegar (`receiveMs`, medido pelo prazo da requisição e entregue ao handler no `ConnectionInfo`), e, da última tentativa, a conexão aberta e a requisição enviada (`connectMs` e `sentMs`, também numa tentativa que falhou depois de conectar, `AttemptTimings`); a regra de "há corpo a enviar" lida das opções de escrita (`sendsBody`), a mesma para o registro e para o medidor. A requisição já era gravada antes do `X-Request-Id` acrescentado pelo frevo, e nada mudou nela.
       - [x] **Parte 2, a tela:** a fatia `pages/exchange`, aberta pelos links das duas listas e do último erro (`ExchangeLink`), com o caminho de volta mantendo os filtros da lista (pelo estado da navegação, e não pela URL do detalhe); no título, a requisição (ou a primeira linha de uma recusa) e o status com o que o código sozinho não diz ("502 · gerado pelo proxy", "200 · interrompida", este com a cor de falha); "O que aconteceu" (só quando o frevo detectou uma falha), com o caminho, a explicação e o que fazer separados (o catálogo passou para a `entities/traffic`), e o horário, o `X-Request-Id` e a rota para procurar no log do backend; as tentativas, quando houve mais de uma; a linha do tempo, com a chegada da requisição antes do zero, o passo que falhou marcado também para o leitor de tela e uma nota dizendo se foi um timeout (várias tentativas viram um passo só, porque o evento não diz quando cada uma começou); o resumo, com os dois sentidos de um túnel; os cabeçalhos da requisição nos dois saltos, com o que mudou e por quê; a resposta do backend ao lado da enviada ao cliente; sem backend (rotas da aplicação, 429 e recusas), só o que existe. A linha do tempo fica ao lado da explicação, quando há uma só, e na largura toda quando não há nenhuma ou quando a falha e o bloqueio de CORS (parte 3) ficam lado a lado em cima dela, e o resumo, ao lado da resposta enviada ao cliente; abaixo de 1280 px, um painel embaixo do outro. Cabeçalhos sensíveis mascarados (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`), com o esquema à vista, e revelados um a um para a tela inteira, sem guardar a escolha; "Copiar como curl" leva `<oculto>` no que está mascarado, avisa que o corpo não é gravado, deixa de fora os campos que o curl escreve e protege as aspas para o shell. A troca aberta continua na tela depois de sair das 500 guardadas, e não é substituída por outra de mesmo id de um frevo que reiniciou (`useExchange`, pelo `requestId`). Corrigidos junto: o registro do tráfego passa a descrever a requisição com os campos que de fato saem, com o `Content-Length` calculado (`listRequestFields`); e o painel fecha o stream ao sair da página (`pagehide`) e recomeça na volta (`pageshow`), porque o navegador mantinha aberto o da página anterior e, com o limite de seis conexões por servidor do HTTP/1.1, travava depois de seis navegações completas na mesma aba.
       - [x] **Parte 3, CORS e a fonte do protocolo:** o bloqueio de CORS, que só o navegador percebe, deduzido no painel dos cabeçalhos da troca (`corsBlockOf`, pelas regras do padrão Fetch), sem mudar o proxy nem o evento: o preflight recusado, a origem ausente ou diferente, o curinga com cookies, as credenciais, o método e os cabeçalhos não liberados, e o erro gerado pelo frevo que aparece como CORS e esconde o verdadeiro; não vale para a própria origem, formulários e `no-cors` (`Sec-Fetch-Mode`), WebSocket e 304; a troca ganha o selo "CORS" no tráfego ao vivo, e o detalhe explica o que falta e o que configurar, com o link para o MDN; não conta como falha do frevo (nem no último erro, nem no filtro "Com falha"). `text-code` e `text-code-sm` passam a trazer a IBM Plex Mono junto com o tamanho, como no design system: antes, só os elementos `<code>` saíam em mono. Com isso, a Fase 3 está completa.
+- [ ] **Etapa 10, paridade com produção:**
+  - [x] **10.1, chaos** (só o que o frevo faz melhor por estar no caminho da requisição; ver "Decisão de escopo: chaos"):
+    - [x] **Parte 1, latência:** `--chaos latency=200ms,jitter=50ms` (padrão desligado; recusado sem `--target`, com parâmetro desconhecido ou repetido, com jitter maior que a latência ou acima de 5 min); pasta `chaos/`, com um decorador do handler (`applyChaos`) por fora do limite de requisições, que sem chaos devolve o próprio handler; a espera vem antes do encaminhamento, para os tempos do backend continuarem os verdadeiros, e junta a ida e a volta numa só; acaso e espera injetados (`Random`, `Wait`); o chaos sempre se identifica: `X-Frevo-Chaos` na resposta, `chaos` no evento da troca (`InjectedChaos`), a latência na linha de acesso, um aviso na partida, o selo "chaos" no tráfego ao vivo e, no detalhe, o passo na linha do tempo e a linha no resumo. O tempo até o primeiro byte e as métricas incluem a latência simulada, porque é o que o cliente espera. Num WebSocket ou num stream, só a abertura atrasa.
+    - [x] **Parte 2, falhas do backend:** `error` (um 500 no lugar da resposta), `drop` (um 502 `connection_terminated`, como se a conexão tivesse caído) e `cut` (o corpo cortado na metade ou, sem tamanho conhecido, na metade do primeiro pedaço), cada uma com a sua porcentagem (inteira, de 1% a 100%, com a soma até 100%, porque cada resposta sofre no máximo uma, num sorteio só); o cenário pronto `--chaos unstable-backend` (latência de 300 ms ± 200 ms, `error` 10%, `drop` 5% e `cut` 5%). A falha age sobre a resposta que o backend deu de verdade, no mesmo decorador da latência, sem mudar o `proxy/`: a requisição foi atendida (um POST repetido pode gravar duas vezes, o caso que um cliente com novas tentativas precisa tratar), os tempos são os verdadeiros e o evento guarda a cabeça original no `fromBackend`; o 500 mantém o `Proxy-Status` verdadeiro e os campos de CORS, para o navegador não esconder o erro. Um erro do próprio frevo, um WebSocket e, no `cut`, uma resposta sem corpo passam sem falha e sem marca. No evento, `chaos.fault` (`SIMULATED_FAULT`); no painel, a explicação diz que a falha foi simulada e não manda procurar no log do backend (`explainError` recebe a troca, e o veredito vem com a explicação), inclusive no 500, que não conta como falha detectada pelo frevo. A saúde do backend não muda.
 
 ## Escopo da v1
 
@@ -90,13 +94,13 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 1. **Zero configuração para começar:** `npx frevo --target localhost:3000` precisa funcionar sem ler documentação. Todo recurso novo tem um padrão sensato. O `frevo.config.ts` continua existindo como opção para desenvolvedores experientes configurarem rotas, backends, limites, timeouts e perfis de chaos; quando presente, ele sobrescreve os padrões. Todo recurso configurável deve funcionar nos dois caminhos: padrão sem configuração e personalizado pelo arquivo.
 2. **Mensagens educativas:** cada erro exibido no dashboard tem uma explicação curta e um link para aprofundar. Os eventos de tráfego (Fase 3) devem carregar informação suficiente para gerar essas explicações, como qual salto falhou e se o erro veio do proxy ou do backend.
-3. **Cenários prontos de chaos:** perfis nomeados ("rede 3G", "backend instável", "backend fora do ar") sobre os parâmetros de baixo nível (latência, jitter, perda de pacotes).
+3. **Chaos com um cenário pronto:** `--chaos unstable-backend` mostra como o cliente reage a um backend lento e instável, sem exigir que a pessoa conheça os parâmetros (latência, jitter, probabilidade de cada falha).
 
 ## Próximas etapas (v1)
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
 9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas, a identidade visual e a visão geral, com o resumo das métricas, os backends, o último erro com a mensagem educativa e as últimas trocas, e o tráfego ao vivo, seguindo o fim, com pausar, limpar, exportar e os filtros, e a tela de detalhe de uma troca, com a mensagem educativa de cada erro, a linha do tempo e os cabeçalhos nos dois saltos e a explicação dos bloqueios de CORS (feitos).
-10. Fase 4, paridade com produção: chaos local (latência, jitter, banda, perda de pacotes, injeção de falhas), múltiplas instâncias e simulação de deploy (graceful shutdown), cenários prontos de chaos ("rede 3G", "backend instável", "backend fora do ar") e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
+10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), simulação de deploy com múltiplas instâncias (graceful shutdown), a avaliar pelo mesmo critério do chaos antes de começar, e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
@@ -128,15 +132,25 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 - Separação no código (monorepo com pacotes de proxy, analisador e dashboard), integração na experiência do usuário (uma instalação, um dashboard). O monorepo foi antecipado para a Fase 3, porque o dashboard já precisa de um contrato compartilhado com o proxy (`@frevo/events`); o analisador, quando sair das ideias futuras, entra como mais um pacote que depende só do `events`.
 - O mesmo critério vale para o laboratório de segurança: análise passiva vai para o analisador; testes ativos e filtros em trânsito ficam no proxy.
 
+## Decisão de escopo: chaos
+
+- Critério: entra o que o frevo faz melhor **por já estar no caminho da requisição e por mostrar no painel o que aconteceu**. O que outra ferramenta já faz bem, sem que o painel acrescente nada, fica de fora. Avalie por ele também a simulação de deploy.
+- Fica: latência e jitter, `500` intermitente, conexão derrubada e corpo cortado. O Toxiproxy e o WireMock também provocam esses problemas, mas aqui não há outra ferramenta para configurar, e a troca mostra onde falhou, por quê e que foi simulado.
+- Fora, em definitivo (não são ideias futuras):
+  - **banda limitada e cenários de rede ("3G"):** o DevTools e o Toxiproxy já fazem;
+  - **perda de pacotes:** acima do TCP, o frevo não consegue descartar um pacote; o kernel retransmite, e a perda viraria só mais uma pausa, quase o mesmo que o jitter;
+  - **backend fora do ar simulado:** parar o backend é mais simples e mais fiel, e o painel já mostra a queda e o 503;
+  - **ligar e desligar pelo painel:** exigiria estado mutável, uma rota de escrita na 8081 e uma tela nova, só para evitar reiniciar o frevo.
+
 ## Decisões do dashboard (Fase 3)
 
 Confirmadas antes do design das telas; a especificação completa está no PDF de referência do autor (fora do repositório).
 
 1. **Porta própria:** o dashboard roda em `localhost:8081` por padrão, separado do proxy (um prefixo na 8080 tomaria rotas da aplicação e misturaria o tráfego do painel ao observado).
-2. **Snapshot + SSE:** `GET /api/snapshot` ao abrir (configuração, backends, métricas, as últimas trocas, num buffer circular, e a última falha) e `GET /api/events` em SSE depois, com os eventos `exchange` (`started` e `finished`), `backend` (transições), `failure` (a troca que falhou por último, a cada falha nova) e `metrics` (a cada 1 s), e reconexão pelo `Last-Event-ID`. Os comandos da Fase 4 (chaos, deploy) serão requisições HTTP comuns.
+2. **Snapshot + SSE:** `GET /api/snapshot` ao abrir (configuração, backends, métricas, as últimas trocas, num buffer circular, e a última falha) e `GET /api/events` em SSE depois, com os eventos `exchange` (`started` e `finished`), `backend` (transições), `failure` (a troca que falhou por último, a cada falha nova) e `metrics` (a cada 1 s), e reconexão pelo `Last-Event-ID`. A API só lê: o chaos é escolhido na linha de comando.
 3. **Sem corpos na v1:** só os tamanhos da requisição e da resposta.
 4. **Cabeçalhos sensíveis mascarados** por padrão (`Authorization`, `Cookie`, `Set-Cookie`), com a opção de revelar.
-5. **Telas:** visão geral, tráfego ao vivo, detalhe de uma troca e os estados especiais; a área de chaos fica reservada para a Fase 4.
+5. **Telas:** visão geral, tráfego ao vivo, detalhe de uma troca e os estados especiais; o chaos não tem tela própria, e aparece nas trocas em que agiu.
 6. **Bibliotecas só no painel:** o `packages/dashboard` pode usar bibliotecas; o `proxy` e o `events` continuam sem dependências de runtime, porque o "do zero" do frevo está no protocolo, e não na interface. As do painel vão empacotadas no `dashboard-ui/` e nunca viram dependência do pacote `frevo` publicado. Cada uma precisa:
    - entrar por usabilidade ou acessibilidade, e não por conveniência (por isso nada de `clsx` nem `tailwind-merge`);
    - funcionar com a CSP da 8081 (`default-src 'self'`): nada de CSS-in-JS em tempo de execução nem de fontes ou ícones de CDN;
@@ -229,11 +243,11 @@ frevo/
     ├── events/          @frevo/events: o formato aberto dos eventos de tráfego, sem Node e sem DOM
     │   └── src/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
-    │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; o cliente com a porta, a resposta como foi ao cliente e a cabeça do backend como chegou, e os tempos de cada passo; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest); a troca com uma falha (FailedExchange)
+    │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; o que o chaos provocou (InjectedChaos); o cliente com a porta, a resposta como foi ao cliente e a cabeça do backend como chegou, e os tempos de cada passo; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest); a troca com uma falha (FailedExchange)
     │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos (todos sob DASHBOARD_API_SEGMENT), snapshot (com a última falha), nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
     │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda e requisições em andamento
     │       ├── metrics.ts      as métricas de cada segundo (MetricsSample): taxa, latência, erros por origem e o que está aberto
-    │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho, os métodos aceitos e, no proxy, backends, estratégia, prefixo, limite e prazos
+    │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho, os métodos aceitos e, no proxy, backends, estratégia, prefixo, limite, prazos e chaos
     │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), inclusive o http_request_error das recusas da conexão, escritos no Proxy-Status e usados pelo painel
     ├── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
     └── dashboard/       @frevo/dashboard: o painel em React, privado, com DOM e sem Node (mapa abaixo)
@@ -255,6 +269,8 @@ src/
 │   ├── result.ts        tipo Result (sucesso ou falha), os construtores succeed/fail e a junção de vários (combineResults, combineNamedResults)
 │   ├── clock.ts         Clock: milissegundos de um relógio monotônico (MONOTONIC_CLOCK), injetado para os testes controlarem; WallClock, o horário para exibir
 │   ├── optional-field.ts  optionalField: um campo opcional só entra no objeto quando tem valor (exactOptionalPropertyTypes)
+│   ├── random.ts        Random: um número em [0, 1), injetado para os testes não dependerem do acaso
+│   ├── wait.ts          Wait: uma pausa em milissegundos, injetada para os testes não esperarem de verdade
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
 │   ├── non-empty-array.ts  NonEmptyArray: lista com pelo menos um item garantida pelo tipo, e o isNonEmpty que a prova
 │   ├── log-entry.ts     uma linha de log: os níveis (e o --log-level lido como texto), os campos, as saídas e o formato (LogFormat)
@@ -291,6 +307,12 @@ src/
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
 │   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal; serveFileInside serve um arquivo pelos segmentos, e a pasta ausente é 404
+├── chaos/               problemas provocados de propósito (--chaos), por fora do proxy, que não sabe que ele existe
+│   ├── chaos-settings.ts  ChaosSettings: o que provocar, os cenários prontos e o --chaos lido como texto
+│   ├── percentage.ts    uma porcentagem escrita por uma pessoa ("10%") → número
+│   ├── apply-chaos.ts   applyChaos: espera a latência sorteada antes do handler, sorteia a falha depois dele e marca a resposta (X-Frevo-Chaos e o relato)
+│   ├── fault-injection.ts  as falhas sobre a resposta verdadeira do backend: o sorteio, quais respostas podem sofrê-las, o 500 e o 502 simulados
+│   └── cut-body.ts      cutBody: o mesmo corpo, que falha no meio
 ├── proxy/               reverse proxy: decisões de encaminhamento e conexão com o backend, sobre o protocolo de http/
 │   ├── backend-address.ts  endereço do --target ("3000", "localhost:3000" ou "http://...") → host e porta; BackendList, a lista não vazia de backends
 │   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close (ou o pedido de WebSocket refeito), Host
@@ -330,7 +352,7 @@ src/
 │   └── dashboard-server.ts  o handler só para Host local (403 contra DNS rebinding) e a partida em 127.0.0.1:8081, que não derruba o proxy se a porta estiver ocupada, anuncia o painel (ou só a API, sem o build) e, com a porta aberta, alimenta o stream com os backends e as métricas
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as opções da linha de comando descritas para o painel (DashboardConfiguration), com os padrões, os limites fixos e os métodos aceitos
-├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, e --log-format e --log-level nos dois modos) → opções do proxy e do log, ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --log-format e --log-level nos dois modos) → opções do proxy e do log, ou mensagem de uso
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido e as opções da conexão (recusa, prazos, relógio, logger), e conta as abertas (trackOpenConnections)
 └── index.ts             ponto de entrada: lê a linha de comando, cria o logger, escolhe entre proxy e rotas da aplicação, envolve o handler no registro do tráfego, entregue ao dashboard, às métricas e ao log de acesso, e inicia os dois servidores
@@ -358,11 +380,12 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── traffic.ts       TrafficLog, que guarda os eventos registrados, e settingsRecordingTo, com horário fixo e relógio manual
 │   └── fake-backend.ts  backend falso sobre TCP: lê com o parser do frevo e responde (de uma vez ou em pedaços, como um stream de eventos), aceita um WebSocket, trava ou derruba a conexão
 ├── shared/              espelha src/shared/ (ex.: combineResults, isNonEmpty, parseDuration, o logger e os formatos)
+├── chaos/               espelha src/chaos/: o --chaos lido, a espera, a marca na resposta e no evento e, com um backend falso, cada falha vista pelo cliente
 ├── traffic/             espelha src/traffic/; tunnel-meter.test.ts mede um túnel de eco sobre TCP real
 ├── dashboard/           espelha src/dashboard/; dashboard-server.test.ts sobe a aplicação e o dashboard e lê pelo SSE a troca que passou e a requisição recusada, e dashboard-ui.test.ts o painel servido, com e sem o build
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, backend-exchange.test.ts o corpo em stream e o 101, tunnel.test.ts o WebSocket pelo proxy, e forwarding-report.test.ts o relato do proxy ao registro do tráfego
 ├── configuration.test.ts  a configuração descrita para o painel: os padrões e o que a linha de comando escolheu
-├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, --log-format, --log-level, argumento solto, opção desconhecida e opções sem valor
+├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, --chaos, --log-format, --log-level, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
 ├── connection-refusals.test.ts  conexão com uma recusa de teste injetada: o que ela recebe (erro, bytes, endereço, espera) e a resposta que ela escolhe
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
@@ -372,7 +395,7 @@ public/                  arquivos servidos em /static/* pelas rotas da aplicaç�
 dashboard-ui/            o build do painel, gravado pelo npm run build da raiz e servido pela 8081 (fora do Git)
 ```
 
-- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`) e a descreve ao painel (`configuration.ts` → `cli.ts`, `proxy/` e `http/`), escolhe o handler (`router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`) e o envolve no registro do tráfego (`traffic/` → `http/` → `shared/`), que entrega os eventos ao dashboard (`dashboard/` → `traffic/`, `http/` e `server.ts`). O `dashboard/` não importa o `proxy/`: os backends chegam por uma interface dele (`BackendSource`), que o `BackendBoard` atende. O `proxy/` usa o `traffic/` só para descrever os campos no formato do evento. Nunca o contrário (ex.: `http/` não importa `router.ts`, `proxy/` nem `traffic/`, o `traffic/` não importa `proxy/` nem `dashboard/`, e a `connection.ts` não sabe qual handler recebeu).
+- As dependências apontam para dentro: `index.ts` → `server.ts` → `connection.ts` → `http/` → `shared/`. O `index.ts` também lê a linha de comando (`cli.ts` → `proxy/backend-address.ts`) e a descreve ao painel (`configuration.ts` → `cli.ts`, `proxy/` e `http/`), escolhe o handler (`router.ts` → `static/` → `http/`, ou `proxy/` → `http/` → `shared/`), o envolve no chaos (`chaos/` → `proxy/`, `traffic/` e `http/` → `shared/`) e no registro do tráfego (`traffic/` → `http/` → `shared/`), que entrega os eventos ao dashboard (`dashboard/` → `traffic/`, `http/` e `server.ts`). O `dashboard/` não importa o `proxy/`: os backends chegam por uma interface dele (`BackendSource`), que o `BackendBoard` atende. O `proxy/` usa o `traffic/` só para descrever os campos no formato do evento. Nunca o contrário (ex.: `http/` não importa `router.ts`, `proxy/` nem `traffic/`, o `traffic/` não importa `proxy/` nem `dashboard/`, e a `connection.ts` não sabe qual handler recebeu).
 - Todo arquivo novo deve se encaixar em uma dessas pastas. Se não se encaixar, proponha a pasta nova com justificativa.
 - Ao criar um módulo novo, proponha também a atualização deste mapa.
 
@@ -415,7 +438,7 @@ src/
 │   │       └── Measurements.tsx   a medida de cada métrica (taxa, latência, erros, abertos) e as peças comuns (número, unidade, detalhamento)
 │   ├── traffic/       o tráfego ao vivo (/traffic)
 │   │   ├── index.ts
-│   │   ├── config/status-tags.ts  os selos de quem gerou a resposta, do corpo que não chegou inteiro e do bloqueio de CORS
+│   │   ├── config/status-tags.ts  os selos de quem gerou a resposta, do corpo que não chegou inteiro, do bloqueio de CORS e do chaos
 │   │   ├── config/filter-options.ts  as opções dos filtros de status e de origem, e as de método e backend a partir dos valores
 │   │   ├── model/
 │   │   │   ├── exchange-filters.ts      os filtros (status, origem, método, backend e busca), uma checagem por filtro, e se algum está ativo
@@ -445,7 +468,7 @@ src/
 │   │   ├── config/header-changes.ts    por que cada cabeçalho mudou no caminho, com o link para a norma nos campos de salto
 │   │   ├── model/use-exchange.ts          useExchange: a troca no estado mais novo, mantida depois de sair das guardadas
 │   │   ├── model/use-revealed-headers.ts  useRevealedHeaders: quais cabeçalhos sensíveis estão à vista, para a tela inteira
-│   │   ├── lib/timeline.ts           os passos da troca, o que falhou e a posição de cada barra
+│   │   ├── lib/timeline.ts           os passos da troca, inclusive a latência simulada, o que falhou e a posição de cada barra
 │   │   ├── lib/summary.ts            as linhas do resumo e o backend da troca
 │   │   ├── lib/header-comparison.ts  cada cabeçalho nos dois saltos (igual, alterado, adicionado ou removido) e o caminho reescrito
 │   │   ├── lib/sensitive-headers.ts  quais cabeçalhos levam credenciais, e a máscara
@@ -456,7 +479,7 @@ src/
 │   │       ├── ExchangeHeading.tsx  o título (a requisição e o status) e o subtítulo
 │   │       ├── CopyAsCurl.tsx       o botão que copia o comando, com o aviso do que ficou de fora
 │   │       ├── ExchangeContent.tsx  os painéis, só os que a troca tem
-│   │       ├── WhatHappened.tsx     a falha: o caminho, a explicação, o que fazer e o que procurar no log
+│   │       ├── WhatHappened.tsx     a falha: o caminho, a explicação, o que fazer e o que procurar no log; ou o 500 simulado pelo chaos
 │   │       ├── CorsWarning.tsx      o bloqueio de CORS: a origem da página, o que falta e o que fazer
 │   │       ├── Attempts.tsx         os backends procurados, quando houve mais de um
 │   │       ├── Timeline.tsx         as barras de cada passo, com a duração e a nota da falha
@@ -482,7 +505,7 @@ src/
 ├── entities/
 │   └── traffic/       o tráfego do frevo como o painel o mostra
 │       ├── index.ts   a entrada pública da fatia
-│       ├── config/error-explanations.ts  o catálogo das mensagens educativas: quem gerou o erro, o que aconteceu e o que fazer, pelo status ou pelo tipo, e o link para o MDN
+│       ├── config/error-explanations.ts  o catálogo das mensagens educativas: quem gerou o erro, o que aconteceu e o que fazer, pelo status, pelo tipo ou pela falha que o chaos simulou, e o link para o MDN
 │       ├── config/exchange-kinds.ts  EXCHANGE_KIND_LABELS: o nome de cada tipo de troca (HTTP, Stream, WebSocket)
 │       ├── lib/
 │       │   ├── cors.ts                corsBlockOf: por que o navegador bloqueia a resposta, pelos cabeçalhos da troca
@@ -637,6 +660,8 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação; API do dashboard na 8081), lendo os outros pacotes pela fonte
 npm run dev -- --target localhost:3000  # reverse proxy para o backend em localhost:3000
 npm run dev -- --log-format json --log-level debug  # log em JSON Lines, com o detalhe de cada conexão
+npm run dev -- --target localhost:3000 --chaos latency=200ms,jitter=50ms  # cada requisição espera de 150 a 250 ms
+npm run dev -- --target localhost:3000 --chaos unstable-backend  # um backend lento, que às vezes falha
 npm run dev:dashboard  # Vite do painel em localhost:5173, com /api repassado à 8081 (rode junto com o npm run dev)
 npm test           # Vitest, os testes de todos os pacotes
 npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um, e o steiger no painel

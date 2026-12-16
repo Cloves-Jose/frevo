@@ -1,3 +1,5 @@
+import type { SimulatedFault } from "./exchange.js";
+
 // O frevo atende as rotas da própria aplicação, ou encaminha a backends.
 export const FREVO_MODE = {
     APPLICATION: "application",
@@ -18,6 +20,13 @@ export interface RateLimitConfiguration {
     refillPerSecond: number;
 }
 
+// Cada requisição espera a latência, com uma variação de até jitterMs para mais ou para menos; e cada resposta do backend
+// tem a chance, em porcentagem, de sofrer uma das falhas.
+export interface ChaosConfiguration {
+    latency?: { latencyMs: number; jitterMs: number };
+    faults?: Readonly<Partial<Record<SimulatedFault, number>>>;
+}
+
 export interface ProxyConfiguration {
     backends: readonly string[];
     strategy: string;
@@ -26,6 +35,8 @@ export interface ProxyConfiguration {
     // Ausente quando não há limite.
     rateLimit?: RateLimitConfiguration;
     timeouts: { connectMs: number; responseMs: number };
+    // Vazio quando o chaos está desligado.
+    chaos: ChaosConfiguration;
 }
 
 // A configuração ativa, só para leitura: o que a linha de comando escolheu, com os padrões no que ela não disse.

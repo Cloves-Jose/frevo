@@ -1,4 +1,4 @@
-import type { Attempt, BackendResponseHead, ExchangeError, ForwardedRequest, ResponseOrigin } from "@frevo/events";
+import type { Attempt, BackendResponseHead, ExchangeError, ForwardedRequest, InjectedChaos, ResponseOrigin } from "@frevo/events";
 import type net from "node:net";
 import type { Readable } from "node:stream";
 import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, LF, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
@@ -31,8 +31,8 @@ export type InMemoryBody = string | Buffer;
 export type ResponseBody = InMemoryBody | StreamedBody | OpenEndedBody;
 
 // O que o handler conta, para o registro do tráfego, sobre como produziu a resposta: quem a deu e, no proxy, as
-// tentativas, a requisição enviada ao backend, os tempos da última tentativa, a cabeça que o backend respondeu e o
-// erro. Não vai para o cliente.
+// tentativas, a requisição enviada ao backend, os tempos da última tentativa, a cabeça que o backend respondeu, o erro
+// e o que o chaos provocou. Não vai para o cliente.
 export interface ResponseReport {
     origin: ResponseOrigin;
     error?: ExchangeError;
@@ -42,6 +42,7 @@ export interface ResponseReport {
     connectMs?: number;
     sentMs?: number;
     fromBackend?: BackendResponseHead;
+    chaos?: InjectedChaos;
 }
 
 // O que vai na cabeça de toda resposta. O status é um número qualquer, e não só os que o frevo conhece: a resposta

@@ -26,6 +26,21 @@ describe("summarizeExchange", () => {
     expect(summaryOf({ outcome: COMPLETE })).not.toHaveProperty("Do backend");
   });
 
+  it("mostra quanto da espera foi simulada pelo chaos", () => {
+    expect(summaryOf({ chaos: { latencyMs: 187 } })["Latência simulada"]).toBe("187 ms");
+  });
+
+  it("mostra a falha simulada, e não inventa os bytes do corpo que ela descartou", () => {
+    expect(summaryOf({ attempts: ATTEMPTS, outcome: COMPLETE, chaos: { fault: "drop" } })).toMatchObject({
+      "Falha simulada": "conexão derrubada",
+      "Do backend": "—",
+    });
+  });
+
+  it("não fala de chaos quando ele está desligado", () => {
+    expect(summaryOf({})).not.toHaveProperty("Latência simulada");
+  });
+
   it("mostra os dois sentidos de um túnel e quem o fechou", () => {
     const tunnel = { bytesToBackend: 10, bytesToClient: 20, closedBy: TUNNEL_CLOSER.CLIENT };
 
