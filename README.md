@@ -10,7 +10,7 @@ O nome vem do frevo, ritmo de Recife conhecido pela velocidade e pelo movimento 
 
 ## Como rodar
 
-Requisitos: Node.js 22 ou superior.
+Requisitos: Node.js 22.18 ou superior, a primeira versão 22 que lê o `frevo.config.ts` sem opção extra.
 
 ```bash
 npm install
@@ -125,6 +125,34 @@ O chaos nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms, fault
 
 O próprio frevo também encerra em ordem, com Ctrl+C ou `docker stop`: para de aceitar conexões, termina as requisições em andamento e sai. Um stream de eventos ou um WebSocket não terminam sozinhos, e são cortados depois de 5 s. Para não esperar, aperte Ctrl+C de novo.
 
+Com a porta 8080 ou a 8081 ocupada, escolha outras: `--port 9000 --dashboard-port 9001`.
+
+### Configuração em arquivo
+
+Nada disso exige um arquivo. Quando o comando fica longo, ou quando o time quer versionar as opções junto com o projeto, crie um `frevo.config.ts` na pasta em que você roda o frevo:
+
+```ts
+import type { FrevoConfig } from "frevo";
+
+export default {
+  targets: ["localhost:3000"],
+  stripPrefix: "/api",
+  profiles: {
+    instavel: { chaos: "unstable-backend" },
+    producao: { targets: ["localhost:3000", "localhost:3001"], rateLimit: "10/s", maxBody: "10mb" },
+  },
+} satisfies FrevoConfig;
+```
+
+Os valores são os mesmos textos da linha de comando. Um perfil muda só o que declara, e `--profile instavel` o escolhe. Em caso de conflito, vale a linha de comando, depois o perfil, depois as opções gerais. `--config outro.ts` lê outro arquivo.
+
+Duas opções existem só no arquivo: `maxBody`, o maior corpo de requisição aceito (`1mb` por padrão, até `50mb`), e `connectTimeout`, quanto esperar a conexão com o backend abrir (`5s`).
+
+- O `import type` é opcional: serve para o editor completar e conferir as opções, e só funciona com o pacote `frevo` instalado no projeto.
+- Num projeto com `"type": "commonjs"` no `package.json`, use o nome `frevo.config.mts`.
+- O arquivo é código e roda na partida, como um `vite.config.ts`. O frevo só o procura na pasta atual e diz no log qual leu.
+- Neste repositório, o `npm start` e o `npm run dev` rodam em `packages/proxy`: é lá que o arquivo fica (fora do Git).
+
 No Git Bash do Windows, um argumento que começa com `/` é convertido em caminho do Windows antes de chegar ao frevo; use `MSYS_NO_PATHCONV=1 npm run dev -- ...` ou escreva `//api`.
 
 O `--target` aceita `3000`, `localhost:3000` ou `http://localhost:3000`; um erro de digitação, como esquecer o `--target`, mostra a forma certa de usar o comando. Se o backend estiver fora do ar, o frevo responde `503` dizendo o que conferir; se ele derrubar a conexão ou mandar uma resposta inválida, `502`; se ficar 30 s sem responder, `504`. Para depurar o backend parado num *breakpoint* sem levar um `504`, aumente o prazo com `--timeout 5m` (aceita `ms`, `s` e `m`); a conexão que não abre em 5 s é tratada como backend fora do ar.
@@ -226,7 +254,8 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Chaos, latência e jitter com `--chaos`, identificados na resposta, no log e no painel
 - [x] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
 - [x] Encerramento ordenado do frevo (Ctrl+C e `docker stop`), sem interromper as requisições em andamento
-- [ ] Configuração como código (opcional): `frevo.config.ts` com perfis (ex.: "igual a produção", "backend instável")
+- [x] Configuração como código (opcional): `frevo.config.ts` com perfis, portas, limite do corpo e prazo de conexão
+- [ ] Rotas no `frevo.config.ts`: um grupo de backends para cada prefixo (ex.: `/api` na 3000 e `/` na 5173)
   - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**
