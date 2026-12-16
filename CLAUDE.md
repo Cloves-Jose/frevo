@@ -92,7 +92,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **11.1, pacote do npm e integração contínua:** o pacote passa a se chamar `frevo-proxy`, com o comando `frevo` (`bin`, com o *shebang* no `index.ts`); `--help` e `--version` (`cli-information.ts`), respondidos antes de ler as opções e valendo mesmo com um erro no resto da linha, com uma explicação por opção garantida pelo tipo; sem `--target`, a partida avisa que só atende as rotas de exemplo; o build limpa o `dist/` e embute nele o `@frevo/events` (`scripts/embed-events.ts` copia o formato compilado e troca o nome do pacote pelo caminho), e o pacote instala sem nenhuma dependência; o `prepack` recusa um pacote sem build completo e copia o README e a LICENSE da raiz; `npm run test:package` empacota, instala numa pasta vazia e testa o frevo instalado (o conteúdo, o comando, o encaminhamento, o painel e os tipos do `frevo.config.ts`), fora do `npm test`, porque precisa do build; GitHub Actions (`.github/workflows/ci.yml`, só com leitura do repositório) com a verificação de tipos e todos os testes em Linux, macOS e Windows, e no Node mínimo (22.18).
   - [x] **11.2, imagem Docker:** `Dockerfile` em duas fases: a compilação roda na arquitetura de quem compila e gera o mesmo pacote do npm, só extraído na fase final, que não tem nenhum `RUN` (a imagem arm64 é montada sem emulação); roda como o usuário `node`, sobre o `node:26-alpine` (do registro público da AWS, porque o Docker Hub limita os downloads por IP e recusava o CI), com `/config` como a pasta do `frevo.config.ts`. `--dashboard-host` (`dashboardHost` no arquivo, só um IP) escolhe onde o painel escuta: o padrão continua `127.0.0.1`, a imagem usa `0.0.0.0`, e qualquer endereço que não seja local gera um aviso na partida, com a forma de publicar a porta só na própria máquina; o `Host` continua conferido. `examples/docker-compose.yml` com duas instâncias de uma API. `npm run test:image` constrói a imagem e testa o comando, o usuário, o encaminhamento, o painel, o arquivo montado, backends parados e o `docker stop`; o CI o roda e monta a arm64. `release-image.yml` publica no GitHub Container Registry só com uma tag `v*.*.*` igual à versão do `package.json`, e uma prévia (`v1.0.0-rc.1`) não vira `latest`. **Corrigido junto:** o DNS do Docker leva segundos para dizer que um contêiner parado não existe, e o Node só resolve dois nomes lentos ao mesmo tempo: as sondas de um backend parado ocupavam as duas vagas, e os saudáveis saíam do rodízio (503 em metade das respostas). Consultas simultâneas ao mesmo nome viram uma só (`backend-connection.ts`), e a imagem usa mais threads (`UV_THREADPOOL_SIZE`), para vários parados. **Limitação registrada:** fora da imagem, dois ou mais nomes lentos ao mesmo tempo ainda ocupam as vagas; a mesma variável resolve.
   - [x] **11.3, benchmarks:** pasta `benchmarks/`, fora dos pacotes (`npm run benchmark`, uns 11 minutos, com o Docker e 8 CPUs): o frevo, o Nginx com uma conexão por requisição (o regime do frevo) e com conexões reaproveitadas, um proxy mínimo com `node:http` (o custo do próprio Node) e o backend sem proxy, cada um com uma CPU só dele, em 3 rodadas alternadas, com a mediana; máximo de requisições, latência numa taxa fixa abaixo da capacidade de todos e corpo de 10 MB, com o `oha`; uma medição com qualquer falha é recusada. Resultado em `benchmarks/README.md` e `results.json`: o frevo faz 979 requisições por segundo, com p50 de 1,4 ms, contra 1.341 do proxy mínimo, 4.042 e 7.578 do Nginx. O perfil de CPU não mostrou gargalo no código: o tempo vai para as chamadas de sistema, e o maior ganho possível é um pool de conexões com o backend, fora da v1.
-  - [ ] **11.4, documentação:** README em inglês e português, GIF do painel, `SECURITY.md`, `CONTRIBUTING.md` e `CHANGELOG.md`.
+  - [x] **11.4, documentação:** o `README.md` passa a ser em inglês, curto e com links absolutos (ele vai no pacote do npm, onde um link relativo quebraria), com o `README.pt-BR.md` equivalente e um GIF do painel (`docs/images/dashboard.gif`); o guia completo sai do README para o `docs/`, nos dois idiomas (`guide.md` e `guia.md`), com a comparação com o proxy do Vite (`vite-proxy.md` e `proxy-do-vite.md`); `CONTRIBUTING.md` (o que é aceito, como rodar e conferir) e `SECURITY.md` (o que conta como vulnerabilidade, com o formulário privado do GitHub), num arquivo cada, em inglês e depois em português; `CHANGELOG.md` em inglês, com o que será a 1.0.0. Até a publicação, o README e o guia avisam que o pacote e a imagem ainda não existem: os avisos saem na 11.5. **Corrigido junto:** aberta pelo menu, com as trocas já carregadas, a lista do tráfego ao vivo ficava no começo e não seguia o fim, porque o virtualizador rolava para o topo depois do `useFollowEnd`; agora o hook roda depois dele.
   - [ ] **11.5, artigo técnico e publicação da 1.0.0.**
 
 ## Escopo da v1
@@ -119,14 +119,14 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - benchmarks contra o Nginx (feitos, 11.3) e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): pacote pronto (11.1), falta publicar;
     - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: pronta (11.2), falta publicar;
-    - README bilíngue (inglês e português) com GIF de demonstração do dashboard;
-    - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta;
-    - versionamento semântico e `CHANGELOG.md`; a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
+    - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
+    - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
+    - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
     A imagem Docker só é publicada na v1 (ou em prévia claramente marcada); o código-fonte pode ser público desde já.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados.
 
-Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado.
+Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado. O que muda para quem usa o frevo vai nos dois idiomas do README e do guia (`docs/`) e no `CHANGELOG.md`.
 
 ## Ideias futuras (fora do escopo da v1)
 
@@ -164,7 +164,7 @@ O frevo não gerencia processos do backend: subir, reiniciar e encerrar instânc
 - **O que o frevo faz melhor já existe:** com dois `--target`, reiniciar uma instância já exercita o rodízio, a repetição no próximo backend e a volta pela sonda, e o painel mostra a queda e cada falha. Medido com duas instâncias de 200 ms: reinício ordenado, nenhum erro em 161 requisições; reinício abrupto, 4 respostas 502 em 162.
 - **O que faltaria é trabalho de outra ferramenta:** o Docker Compose e o PM2 já sobem e reiniciam processos. No frevo, exigiria comando de partida, portas, logs e limpeza de processos órfãos.
 - **No Windows não funcionaria:** um processo não consegue enviar a outro um `SIGTERM` que ele possa tratar, e o caso ordenado, o que interessa, não daria para simular.
-- Fica no lugar dela um guia no README (o ensaio de deploy com dois `--target`) e o encerramento ordenado do próprio frevo (10.2).
+- Fica no lugar dela um guia em `docs/` (o ensaio de deploy com dois `--target`) e o encerramento ordenado do próprio frevo (10.2).
 
 ## Decisões do `frevo.config.ts`
 
@@ -282,6 +282,9 @@ frevo/
 ├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml: a publicação da imagem, só com uma tag de versão
 ├── Dockerfile           a imagem do frevo: o pacote do npm extraído sobre o node:26-alpine
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
+├── README.md, README.pt-BR.md   a apresentação, em inglês (a que vai no npm, com links absolutos) e em português
+├── CONTRIBUTING.md, SECURITY.md, CHANGELOG.md   como contribuir, como relatar uma vulnerabilidade e o que mudou em cada versão
+├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md) e o GIF do painel (images/)
 ├── examples/            docker-compose.yml: o frevo na frente de duas instâncias de uma API
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
@@ -540,7 +543,7 @@ src/
 │   │   │   └── use-live-list.ts   useLiveList: a lista ao vivo ou pausada, sem o que foi limpo, e os comandos de pausar, retomar e limpar
 │   │   ├── lib/
 │   │   │   ├── scroll-end.ts      se a área está no fim da rolagem, com uma folga, e a rolagem até o fim
-│   │   │   └── use-follow-end.ts  useFollowEnd: seguir o fim enquanto a pessoa está nele, parar quando ela sobe e voltar a seguir
+│   │   │   └── use-follow-end.ts  useFollowEnd: seguir o fim enquanto a pessoa está nele, parar quando ela sobe e voltar a seguir; roda depois do virtualizador, que rola para o topo ao montar
 │   │   └── ui/
 │   │       ├── TrafficPage.tsx    o título com as ações, os avisos, os filtros e a lista, ou o aviso sem snapshot, sem trocas, com a lista limpa ou sem trocas nos filtros
 │   │       ├── FilterBar.tsx      a barra de filtros num cartão, numa linha só: a busca no caminho (que encolhe) e os selects à esquerda, o contador (só com filtro ativo) e o "Limpar filtros" à direita

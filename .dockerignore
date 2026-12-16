@@ -12,3 +12,8 @@ packages/proxy/frevo.config.*
 CLAUDE.md
 examples
 benchmarks
+docs
+CHANGELOG.md
+CONTRIBUTING.md
+README.pt-BR.md
+SECURITY.md
