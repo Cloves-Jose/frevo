@@ -35,7 +35,7 @@ function changeBetween(received: string | undefined, forwarded: string | undefin
     return forwarded === undefined ? HEADER_CHANGE.REMOVED : HEADER_CHANGE.CHANGED;
 }
 
-// O caminho que o backend recebeu, quando o --strip-prefix o reescreveu.
+// O caminho que o backend recebeu, quando o --strip-prefix ou o rewriteTo da rota o reescreveu.
 export function rewrittenTargetOf({ target, forwarded }: RecordedRequest): string | undefined {
     return forwarded?.target === target ? undefined : forwarded?.target;
 }
