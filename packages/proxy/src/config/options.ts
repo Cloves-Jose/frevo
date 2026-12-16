@@ -3,6 +3,7 @@ import { parseBalancingStrategy } from "../proxy/load-balancer.js";
 import { createPrefixStripper } from "../proxy/path-rewrite.js";
 import { parseRateLimiting } from "../proxy/rate-limiter.js";
 import { parseDuration } from "../shared/duration.js";
+import { parseIpAddress } from "../shared/ip-address.js";
 import { parseLogLevel } from "../shared/log-entry.js";
 import { parseLogFormat } from "../shared/log-formats.js";
 import { parsePort } from "../shared/port.js";
@@ -22,6 +23,7 @@ const VALUE_PARSERS = {
     chaos: parseChaos,
     port: parsePort,
     dashboardPort: parsePort,
+    dashboardHost: parseIpAddress,
     logFormat: parseLogFormat,
     logLevel: parseLogLevel,
 };

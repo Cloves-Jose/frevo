@@ -1,6 +1,7 @@
-import net from "node:net";
+import type net from "node:net";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
+import { connectToBackend } from "./backend-connection.js";
 import { describeConnectionError, describeConnectTimeout, type BackendFailure } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
 
@@ -61,7 +62,7 @@ export class HealthProbes {
 }
 
 function connectBriefly(target: ProbeTarget): Promise<ProbeResult> {
-    return closingAfterward(net.connect(target.backend.port, target.backend.host), (socket) => waitForConnection(socket, target));
+    return closingAfterward(connectToBackend(target.backend), (socket) => waitForConnection(socket, target));
 }
 
 // A conexão só serve para provar que o backend aceita conexões: fecha em qualquer desfecho.

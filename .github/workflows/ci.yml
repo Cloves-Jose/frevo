@@ -41,3 +41,20 @@ jobs:
       - run: npm test
       # Compila, empacota, instala numa pasta vazia e roda o frevo instalado.
       - run: npm run test:package
+
+  image:
+    name: Imagem Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - run: npm run test:image
+      # Só a montagem: o teste roda na arquitetura da máquina.
+      - run: docker build --platform linux/arm64 .

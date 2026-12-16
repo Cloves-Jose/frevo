@@ -11,6 +11,7 @@ export const OPTION_FLAGS = {
     chaos: "chaos",
     port: "port",
     dashboardPort: "dashboard-port",
+    dashboardHost: "dashboard-host",
     logFormat: "log-format",
     logLevel: "log-level",
 } as const satisfies Partial<Record<OptionName, string>>;

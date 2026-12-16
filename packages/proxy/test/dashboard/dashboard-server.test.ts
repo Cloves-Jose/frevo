@@ -17,7 +17,7 @@ import { BUILT_PAGE, DashboardUiFixture } from "../support/dashboard-ui.js";
 import { HOST } from "../support/http-request.js";
 import { LogBook } from "../support/log-book.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
-import { closeServer, listenOnFreePort, silenceServerLogs } from "../support/tcp-server.js";
+import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
 const ANY_FREE_PORT = 0;
 const SHORT_METRICS_INTERVAL_MS = 10;
@@ -44,6 +44,7 @@ async function start(server: net.Server): Promise<number> {
 function settingsFor(overrides: Partial<DashboardSettings> = {}): DashboardSettings {
   return {
     port: ANY_FREE_PORT,
+    host: LOCALHOST,
     metricsIntervalMs: SHORT_METRICS_INTERVAL_MS,
     uiDirectory: ui.builtDirectory,
     logger: new LogBook(),
@@ -141,6 +142,28 @@ describe("servidor do dashboard", () => {
     await new Promise((resolve) => dashboard.once("error", resolve));
 
     expect(logger.last()).toMatchObject({ level: "warn", message: expect.stringContaining(`O dashboard não subiu na porta ${busyPort}`) });
+  });
+
+  it("aberto a outras máquinas, avisa que mostra credenciais e como publicar a porta", async () => {
+    const logger = new LogBook();
+    await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ host: "0.0.0.0", logger }));
+
+    expect(logger.at("warn").map(({ message }) => message)).toEqual([expect.stringMatching(/escuta em 0\.0\.0\.0.+credenciais.+-p 127\.0\.0\.1:/)]);
+  });
+
+  it.each([LOCALHOST, "127.0.0.2"])("só na própria máquina, em %s, não avisa nada", async (host) => {
+    const logger = new LogBook();
+    await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ host, logger }));
+
+    expect(logger.at("warn")).toEqual([]);
+  });
+
+  it("aberto a outras máquinas, continua recusando outro nome no Host", async () => {
+    const port = await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ host: "0.0.0.0" }));
+
+    const received = await sendRaw(port, Buffer.from("GET /api/snapshot HTTP/1.1\r\nHost: 192.168.0.10:8081\r\nConnection: close\r\n\r\n"));
+
+    expect(received).toContain("403 Forbidden");
   });
 
   it("escreve as conexões do painel no logger escolhido", async () => {

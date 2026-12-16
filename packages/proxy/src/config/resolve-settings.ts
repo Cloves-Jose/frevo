@@ -32,6 +32,7 @@ export interface FrevoSettings {
     proxy?: ProxyOptions;
     log: LogOptions;
     ports: Ports;
+    dashboardHost: string;
     maxBodyBytes: number;
 }
 
@@ -64,6 +65,7 @@ function completeSettings(options: ParsedOptions, ports: Ports): FrevoSettings {
         ...optionalField("proxy", options.routes && completeProxy(options, options.routes)),
         log: { format: options.logFormat ?? DEFAULT_LOG_OPTIONS.format, level: options.logLevel ?? DEFAULT_LOG_OPTIONS.level },
         ports,
+        dashboardHost: options.dashboardHost ?? DEFAULT_DASHBOARD_SETTINGS.host,
         maxBodyBytes: options.maxBody ?? MAX_BODY_BYTES,
     };
 }

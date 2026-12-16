@@ -18,7 +18,7 @@ const OPTION_TOKEN_KIND = "option";
 const USAGE =
     "Uso: frevo [--target <endereço do backend>... [--strip-prefix <prefixo>] [--balance round-robin|least-connections] " +
     "[--rate-limit <requisições>/s|m] [--timeout <duração>] [--chaos unstable-backend|<parâmetros>]] " +
-    "[--port <porta>] [--dashboard-port <porta>] [--config <arquivo>] [--profile <perfil>] " +
+    "[--port <porta>] [--dashboard-port <porta>] [--dashboard-host <IP>] [--config <arquivo>] [--profile <perfil>] " +
     "[--log-format text|json] [--log-level debug|info|warn|error], " +
     "por exemplo: frevo --target localhost:3000 --target localhost:3001 --strip-prefix /api. Todas as opções, explicadas: frevo --help";
 

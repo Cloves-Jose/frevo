@@ -72,7 +72,7 @@ server.on("error", (error: NodeJS.ErrnoException) => exitWithError(describeListe
 server.listen(ports.frevo, () => logger.info(`Ouvindo na porta ${ports.frevo}`, { port: ports.frevo }));
 const dashboard = startDashboard(
     { traffic, metrics, backends: mode.backends, openConnections, configuration: describeConfiguration(settings), wallClock: SYSTEM_WALL_CLOCK },
-    { ...DEFAULT_DASHBOARD_SETTINGS, port: ports.dashboard, logger },
+    { ...DEFAULT_DASHBOARD_SETTINGS, port: ports.dashboard, host: settings.dashboardHost, logger },
 );
 shutDownOnSignals({ server, dashboard, deadlineMs: SHUTDOWN_DEADLINE_MS, logger });
 

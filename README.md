@@ -52,6 +52,7 @@ Requisitos: Node.js 22.18 ou superior, a primeira versão 22 que lê o `frevo.co
 npm install
 npm test           # testes unitários e de integração (Vitest)
 npm run test:package   # compila, empacota, instala numa pasta vazia e testa o frevo instalado
+npm run test:image     # constrói a imagem Docker e a testa
 ```
 
 Há três jeitos de rodar, conforme o que você vai fazer:
@@ -163,6 +164,22 @@ O chaos nunca se disfarça: a resposta leva `X-Frevo-Chaos: latency=187ms, fault
 O próprio frevo também encerra em ordem, com Ctrl+C ou `docker stop`: para de aceitar conexões, termina as requisições em andamento e sai. Um stream de eventos ou um WebSocket não terminam sozinhos, e são cortados depois de 5 s. Para não esperar, aperte Ctrl+C de novo.
 
 Com a porta 8080 ou a 8081 ocupada, escolha outras: `--port 9000 --dashboard-port 9001`.
+
+### Com o Docker
+
+A imagem ainda não foi publicada; por enquanto, construa a sua na raiz do repositório:
+
+```bash
+docker build -t ghcr.io/cloves-jose/frevo .
+docker run --rm -p 8080:8080 -p 127.0.0.1:8081:8081 ghcr.io/cloves-jose/frevo --target host.docker.internal:3000
+```
+
+- **O backend:** dentro do contêiner, `localhost` é o próprio contêiner. Para um backend que roda na sua máquina, use `host.docker.internal` (no Linux, acrescente `--add-host host.docker.internal:host-gateway`, e o backend precisa ouvir em `0.0.0.0`). Para outro contêiner, use o nome do serviço.
+- **O painel:** já vai na imagem, em http://localhost:8081; a 8080 mostra a resposta do backend. Publique a porta dele com `127.0.0.1:` na frente, como acima. Ele mostra cabeçalhos com credenciais, e `-p 8081:8081` o deixaria alcançável pela rede. Fora do Docker, ele só escuta em `127.0.0.1`; o `--dashboard-host` muda isso, e a imagem já o usa.
+- **O `frevo.config.ts`:** monte a pasta dele em `/config`: `-v "${PWD}:/config:ro"`.
+- **O encerramento:** o frevo termina as requisições em andamento em até 5 s. Se o seu Docker mata o contêiner antes disso, use `docker stop -t 10`.
+
+O [docker-compose.yml de exemplo](examples/docker-compose.yml) põe o frevo na frente de duas instâncias de uma API: `cd examples && docker compose up`, e `docker compose stop api-2` mostra uma queda no painel.
 
 ### Configuração em arquivo
 
@@ -342,7 +359,8 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Pacote do npm pronto para publicar: `npx frevo-proxy --target localhost:3000`, sem arquivo de configuração e sem dependências, com `--help` e `--version`
 - [x] Integração contínua: testes em Linux, macOS e Windows, e o pacote instalado numa pasta vazia
 - [ ] Publicação no npm
-- [ ] Imagem Docker multiarquitetura (amd64 e arm64) publicada no GitHub Container Registry, com um `docker-compose.yml` de exemplo
+- [x] Imagem Docker multiarquitetura (amd64 e arm64), com um `docker-compose.yml` de exemplo, testada a cada PR
+- [ ] Publicação da imagem no GitHub Container Registry, com a tag da v1
 - [ ] README bilíngue (inglês e português) com um GIF de demonstração do dashboard e um comando que funciona de primeira
 - [ ] `SECURITY.md` com canal privado para relato de vulnerabilidades (*private vulnerability reporting* do GitHub)
 - [ ] `CONTRIBUTING.md` definindo o que é aceito em contribuições e o ritmo de resposta

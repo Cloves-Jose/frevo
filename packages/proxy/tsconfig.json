@@ -8,5 +8,5 @@
     "rewriteRelativeImportExtensions": true,
     "outDir": "dist"
   },
-  "include": ["src", "test", "test-package", "scripts"]
+  "include": ["src", "test", "test-package", "test-image", "scripts"]
 }

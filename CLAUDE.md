@@ -90,7 +90,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 
 - [ ] **Etapa 11, entrega da v1** (ver "Decisões da entrega"):
   - [x] **11.1, pacote do npm e integração contínua:** o pacote passa a se chamar `frevo-proxy`, com o comando `frevo` (`bin`, com o *shebang* no `index.ts`); `--help` e `--version` (`cli-information.ts`), respondidos antes de ler as opções e valendo mesmo com um erro no resto da linha, com uma explicação por opção garantida pelo tipo; sem `--target`, a partida avisa que só atende as rotas de exemplo; o build limpa o `dist/` e embute nele o `@frevo/events` (`scripts/embed-events.ts` copia o formato compilado e troca o nome do pacote pelo caminho), e o pacote instala sem nenhuma dependência; o `prepack` recusa um pacote sem build completo e copia o README e a LICENSE da raiz; `npm run test:package` empacota, instala numa pasta vazia e testa o frevo instalado (o conteúdo, o comando, o encaminhamento, o painel e os tipos do `frevo.config.ts`), fora do `npm test`, porque precisa do build; GitHub Actions (`.github/workflows/ci.yml`, só com leitura do repositório) com a verificação de tipos e todos os testes em Linux, macOS e Windows, e no Node mínimo (22.18).
-  - [ ] **11.2, imagem Docker** (amd64 e arm64) e `docker-compose.yml` de exemplo; o painel só escuta em `127.0.0.1`, e num contêiner vai precisar de uma opção para abri-lo, sem mudar o padrão.
+  - [x] **11.2, imagem Docker:** `Dockerfile` em duas fases: a compilação roda na arquitetura de quem compila e gera o mesmo pacote do npm, só extraído na fase final, que não tem nenhum `RUN` (a imagem arm64 é montada sem emulação); roda como o usuário `node`, sobre o `node:26-alpine` (do registro público da AWS, porque o Docker Hub limita os downloads por IP e recusava o CI), com `/config` como a pasta do `frevo.config.ts`. `--dashboard-host` (`dashboardHost` no arquivo, só um IP) escolhe onde o painel escuta: o padrão continua `127.0.0.1`, a imagem usa `0.0.0.0`, e qualquer endereço que não seja local gera um aviso na partida, com a forma de publicar a porta só na própria máquina; o `Host` continua conferido. `examples/docker-compose.yml` com duas instâncias de uma API. `npm run test:image` constrói a imagem e testa o comando, o usuário, o encaminhamento, o painel, o arquivo montado, backends parados e o `docker stop`; o CI o roda e monta a arm64. `release-image.yml` publica no GitHub Container Registry só com uma tag `v*.*.*` igual à versão do `package.json`, e uma prévia (`v1.0.0-rc.1`) não vira `latest`. **Corrigido junto:** o DNS do Docker leva segundos para dizer que um contêiner parado não existe, e o Node só resolve dois nomes lentos ao mesmo tempo: as sondas de um backend parado ocupavam as duas vagas, e os saudáveis saíam do rodízio (503 em metade das respostas). Consultas simultâneas ao mesmo nome viram uma só (`backend-connection.ts`), e a imagem usa mais threads (`UV_THREADPOOL_SIZE`), para vários parados. **Limitação registrada:** fora da imagem, dois ou mais nomes lentos ao mesmo tempo ainda ocupam as vagas; a mesma variável resolve.
   - [ ] **11.3, benchmarks** contra o Nginx, os dois em contêineres com os mesmos recursos.
   - [ ] **11.4, documentação:** README em inglês e português, GIF do painel, `SECURITY.md`, `CONTRIBUTING.md` e `CHANGELOG.md`.
   - [ ] **11.5, artigo técnico e publicação da 1.0.0.**
@@ -118,7 +118,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): pacote pronto (11.1), falta publicar;
-    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo;
+    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: pronta (11.2), falta publicar;
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard;
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta;
     - versionamento semântico e `CHANGELOG.md`; a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
@@ -180,7 +180,7 @@ Fora da v1: limite da cabeça configurável (16 KiB já é o padrão do Node), s
 
 1. **Nome no npm: `frevo-proxy`**, porque `frevo` já é o pacote de outra pessoa (um gerador de código para front-end): `npx frevo` baixaria e rodaria o código dela. O comando instalado, o projeto e o painel continuam se chamando frevo.
 2. **Um pacote publicado só:** o `@frevo/events` vai dentro do `frevo-proxy`, copiado no build, e não como dependência: um nome que não é nosso no npm poderia ser registrado por outra pessoa. Ele só sai à parte quando o analisador existir.
-3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; a publicação da imagem, na 11.2, terá a própria.
+3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; só o workflow da publicação da imagem escreve, e só no registro de pacotes, com o `docker` da própria máquina, sem actions de terceiros.
 
 Nada é publicado (npm, imagem) sem um pedido explícito do autor.
 
@@ -188,7 +188,7 @@ Nada é publicado (npm, imagem) sem um pedido explícito do autor.
 
 Confirmadas antes do design das telas; a especificação completa está no PDF de referência do autor (fora do repositório).
 
-1. **Porta própria:** o dashboard roda em `localhost:8081` por padrão, separado do proxy (um prefixo na 8080 tomaria rotas da aplicação e misturaria o tráfego do painel ao observado).
+1. **Porta própria:** o dashboard roda em `localhost:8081` por padrão (o `--dashboard-host` o abre, para o contêiner), separado do proxy (um prefixo na 8080 tomaria rotas da aplicação e misturaria o tráfego do painel ao observado).
 2. **Snapshot + SSE:** `GET /api/snapshot` ao abrir (configuração, backends, métricas, as últimas trocas, num buffer circular, e a última falha) e `GET /api/events` em SSE depois, com os eventos `exchange` (`started` e `finished`), `backend` (transições), `failure` (a troca que falhou por último, a cada falha nova) e `metrics` (a cada 1 s), e reconexão pelo `Last-Event-ID`. A API só lê: o chaos é escolhido na linha de comando.
 3. **Sem corpos na v1:** só os tamanhos da requisição e da resposta.
 4. **Cabeçalhos sensíveis mascarados** por padrão (`Authorization`, `Cookie`, `Set-Cookie`), com a opção de revelar.
@@ -278,7 +278,9 @@ Português do Brasil, frases curtas, voz ativa. Erros dizem o que aconteceu, de 
 
 ```
 frevo/
-├── .github/workflows/ci.yml  a verificação de tipos e todos os testes, em cada push na main e em cada PR
+├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml: a publicação da imagem, só com uma tag de versão
+├── Dockerfile           a imagem do frevo: o pacote do npm extraído sobre o node:26-alpine
+├── examples/            docker-compose.yml: o frevo na frente de duas instâncias de uma API
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
 ├── vitest.config.ts     roda os testes de todos os pacotes (projects)
@@ -314,6 +316,7 @@ src/
 │   ├── optional-field.ts  optionalField: um campo opcional só entra no objeto quando tem valor (exactOptionalPropertyTypes)
 │   ├── random.ts        Random: um número em [0, 1), injetado para os testes não dependerem do acaso
 │   ├── wait.ts          Wait: uma pausa em milissegundos, injetada para os testes não esperarem de verdade
+│   ├── ip-address.ts    endereço IP escrito por uma pessoa, sem aceitar nomes
 │   ├── port.ts          porta escrita por uma pessoa → número de 1 a 65535
 │   ├── byte-size.ts     tamanho escrito por uma pessoa ("512kb", "10mb") → bytes, em potências de 1024
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
@@ -388,6 +391,7 @@ src/
 │   ├── proxy-status.ts  Proxy-Status (RFC 9209): o erro de uma resposta gerada (GatewayError, com o tipo do @frevo/events), a serialização da resposta gerada ou repassada e a marca nas recusas da conexão (markRefusalsAsProxy)
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
+│   ├── backend-connection.ts  a conexão TCP com um backend, para uma requisição ou uma sonda, com as consultas simultâneas ao mesmo nome juntadas numa só (shareLookups)
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir; nos dois desfechos, quanto a conexão levou para abrir e a requisição para sair (AttemptTimings)
 │   ├── tunnel.ts        túnel depois do 101: copia os bytes entre o cliente e o backend nos dois sentidos, com backpressure, e derruba um lado quando o outro falha ou é cortado
 │   ├── forwarding-report.ts  o relato do proxy para o registro do tráfego: cada tentativa com os tempos, os da última, a última requisição enviada (com os campos como saíram), e quem respondeu (com a cabeça como chegou) ou o erro do gateway
@@ -413,7 +417,7 @@ src/
 │   └── dashboard-server.ts  o handler só para Host local (403 contra DNS rebinding) e a partida em 127.0.0.1:8081, que não derruba o proxy se a porta estiver ocupada, anuncia o painel (ou só a API, sem o build) e, com a porta aberta, alimenta o stream com os backends e as métricas
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as configurações resolvidas, descritas para o painel (DashboardConfiguration), com os limites e os métodos aceitos
-├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --port, --dashboard-port, --log-format e --log-level nos dois modos) → opções interpretadas e a escolha do arquivo e do perfil (--config, --profile), ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --port, --dashboard-port, --dashboard-host, --log-format e --log-level nos dois modos) → opções interpretadas e a escolha do arquivo e do perfil (--config, --profile), ou mensagem de uso
 ├── cli-information.ts   o --help, com uma explicação por opção, e o --version, lido do package.json
 ├── startup.ts           a linha de comando e o arquivo → as configurações da partida, e de onde vieram
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo; no encerramento, fecha quando a resposta em andamento termina (closeWhenDone) ou na hora (cut)
@@ -472,6 +476,10 @@ scripts/                 rodam direto no Node, no build e ao empacotar
 test-package/            o pacote instalado numa pasta vazia, como alguém o recebe (npm run test:package, com vitest.package.config.ts)
 ├── installed-package.ts  InstalledPackage: empacota, instala, roda o comando, inicia o frevo e verifica os tipos de um frevo.config.ts
 └── installed-package.test.ts
+
+test-image/              a imagem Docker rodando, com backends numa rede própria (npm run test:image, com vitest.image.config.ts)
+├── containers.ts        Containers: a rede, os backends e o frevo de um teste, removidos no fim
+└── image.test.ts
 
 public/                  arquivos servidos em /static/* pelas rotas da aplicação
 dashboard-ui/            o build do painel, gravado pelo npm run build da raiz e servido pela 8081 (fora do Git)
@@ -748,6 +756,7 @@ npm run dev -- --profile instavel --port 9000  # um perfil do packages/proxy/fre
 npm run dev:dashboard  # Vite do painel em localhost:5173, com /api repassado à 8081 (rode junto com o npm run dev)
 npm test           # Vitest, os testes de todos os pacotes
 npm run test:package  # compila, empacota, instala numa pasta vazia e testa o frevo instalado
+npm run test:image  # constrói a imagem Docker e a testa (precisa do Docker rodando)
 npm run typecheck  # tsc --noEmit em cada pacote, com o ambiente de cada um, e o steiger no painel
 npm run build      # compila o @frevo/events, o painel (para packages/proxy/dashboard-ui) e o proxy
 npm start          # roda o proxy compilado, com o painel em http://localhost:8081
