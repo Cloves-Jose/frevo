@@ -184,6 +184,28 @@ Os valores são os mesmos textos da linha de comando. Um perfil muda só o que d
 
 Duas opções existem só no arquivo: `maxBody`, o maior corpo de requisição aceito (`1mb` por padrão, até `50mb`), e `connectTimeout`, quanto esperar a conexão com o backend abrir (`5s`).
 
+#### Rotas: mais de um serviço na mesma porta
+
+Para o front falar com vários serviços pela mesma origem, troque o `targets` por `routes`, com um grupo de backends por começo de caminho:
+
+```ts
+export default {
+  routes: {
+    "/api": { targets: ["localhost:3000", "localhost:3001"], balance: "least-connections" },
+    "/auth": { targets: ["localhost:4000"] },
+    "/": { targets: ["localhost:5173"] },
+  },
+} satisfies FrevoConfig;
+```
+
+- Vence o prefixo mais longo, em qualquer ordem: com `/api` e `/api/admin`, `/api/admin/users` vai para a segunda. `/apis` não é `/api`.
+- A rota `"/"` recebe o resto. Sem ela, um caminho que nenhuma rota atende recebe `404` do frevo, com a lista das que existem.
+- O caminho segue inteiro para o backend. O `stripPrefix`, se usado, vale para todas as rotas.
+- O `balance` de uma rota vale sobre o geral. O limite de requisições, o chaos e os prazos valem para todas.
+- Um `--target` na linha de comando substitui todas as rotas do arquivo.
+
+#### Detalhes do arquivo
+
 - O `import type` é opcional: serve para o editor completar e conferir as opções, e só funciona com o pacote `frevo` instalado no projeto.
 - Num projeto com `"type": "commonjs"` no `package.json`, use o nome `frevo.config.mts`.
 - O arquivo é código e roda na partida, como um `vite.config.ts`. O frevo só o procura na pasta atual e diz no log qual leu.
@@ -199,6 +221,7 @@ Para saber se um erro veio do frevo ou do backend, olhe o cabeçalho `Proxy-Stat
 Proxy-Status: frevo; error=connection_refused; next-hop="localhost:3000"    ← o frevo gerou: o backend recusou a conexão
 Proxy-Status: frevo; error=http_response_timeout; next-hop="localhost:3000" ← o frevo desistiu de esperar
 Proxy-Status: frevo; received-status=502; next-hop="localhost:3000"         ← o 502 veio do backend; o frevo só repassou
+Proxy-Status: frevo; error=destination_not_found                            ← nenhuma rota do frevo.config.ts atende o caminho
 Proxy-Status: frevo; error=http_request_error                               ← o frevo recusou a requisição antes de encaminhá-la
 ```
 
@@ -291,7 +314,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
 - [x] Chaos, falhas do backend: `500` intermitente, conexão derrubada e resposta cortada no meio, com o cenário pronto `unstable-backend`
 - [x] Encerramento ordenado do frevo (Ctrl+C e `docker stop`), sem interromper as requisições em andamento
 - [x] Configuração como código (opcional): `frevo.config.ts` com perfis, portas, limite do corpo e prazo de conexão
-- [ ] Rotas no `frevo.config.ts`: um grupo de backends para cada prefixo (ex.: `/api` na 3000 e `/` na 5173)
+- [x] Rotas no `frevo.config.ts`: um grupo de backends para cada prefixo (ex.: `/api` na 3000 e `/` na 5173)
   - [ ] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**

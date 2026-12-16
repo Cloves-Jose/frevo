@@ -85,7 +85,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 
   - [ ] **10.3, `frevo.config.ts`** (ver "Decisões do `frevo.config.ts`"):
     - [x] **Parte 1, arquivo, perfis e portas:** cada fonte (o arquivo, o perfil e a linha de comando) vira uma camada de opções já interpretadas (`ParsedOptions`), lida pela mesma tabela de interpretadores (`VALUE_PARSERS`, em `config/options.ts`), com o erro dizendo o nome da opção como a fonte a chama (`--timeout`, ou `timeout` no arquivo); `resolveSettings` junta as camadas, da mais fraca para a mais forte, e só então aplica os padrões e as regras que dependem do conjunto (opção de proxy sem backend, a mesma porta para o frevo e o painel); o arquivo é importado pelo próprio Node (`frevo.config.ts` ou `.mts` na pasta atual, ou `--config`), e o conteúdo é conferido em execução, com todos os perfis, e não só o escolhido; `--profile`, `--port` e `--dashboard-port` na linha de comando; `maxBody` (até 50 MB, levado da conexão ao parser) e `connectTimeout` só no arquivo; a porta ocupada vira uma mensagem, e não um *stack trace*; o pacote `frevo` passa a expor só os tipos do arquivo (`exports`), para o `import type` não iniciar o servidor. O `RequestStream` deixa de copiar tudo a cada pacote: o bloco dobra de tamanho (49 MB passaram de uns 5 s para uns 0,25 s). **Limitação registrada:** um corpo `chunked` é decodificado desde o começo a cada pacote (49 MB levam uns 12 s; 10 MB, 0,5 s); corrigir exige guardar o `ChunkedDecoder` entre os pacotes.
-    - [ ] **Parte 2, rotas:** um grupo de backends por prefixo, com o painel mostrando a rota de cada um.
+    - [x] **Parte 2, rotas:** `routes` no arquivo, um grupo de backends por prefixo (`targets` e, se quiser, `balance`), no lugar do `targets`; vence o prefixo mais longo, em qualquer ordem e só em limite de segmento, `"/"` recebe o resto, e sem rota para o caminho o frevo responde 404 (`destination_not_found`, da RFC 9209) dizendo quais existem; a escolha é um handler por fora do encaminhamento (`createRoutedProxy`: um `createProxyHandler` e um balanceador por rota), e o `proxy-handler.ts` não sabe das rotas; o `targets` e o `--target` viram a rota `"/"` na leitura das opções, e por isso substituem todas as rotas de uma fonte mais fraca; `targets` e `routes` na mesma fonte são recusados. A saúde, a sonda e as requisições em andamento são do endereço, e não da rota (`InFlightRequests`, uma contagem só; `BackendHealth.poolOf`, os backends de uma rota): um backend em duas rotas cai nas duas e é sondado uma vez, e o least-connections pesa as requisições das duas; com os backends da rota fora do ar, 503, sem recorrer aos de outra. No painel, cada backend diz as suas rotas, quando há alguma além da `"/"`, e a configuração as descreve (`RouteConfiguration`). O `stripPrefix` ainda é geral, e vale em qualquer rota.
     - [ ] **Parte 3, reescrita por rota:** trocar o prefixo (`/api` → `/v1`), com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta.
 
 ## Escopo da v1
@@ -107,7 +107,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
 9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas, a identidade visual e a visão geral, com o resumo das métricas, os backends, o último erro com a mensagem educativa e as últimas trocas, e o tráfego ao vivo, seguindo o fim, com pausar, limpar, exportar e os filtros, e a tela de detalhe de uma troca, com a mensagem educativa de cada erro, a linha do tempo e os cabeçalhos nos dois saltos e a explicação dos bloqueios de CORS (feitos).
-10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo e prazo de conexão (feitos), rotas e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
+10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo, prazo de conexão e rotas (feitos) e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
@@ -164,7 +164,7 @@ O frevo não gerencia processos do backend: subir, reiniciar e encerrar instânc
 2. **Os mesmos textos da linha de comando** (`"30s"`, `"10/s"`), pelos mesmos interpretadores e com as mesmas mensagens.
 3. **Precedência:** linha de comando, perfil, opções gerais, padrões. Um `--target` substitui os backends do arquivo e, com a parte 2, todas as rotas dele.
 4. **Escolha da rota (parte 2):** vence o prefixo mais longo, sem depender da ordem; sem rota para o caminho, 404 do frevo dizendo quais existem.
-5. **Onde cada opção vale:** balanceamento e reescrita são por rota; limite de requisições, chaos e prazos são gerais.
+5. **Onde cada opção vale:** balanceamento e reescrita são por rota; limite de requisições, chaos e prazos são gerais. O `balance` de uma rota vale sobre o geral, mesmo o da linha de comando, por ser o mais específico.
 6. **O arquivo é código e roda na partida:** só é procurado na pasta atual ou no `--config`, e o log diz qual foi lido.
 
 Fora da v1: limite da cabeça configurável (16 KiB já é o padrão do Node), sonda HTTP num caminho (a sonda TCP já tira e devolve o backend ao rodízio) e recarregar o arquivo ao salvar (exigiria trocar o estado com requisições em andamento).
@@ -272,9 +272,9 @@ frevo/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
     │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; o que o chaos provocou (InjectedChaos); o cliente com a porta, a resposta como foi ao cliente e a cabeça do backend como chegou, e os tempos de cada passo; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest); a troca com uma falha (FailedExchange)
     │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos (todos sob DASHBOARD_API_SEGMENT), snapshot (com a última falha), nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
-    │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda e requisições em andamento
+    │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda, requisições em andamento e as rotas que atende
     │       ├── metrics.ts      as métricas de cada segundo (MetricsSample): taxa, latência, erros por origem e o que está aberto
-    │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho, os métodos aceitos e, no proxy, backends, estratégia, prefixo, limite, prazos e chaos
+    │       ├── configuration.ts  a configuração ativa (DashboardConfiguration): modo, limites de tamanho, os métodos aceitos e, no proxy, backends, rotas (com a estratégia de cada uma), prefixo, limite, prazos e chaos
     │       └── proxy-error.ts  tipos de erro do proxy (RFC 9209 §2.3), inclusive o http_request_error das recusas da conexão, escritos no Proxy-Status e usados pelo painel
     ├── proxy/           frevo: o servidor e o reverse proxy, o pacote publicado no npm (mapa abaixo)
     └── dashboard/       @frevo/dashboard: o painel em React, privado, com DOM e sem Node (mapa abaixo)
@@ -348,19 +348,25 @@ src/
 │   ├── option-flags.ts  o nome de cada opção na linha de comando, para lê-la e para as mensagens
 │   ├── max-body.ts      o maxBody, com o teto de 50 MB
 │   ├── config-file.ts   acha o arquivo e o importa pelo Node, com as dicas para CommonJS e Node antigo
+│   ├── content-shapes.ts  os campos de um objeto do arquivo, conferidos em execução: o nome conhecido e o tipo do valor
+│   ├── route-options.ts  as rotas do arquivo (e o targets, que vira a rota "/"): lidas, interpretadas e sem prefixo repetido
 │   ├── config-reader.ts o conteúdo importado → opções gerais e perfis, conferidos em execução; a escolha do perfil
 │   └── resolve-settings.ts  junta as fontes pela força, aplica os padrões e as regras do conjunto → FrevoSettings
 ├── proxy/               reverse proxy: decisões de encaminhamento e conexão com o backend, sobre o protocolo de http/
 │   ├── backend-address.ts  endereço do --target ("3000", "localhost:3000" ou "http://...") → host e porta; BackendList, a lista não vazia de backends
 │   ├── forwarded-request.ts  requisição do cliente reescrita para o backend: sem campos de salto, Expect nem X-Forwarded-* do cliente; Connection: close (ou o pedido de WebSocket refeito), Host
 │   ├── forwarding-fields.ts  X-Forwarded-For (acrescido), -Proto e -Host (substituídos): o que a conexão própria do proxy esconde do backend
+│   ├── path-prefix.ts   um prefixo de caminho: escrito por uma pessoa, e casado com o alvo só em limite de segmento
+│   ├── route.ts         ProxyRoute: um grupo de backends e o prefixo que ele atende; a ordem de escolha, e os backends sem repetição
+│   ├── routed-proxy.ts  createRoutedProxy: um proxy por rota, a escolha pelo prefixo mais longo e o 404 de um caminho sem rota
 │   ├── path-rewrite.ts  reescrita do caminho escolhida na partida: manter (padrão) ou remover um prefixo, com X-Forwarded-Prefix; a função carrega o prefixo removido
-│   ├── backend-health.ts  BackendHealth: quais backends estão de pé, o motivo dos que estão fora (frase e tipo de erro), desde quando, as transições no log (HealthEnvironment: relógio e logger) e para quem as observa, e a explicação do 503
+│   ├── backend-health.ts  BackendHealth: quais backends estão de pé, pelo endereço, e os de uma rota (BackendPool, o que o balanceador consulta), o motivo dos que estão fora (frase e tipo de erro), desde quando, as transições no log (HealthEnvironment: relógio e logger) e para quem as observa, e a explicação do 503
 │   ├── health-probe.ts  HealthProbes: sonda TCP de cada backend na partida e a cada 2 s, marcando-o de pé ou fora com a falha que encontrou
 │   ├── token-bucket.ts  TokenBucket: fichas gastas por requisição e repostas a uma taxa fixa, com relógio monotônico injetado (Clock)
 │   ├── rate-limiter.ts  limite de requisições escolhido na partida (RateLimiting, UNLIMITED): um balde por cliente, 429 com Retry-After, o relato da recusa e a explicação no log com o requestId (o logger chega com o handler), e o --rate-limit lido como texto; a função carrega o limite
-│   ├── load-balancer.ts  LoadBalancer escolhido na partida: empresta um backend de pé por requisição (round-robin ou least-connections), o recebe de volta e conta os que estão emprestados
-│   ├── backend-board.ts  BackendBoard: os backends no formato do evento, com o estado da saúde e as requisições em andamento do balanceador, e as transições
+│   ├── load-balancer.ts  LoadBalancer de uma rota, escolhido na partida: empresta um backend de pé por requisição (round-robin ou least-connections)
+│   ├── in-flight-requests.ts  InFlightRequests: os empréstimos em andamento de cada backend, contados juntos para todas as rotas, e a devolução contada uma vez só
+│   ├── backend-board.ts  BackendBoard: os backends no formato do evento, com o estado da saúde, as requisições em andamento e as rotas de cada um, e as transições
 │   ├── proxy-status.ts  Proxy-Status (RFC 9209): o erro de uma resposta gerada (GatewayError, com o tipo do @frevo/events), a serialização da resposta gerada ou repassada e a marca nas recusas da conexão (markRefusalsAsProxy)
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
@@ -407,6 +413,7 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── tcp-server.ts    sobe e derruba o servidor em porta livre, silencia os logs
 │   ├── tcp-client.ts    cliente TCP de teste: converse, sendRaw, receiveUntilClosed, receiveUntilContains, connectAndReset
 │   ├── handler-response.ts  o que o handler respondeu: expectingHttpResponses, expectHttpResponse e expectProtocolSwitch
+│   ├── backend-pool.ts  wholePoolOf e availableIn: todos os backends da saúde num grupo só
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
 │   ├── proxy-settings.ts  configurações do proxy para os testes: prazos curtos, um backend ou vários, balanceador de teste (lendingOnce)
 │   ├── settings.ts      as configurações de uma linha de comando (settingsOf) ou de várias fontes de opções (resolved)
@@ -475,7 +482,7 @@ src/
 │   │       ├── HomePage.tsx       o título, o resumo das métricas, os backends e o último erro lado a lado e as últimas trocas
 │   │       ├── RecentExchanges.tsx  as 50 últimas trocas numa tabela de altura fixa, das mais recentes para as mais antigas, com as linhas memorizadas
 │   │       ├── LastError.tsx      o último erro, como o servidor o guardou: status, requisição, horário, o caminho e a explicação, ou o aviso sem snapshot ou sem falhas desde a partida
-│   │       ├── BackendList.tsx    os backends numa altura fixa, que rola a partir do quarto: endereço, desde quando e o selo do estado, ou o aviso sem snapshot ou sem --target
+│   │       ├── BackendList.tsx    os backends numa altura fixa, que rola a partir do quarto: endereço, desde quando, as rotas (se houver) e o selo do estado, ou o aviso sem snapshot ou sem --target
 │   │       ├── MetricSummary.tsx  o resumo do último minuto: uma coluna por métrica, ou um traço antes do primeiro snapshot
 │   │       ├── MetricValue.tsx    uma coluna: o rótulo com o botão da explicação (<dt>) e o valor (<dd>)
 │   │       └── Measurements.tsx   a medida de cada métrica (taxa, latência, erros, abertos) e as peças comuns (número, unidade, detalhamento)
