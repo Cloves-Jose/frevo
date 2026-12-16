@@ -4,7 +4,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-What will be version 1.0.0, the first one published.
+## [1.0.0] - 2026-12-16
+
+The first published version.
 
 ### Added
 
@@ -21,4 +23,5 @@ What will be version 1.0.0, the first one published.
 - **Graceful shutdown** on Ctrl+C and `SIGTERM`.
 - **Docker image** for amd64 and arm64.
 
-[Unreleased]: https://github.com/Cloves-Jose/frevo/commits/main
+[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.0.0...main
+[1.0.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.0.0

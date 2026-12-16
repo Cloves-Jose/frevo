@@ -93,7 +93,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **11.2, imagem Docker:** `Dockerfile` em duas fases: a compilação roda na arquitetura de quem compila e gera o mesmo pacote do npm, só extraído na fase final, que não tem nenhum `RUN` (a imagem arm64 é montada sem emulação); roda como o usuário `node`, sobre o `node:26-alpine` (do registro público da AWS, porque o Docker Hub limita os downloads por IP e recusava o CI), com `/config` como a pasta do `frevo.config.ts`. `--dashboard-host` (`dashboardHost` no arquivo, só um IP) escolhe onde o painel escuta: o padrão continua `127.0.0.1`, a imagem usa `0.0.0.0`, e qualquer endereço que não seja local gera um aviso na partida, com a forma de publicar a porta só na própria máquina; o `Host` continua conferido. `examples/docker-compose.yml` com duas instâncias de uma API. `npm run test:image` constrói a imagem e testa o comando, o usuário, o encaminhamento, o painel, o arquivo montado, backends parados e o `docker stop`; o CI o roda e monta a arm64. `release-image.yml` publica no GitHub Container Registry só com uma tag `v*.*.*` igual à versão do `package.json`, e uma prévia (`v1.0.0-rc.1`) não vira `latest`. **Corrigido junto:** o DNS do Docker leva segundos para dizer que um contêiner parado não existe, e o Node só resolve dois nomes lentos ao mesmo tempo: as sondas de um backend parado ocupavam as duas vagas, e os saudáveis saíam do rodízio (503 em metade das respostas). Consultas simultâneas ao mesmo nome viram uma só (`backend-connection.ts`), e a imagem usa mais threads (`UV_THREADPOOL_SIZE`), para vários parados. **Limitação registrada:** fora da imagem, dois ou mais nomes lentos ao mesmo tempo ainda ocupam as vagas; a mesma variável resolve.
   - [x] **11.3, benchmarks:** pasta `benchmarks/`, fora dos pacotes (`npm run benchmark`, uns 11 minutos, com o Docker e 8 CPUs): o frevo, o Nginx com uma conexão por requisição (o regime do frevo) e com conexões reaproveitadas, um proxy mínimo com `node:http` (o custo do próprio Node) e o backend sem proxy, cada um com uma CPU só dele, em 3 rodadas alternadas, com a mediana; máximo de requisições, latência numa taxa fixa abaixo da capacidade de todos e corpo de 10 MB, com o `oha`; uma medição com qualquer falha é recusada. Resultado em `benchmarks/README.md` e `results.json`: o frevo faz 979 requisições por segundo, com p50 de 1,4 ms, contra 1.341 do proxy mínimo, 4.042 e 7.578 do Nginx. O perfil de CPU não mostrou gargalo no código: o tempo vai para as chamadas de sistema, e o maior ganho possível é um pool de conexões com o backend, fora da v1.
   - [x] **11.4, documentação:** o `README.md` passa a ser em inglês, curto e com links absolutos (ele vai no pacote do npm, onde um link relativo quebraria), com o `README.pt-BR.md` equivalente e um GIF do painel (`docs/images/dashboard.gif`); o guia completo sai do README para o `docs/`, nos dois idiomas (`guide.md` e `guia.md`), com a comparação com o proxy do Vite (`vite-proxy.md` e `proxy-do-vite.md`); `CONTRIBUTING.md` (o que é aceito, como rodar e conferir) e `SECURITY.md` (o que conta como vulnerabilidade, com o formulário privado do GitHub), num arquivo cada, em inglês e depois em português; `CHANGELOG.md` em inglês, com o que será a 1.0.0. Até a publicação, o README e o guia avisam que o pacote e a imagem ainda não existem: os avisos saem na 11.5. **Corrigido junto:** aberta pelo menu, com as trocas já carregadas, a lista do tráfego ao vivo ficava no começo e não seguia o fim, porque o virtualizador rolava para o topo depois do `useFollowEnd`; agora o hook roda depois dele.
-  - [ ] **11.5, artigo técnico e publicação da 1.0.0.**
+  - [ ] **11.5, artigo técnico e publicação da 1.0.0:**
+    - [x] **Preparação:** a versão 1.0.0 no pacote `frevo-proxy` e no `CHANGELOG.md`; saem do README e do guia os avisos de que nada foi publicado; o `@frevo/events` marcado como privado, para nunca ser publicado por engano; o artigo em português (`docs/artigo.md`), sobre o que o protocolo, o *backpressure* e o bug do DNS ensinaram; o artigo e o README dizem que o frevo foi desenvolvido com a ajuda do Claude Code.
+    - [ ] **Publicação,** pelo autor, pelos passos de "Publicar uma versão".
 
 ## Escopo da v1
 
@@ -284,7 +286,7 @@ frevo/
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
 ├── README.md, README.pt-BR.md   a apresentação, em inglês (a que vai no npm, com links absolutos) e em português
 ├── CONTRIBUTING.md, SECURITY.md, CHANGELOG.md   como contribuir, como relatar uma vulnerabilidade e o que mudou em cada versão
-├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md) e o GIF do painel (images/)
+├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md), o artigo técnico (artigo.md) e o GIF do painel (images/)
 ├── examples/            docker-compose.yml: o frevo na frente de duas instâncias de uma API
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
@@ -772,6 +774,20 @@ npm start -- --target localhost:3000  # o mesmo, como reverse proxy
 Para usar o frevo, `npm run build && npm start` (um processo só). Para desenvolver o proxy, `npm run dev`. Para desenvolver o painel, `npm run dev` e `npm run dev:dashboard` em dois terminais, abrindo a 5173: a 8081 serve o último build, que só muda com um novo `npm run build`.
 
 Os comandos rodam a partir da raiz; para um pacote só, use `--workspace` (ex.: `npm run typecheck --workspace @frevo/events`) ou rode dentro da pasta dele.
+
+### Publicar uma versão
+
+Só o autor publica. Com a versão no `packages/proxy/package.json` e no `CHANGELOG.md` já na `main`, e o CI verde:
+
+```bash
+git switch main && git pull
+npm ci && npm run test:package              # compila e testa o pacote instalado
+npm login
+npm publish --workspace frevo-proxy         # uma versão publicada não pode ser trocada, só sucedida por outra
+git tag v1.0.0 && git push origin v1.0.0    # o release-image.yml testa e publica a imagem
+```
+
+Na primeira imagem, o GitHub cria o pacote privado: torne-o público nas configurações dele (Package settings → Change visibility). Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
 
 No Windows, rode o Vitest a partir de `D:\Projetos\frevo` (drive em maiúsculo): com `d:\` o Node carrega duas cópias do Vitest e todos os testes falham com "failed to find the runner".
 

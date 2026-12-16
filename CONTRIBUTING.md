@@ -16,7 +16,7 @@ Found a vulnerability? Do not open an issue: see [SECURITY.md](SECURITY.md).
 ## What is not accepted
 
 - Runtime dependencies in `packages/proxy` or `packages/events`, or the use of `node:http`. Implementing the protocol from scratch is the point of the project.
-- TLS, HTTP/2 and caching, before version 1.0.0.
+- TLS, HTTP/2 and caching, for now: they are outside the scope of version 1.
 - Process management, bandwidth limits and packet loss simulation: Docker Compose, DevTools and Toxiproxy already do them well.
 
 ## Running it
@@ -80,7 +80,7 @@ Encontrou uma vulnerabilidade? Não abra uma issue: veja o [SECURITY.md](SECURIT
 ### O que não é aceito
 
 - Dependências de runtime no `packages/proxy` ou no `packages/events`, ou o uso do `node:http`. Implementar o protocolo do zero é a razão do projeto.
-- TLS, HTTP/2 e cache, antes da versão 1.0.0.
+- TLS, HTTP/2 e cache, por enquanto: estão fora do escopo da versão 1.
 - Gerência de processos, limite de banda e simulação de perda de pacotes: o Docker Compose, o DevTools e o Toxiproxy já fazem bem.
 
 ### Como rodar

@@ -1,6 +1,7 @@
 {
   "name": "@frevo/events",
   "version": "0.1.0",
+  "private": true,
   "description": "The open format of frevo's traffic events, shared by the proxy, the dashboard and future consumers.",
   "type": "module",
   "exports": {

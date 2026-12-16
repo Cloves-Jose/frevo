@@ -227,10 +227,9 @@ Na resposta, o frevo desfaz a troca:
 
 ## Docker
 
-A imagem será publicada com a versão 1.0.0. Até lá, construa a sua na raiz do repositório:
+A imagem é publicada para amd64 e arm64:
 
 ```bash
-docker build -t ghcr.io/cloves-jose/frevo .
 docker run --rm -p 8080:8080 -p 127.0.0.1:8081:8081 ghcr.io/cloves-jose/frevo --target host.docker.internal:3000
 ```
 
