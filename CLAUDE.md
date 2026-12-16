@@ -81,6 +81,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **Parte 1, latência:** `--chaos latency=200ms,jitter=50ms` (padrão desligado; recusado sem `--target`, com parâmetro desconhecido ou repetido, com jitter maior que a latência ou acima de 5 min); pasta `chaos/`, com um decorador do handler (`applyChaos`) por fora do limite de requisições, que sem chaos devolve o próprio handler; a espera vem antes do encaminhamento, para os tempos do backend continuarem os verdadeiros, e junta a ida e a volta numa só; acaso e espera injetados (`Random`, `Wait`); o chaos sempre se identifica: `X-Frevo-Chaos` na resposta, `chaos` no evento da troca (`InjectedChaos`), a latência na linha de acesso, um aviso na partida, o selo "chaos" no tráfego ao vivo e, no detalhe, o passo na linha do tempo e a linha no resumo. O tempo até o primeiro byte e as métricas incluem a latência simulada, porque é o que o cliente espera. Num WebSocket ou num stream, só a abertura atrasa.
     - [x] **Parte 2, falhas do backend:** `error` (um 500 no lugar da resposta), `drop` (um 502 `connection_terminated`, como se a conexão tivesse caído) e `cut` (o corpo cortado na metade ou, sem tamanho conhecido, na metade do primeiro pedaço), cada uma com a sua porcentagem (inteira, de 1% a 100%, com a soma até 100%, porque cada resposta sofre no máximo uma, num sorteio só); o cenário pronto `--chaos unstable-backend` (latência de 300 ms ± 200 ms, `error` 10%, `drop` 5% e `cut` 5%). A falha age sobre a resposta que o backend deu de verdade, no mesmo decorador da latência, sem mudar o `proxy/`: a requisição foi atendida (um POST repetido pode gravar duas vezes, o caso que um cliente com novas tentativas precisa tratar), os tempos são os verdadeiros e o evento guarda a cabeça original no `fromBackend`; o 500 mantém o `Proxy-Status` verdadeiro e os campos de CORS, para o navegador não esconder o erro. Um erro do próprio frevo, um WebSocket e, no `cut`, uma resposta sem corpo passam sem falha e sem marca. No evento, `chaos.fault` (`SIMULATED_FAULT`); no painel, a explicação diz que a falha foi simulada e não manda procurar no log do backend (`explainError` recebe a troca, e o veredito vem com a explicação), inclusive no 500, que não conta como falha detectada pelo frevo. A saúde do backend não muda.
 
+  - [x] **10.2, encerramento ordenado:** no primeiro Ctrl+C ou `SIGTERM` (`shutDownOnSignals`, com o processo injetado nos testes), o frevo para de aceitar conexões, termina o que está em andamento e sai com 0; no segundo, sai na hora com 1. O servidor (`HttpServer`, um `net.Server` que guarda as conexões abertas) pede a cada uma que feche quando puder (`closeWhenDone`): a parada fecha já; a que está respondendo fecha depois da resposta, que leva `Connection: close` se a cabeça ainda não saiu, sem atender a próxima da fila; e a que recebeu só parte da requisição espera o resto. Em 5 s (`SHUTDOWN_DEADLINE_MS`, menor que os 10 s do `docker stop`), o que sobrou (streams e túneis, que não terminam sozinhos) é cortado (`cut`) e contado num aviso. O dashboard encerra por último e sem prazo, porque o stream dele nunca acaba. As sondas seguem até o fim: uma requisição em andamento ainda pode precisar de outro backend. Corrigido junto: um túnel com um lado destruído sem erro deixava o outro aberto. Diferença aceita: o registro de uma troca que termina durante o encerramento mostra o `Connection` que ela teria sem ele, porque a coleta não sabe que o servidor está encerrando. A simulação de deploy saiu da v1 (ver "Decisão de escopo: simulação de deploy").
+
 ## Escopo da v1
 
 A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de produção**. Tudo o que não serve a esse escopo fica em "Ideias futuras".
@@ -100,7 +102,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 
 8. Fase 2, reverse proxy: encaminhamento, `X-Forwarded-For`/`-Proto`/`-Host` e reescrita de caminho, load balancing (round-robin, least-connections), health checks, rate limiting (token bucket), limites e timeouts configuráveis distinguindo erros do proxy (`502`, `503`, `504`) dos do backend, resposta em stream com SSE e proxy de WebSocket (feitos).
 9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas, a identidade visual e a visão geral, com o resumo das métricas, os backends, o último erro com a mensagem educativa e as últimas trocas, e o tráfego ao vivo, seguindo o fim, com pausar, limpar, exportar e os filtros, e a tela de detalhe de uma troca, com a mensagem educativa de cada erro, a linha do tempo e os cabeçalhos nos dois saltos e a explicação dos bloqueios de CORS (feitos).
-10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), simulação de deploy com múltiplas instâncias (graceful shutdown), a avaliar pelo mesmo critério do chaos antes de começar, e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
+10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional com perfis e reescrita de caminho por rota (remover e acrescentar prefixo, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta; na CLI fica só o `--strip-prefix`, e o caminho no `--target` continua recusado até lá).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx e artigo técnico;
     - CLI no npm com zero configuração (`npx frevo --target localhost:3000`);
@@ -134,13 +136,22 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 
 ## Decisão de escopo: chaos
 
-- Critério: entra o que o frevo faz melhor **por já estar no caminho da requisição e por mostrar no painel o que aconteceu**. O que outra ferramenta já faz bem, sem que o painel acrescente nada, fica de fora. Avalie por ele também a simulação de deploy.
+- Critério: entra o que o frevo faz melhor **por já estar no caminho da requisição e por mostrar no painel o que aconteceu**. O que outra ferramenta já faz bem, sem que o painel acrescente nada, fica de fora.
 - Fica: latência e jitter, `500` intermitente, conexão derrubada e corpo cortado. O Toxiproxy e o WireMock também provocam esses problemas, mas aqui não há outra ferramenta para configurar, e a troca mostra onde falhou, por quê e que foi simulado.
 - Fora, em definitivo (não são ideias futuras):
   - **banda limitada e cenários de rede ("3G"):** o DevTools e o Toxiproxy já fazem;
   - **perda de pacotes:** acima do TCP, o frevo não consegue descartar um pacote; o kernel retransmite, e a perda viraria só mais uma pausa, quase o mesmo que o jitter;
   - **backend fora do ar simulado:** parar o backend é mais simples e mais fiel, e o painel já mostra a queda e o 503;
   - **ligar e desligar pelo painel:** exigiria estado mutável, uma rota de escrita na 8081 e uma tela nova, só para evitar reiniciar o frevo.
+
+## Decisão de escopo: simulação de deploy
+
+O frevo não gerencia processos do backend: subir, reiniciar e encerrar instâncias fica de fora em definitivo (não é ideia futura), pelo mesmo critério do chaos.
+
+- **O que o frevo faz melhor já existe:** com dois `--target`, reiniciar uma instância já exercita o rodízio, a repetição no próximo backend e a volta pela sonda, e o painel mostra a queda e cada falha. Medido com duas instâncias de 200 ms: reinício ordenado, nenhum erro em 161 requisições; reinício abrupto, 4 respostas 502 em 162.
+- **O que faltaria é trabalho de outra ferramenta:** o Docker Compose e o PM2 já sobem e reiniciam processos. No frevo, exigiria comando de partida, portas, logs e limpeza de processos órfãos.
+- **No Windows não funcionaria:** um processo não consegue enviar a outro um `SIGTERM` que ele possa tratar, e o caso ordenado, o que interessa, não daria para simular.
+- Fica no lugar dela um guia no README (o ensaio de deploy com dois `--target`) e o encerramento ordenado do próprio frevo (10.2).
 
 ## Decisões do dashboard (Fase 3)
 
@@ -328,7 +339,7 @@ src/
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir; nos dois desfechos, quanto a conexão levou para abrir e a requisição para sair (AttemptTimings)
-│   ├── tunnel.ts        túnel depois do 101: copia os bytes entre o cliente e o backend nos dois sentidos, com backpressure, e derruba um lado quando o outro falha
+│   ├── tunnel.ts        túnel depois do 101: copia os bytes entre o cliente e o backend nos dois sentidos, com backpressure, e derruba um lado quando o outro falha ou é cortado
 │   ├── forwarding-report.ts  o relato do proxy para o registro do tráfego: cada tentativa com os tempos, os da última, a última requisição enviada (com os campos como saíram), e quem respondeu (com a cabeça como chegou) ou o erro do gateway
 │   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta com o Proxy-Status e o corpo em stream, ou o 101 com o túnel (devolvendo o backend quando a troca termina), e loga os erros do gateway (502, 503, 504) com o requestId
 ├── traffic/             registro do tráfego de qualquer handler (rotas da aplicação ou proxy): o evento de cada troca e o X-Request-Id
@@ -353,9 +364,10 @@ src/
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as opções da linha de comando descritas para o painel (DashboardConfiguration), com os padrões, os limites fixos e os métodos aceitos
 ├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --log-format e --log-level nos dois modos) → opções do proxy e do log, ou mensagem de uso
-├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo
-├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido e as opções da conexão (recusa, prazos, relógio, logger), e conta as abertas (trackOpenConnections)
-└── index.ts             ponto de entrada: lê a linha de comando, cria o logger, escolhe entre proxy e rotas da aplicação, envolve o handler no registro do tráfego, entregue ao dashboard, às métricas e ao log de acesso, e inicia os dois servidores
+├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo; no encerramento, fecha quando a resposta em andamento termina (closeWhenDone) ou na hora (cut)
+├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido e as opções da conexão (recusa, prazos, relógio, logger), e conta as abertas (trackOpenConnections); HttpServer encerra em ordem (shutDown): espera cada conexão terminar e corta o resto no fim do prazo
+├── shutdown.ts          o encerramento do processo: o primeiro SIGINT ou SIGTERM encerra o proxy em ordem e depois o dashboard, e o segundo sai na hora
+└── index.ts             ponto de entrada: lê a linha de comando, cria o logger, escolhe entre proxy e rotas da aplicação, envolve o handler no registro do tráfego, entregue ao dashboard, às métricas e ao log de acesso, inicia os dois servidores e os encerra nos sinais do processo
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/
@@ -389,6 +401,8 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
 ├── connection-refusals.test.ts  conexão com uma recusa de teste injetada: o que ela recebe (erro, bytes, endereço, espera) e a resposta que ela escolhe
 ├── server.test.ts       integração: sobe o servidor em porta livre e conversa via socket TCP (caminho feliz)
+├── server-shutdown.test.ts  integração: o encerramento com uma resposta em andamento, conexões paradas, uma requisição pela metade, pipelining, um stream e um WebSocket
+├── shutdown.test.ts     os sinais: a ordem do encerramento, o código de saída e o segundo sinal, com um processo falso
 └── server-rejections.test.ts  integração: requisições malformadas, recusas por limite e timeouts
 
 public/                  arquivos servidos em /static/* pelas rotas da aplicação
