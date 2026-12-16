@@ -1,5 +1,9 @@
+# A imagem oficial do Node, do registro público da AWS, e não do Docker Hub: ele limita os downloads por IP, e as máquinas
+# do GitHub Actions dividem os delas com outros projetos.
+ARG NODE_IMAGE=public.ecr.aws/docker/library/node:26-alpine
+
 # A compilação roda na arquitetura de quem compila: o resultado é só JavaScript, o mesmo para amd64 e arm64.
-FROM --platform=$BUILDPLATFORM node:26-alpine AS build
+FROM --platform=$BUILDPLATFORM $NODE_IMAGE AS build
 WORKDIR /repository
 COPY package.json package-lock.json ./
 COPY packages/dashboard/package.json packages/dashboard/
@@ -14,7 +18,7 @@ RUN npm run build \
     && tar --extract --gzip --file /tmp/frevo-proxy-*.tgz --directory /package --strip-components 1
 
 # Sem nenhum RUN daqui para baixo: assim a imagem arm64 é montada num computador amd64, sem emulação.
-FROM node:26-alpine
+FROM $NODE_IMAGE
 LABEL org.opencontainers.image.title="frevo" \
       org.opencontainers.image.description="Reverse proxy for local development with production parity" \
       org.opencontainers.image.source="https://github.com/Cloves-Jose/frevo" \
