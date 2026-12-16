@@ -5,6 +5,8 @@ export const PROXY_ERROR = {
     CONNECTION_REFUSED: "connection_refused",
     CONNECTION_TERMINATED: "connection_terminated",
     CONNECTION_TIMEOUT: "connection_timeout",
+    // Nenhuma rota atende o caminho: o frevo não sabe a qual backend encaminhar.
+    DESTINATION_NOT_FOUND: "destination_not_found",
     DESTINATION_UNAVAILABLE: "destination_unavailable",
     DNS_ERROR: "dns_error",
     HTTP_PROTOCOL_ERROR: "http_protocol_error",

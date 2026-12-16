@@ -1,8 +1,9 @@
-import { FREVO_MODE, type DashboardConfiguration, type ProxyConfiguration, type SizeLimits } from "@frevo/events";
+import { FREVO_MODE, type DashboardConfiguration, type ProxyConfiguration, type RouteConfiguration, type SizeLimits } from "@frevo/events";
 import type { FrevoSettings, ProxyOptions } from "./config/resolve-settings.js";
 import { SUPPORTED_METHODS } from "./http/constants.js";
 import { MAX_HEAD_BYTES } from "./http/limits.js";
 import { serializeAuthority } from "./proxy/backend-address.js";
+import { listBackends, type ProxyRoute } from "./proxy/route.js";
 import { optionalField } from "./shared/optional-field.js";
 
 // A configuração ativa, como o painel a mostra: o que a linha de comando e o frevo.config.ts escolheram, com os padrões
@@ -23,11 +24,15 @@ function describeLimits(maxBodyBytes: number): SizeLimits {
 
 function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
     return {
-        backends: proxy.backends.map(serializeAuthority),
-        strategy: proxy.strategy,
+        backends: listBackends(proxy.routes).map(serializeAuthority),
+        routes: proxy.routes.map(describeRoute),
         ...optionalField("strippedPrefix", proxy.rewritePath.strippedPrefix),
         ...optionalField("rateLimit", proxy.limitRate.limit),
         timeouts: proxy.timeouts,
         chaos: proxy.chaos,
     };
+}
+
+function describeRoute({ prefix, backends, strategy }: ProxyRoute): RouteConfiguration {
+    return { prefix, backends: backends.map(serializeAuthority), strategy };
 }

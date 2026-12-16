@@ -1,13 +1,14 @@
 import { combineNamedResults, combineResults, fail, succeed, type Result } from "../shared/result.js";
-import { isOptionName, OPTION_NAMES, parseOptions, TARGETS, type OptionName, type OptionTexts, type ParsedOptions } from "./options.js";
+import { isFields, readFields, readText, readTextList, type Fields } from "./content-shapes.js";
+import { OPTION_NAMES, parseOptions, ROUTES, TARGETS, type OptionTexts, type ParsedOptions } from "./options.js";
+import { readRoutes } from "./route-options.js";
 
-type Fields = Readonly<Record<string, unknown>>;
-type Scalar = string | number;
-type TextEntry = readonly [name: OptionName, text: string | readonly string[]];
 type Profiles = ReadonlyMap<string, ParsedOptions>;
 
 const PROFILES = "profiles";
 const NO_PROFILES: Fields = {};
+// Quase toda opção é um texto, como na linha de comando.
+const OPTION_READERS = { ...Object.fromEntries(OPTION_NAMES.map((name) => [name, readText])), [TARGETS]: readTextList, [ROUTES]: readRoutes };
 
 // O conteúdo do arquivo: as opções gerais e os perfis, por nome.
 export interface ConfigContent {
@@ -56,33 +57,6 @@ function readProfile(name: string, content: unknown): Result<[string, ParsedOpti
 }
 
 function readOptions(fields: Fields): Result<ParsedOptions, string> {
-    const entries = combineResults(Object.entries(fields).filter(isDeclared).map(([name, value]) => readEntry(name, value)));
-    return entries.ok ? parseOptions(Object.fromEntries(entries.value) as OptionTexts, (name) => name) : entries;
-}
-
-// Um valor undefined é o de uma opção condicional, como process.env.PORTA: vale como ausente.
-function isDeclared([, value]: [string, unknown]): boolean {
-    return value !== undefined;
-}
-
-function readEntry(name: string, value: unknown): Result<TextEntry, string> {
-    if (!isOptionName(name)) {
-        return fail(`Opção desconhecida: "${name}". As opções são: ${OPTION_NAMES.join(", ")}`);
-    }
-    if (name === TARGETS) {
-        return isScalarList(value) ? succeed([name, value.map(String)]) : fail(`${name}: precisa ser uma lista, como ["localhost:3000"]`);
-    }
-    return isScalar(value) ? succeed([name, String(value)]) : fail(`${name}: precisa ser um texto ou um número`);
-}
-
-function isFields(value: unknown): value is Fields {
-    return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isScalar(value: unknown): value is Scalar {
-    return typeof value === "string" || typeof value === "number";
-}
-
-function isScalarList(value: unknown): value is readonly Scalar[] {
-    return Array.isArray(value) && value.every(isScalar);
+    const texts = readFields(fields, OPTION_READERS);
+    return texts.ok ? parseOptions(texts.value as OptionTexts, (name) => name) : texts;
 }

@@ -27,9 +27,18 @@ export interface ChaosConfiguration {
     faults?: Readonly<Partial<Record<SimulatedFault, number>>>;
 }
 
-export interface ProxyConfiguration {
+// Os backends que atendem um começo de caminho; "/" recebe o que as outras rotas não atendem.
+export interface RouteConfiguration {
+    prefix: string;
     backends: readonly string[];
     strategy: string;
+}
+
+export interface ProxyConfiguration {
+    // Cada backend uma vez, mesmo que atenda várias rotas.
+    backends: readonly string[];
+    // Na ordem em que foram declaradas; vale a de prefixo mais longo que atenda o caminho.
+    routes: readonly RouteConfiguration[];
     // Ausente quando o caminho segue como o cliente pediu.
     strippedPrefix?: string;
     // Ausente quando não há limite.

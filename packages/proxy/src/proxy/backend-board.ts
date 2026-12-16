@@ -2,15 +2,18 @@ import { BACKEND_STATE, type BackendState, type BackendStatus } from "@frevo/eve
 import { optionalField } from "../shared/optional-field.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import type { BackendCondition, BackendHealth } from "./backend-health.js";
-import type { LoadBalancer } from "./load-balancer.js";
+import type { InFlightRequests } from "./in-flight-requests.js";
+import { listPrefixesServedBy, type RouteList } from "./route.js";
 
 export type BackendStatusListener = (status: BackendStatus) => void;
 
-// Os backends como o painel os mostra: o estado, que vem da saúde, e as requisições em andamento, do balanceador.
+// Os backends como o painel os mostra: o estado, que vem da saúde, as requisições em andamento, somadas as de todas as
+// rotas, e quais rotas cada um atende.
 export class BackendBoard {
     constructor(
         private readonly health: BackendHealth,
-        private readonly balancer: LoadBalancer,
+        private readonly inFlight: InFlightRequests,
+        private readonly routes: RouteList,
     ) {}
 
     listStatuses(): BackendStatus[] {
@@ -29,7 +32,8 @@ export class BackendBoard {
             state: stateOf(condition),
             since: condition.since.toISOString(),
             ...optionalField("reason", condition.outage?.error),
-            inFlight: this.balancer.countInFlight(backend),
+            inFlight: this.inFlight.countOf(backend),
+            routes: listPrefixesServedBy(backend, this.routes),
         };
     }
 }

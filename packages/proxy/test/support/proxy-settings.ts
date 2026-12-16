@@ -1,11 +1,13 @@
 import type { BackendAddress, BackendList } from "../../src/proxy/backend-address.js";
 import type { BackendTimeouts } from "../../src/proxy/backend-exchange.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
+import { InFlightRequests } from "../../src/proxy/in-flight-requests.js";
 import { createLoadBalancer, type BalancingStrategy, type LoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH, type PathRewrite } from "../../src/proxy/path-rewrite.js";
 import type { ProxySettings } from "../../src/proxy/proxy-handler.js";
 import type { NonEmptyArray } from "../../src/shared/non-empty-array.js";
 import { succeed } from "../../src/shared/result.js";
+import { wholePoolOf } from "./backend-pool.js";
 import { LogBook } from "./log-book.js";
 import { LOCALHOST } from "./tcp-server.js";
 
@@ -20,7 +22,7 @@ export function settingsFor(port: number, rewritePath: PathRewrite = KEEP_PATH):
 
 export function settingsAcross(strategy: BalancingStrategy, ports: NonEmptyArray<number>, rewritePath: PathRewrite = KEEP_PATH): ProxySettings {
   const health = new BackendHealth(localBackendsAt(ports));
-  return { balancer: createLoadBalancer(strategy, health), health, timeouts: SHORT_TIMEOUTS, rewritePath, logger: new LogBook() };
+  return { balancer: createLoadBalancer(strategy, wholePoolOf(health), new InFlightRequests()), health, timeouts: SHORT_TIMEOUTS, rewritePath, logger: new LogBook() };
 }
 
 // Com um balanceador de teste, a saúde só existe porque o handler a exige: nenhum backend dela é emprestado.
@@ -28,9 +30,9 @@ export function settingsWith(balancer: LoadBalancer): ProxySettings {
   return { balancer, health: new BackendHealth([UNUSED_BACKEND]), timeouts: SHORT_TIMEOUTS, rewritePath: KEEP_PATH, logger: new LogBook() };
 }
 
-// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido. Não conta os empréstimos.
+// Um balanceador que empresta sempre o mesmo backend e avisa o teste quando ele é devolvido.
 export function lendingOnce(port: number, release: () => void): LoadBalancer {
-  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }), countInFlight: () => 0 };
+  return { acquire: () => succeed({ backend: { host: LOCALHOST, port }, release }) };
 }
 
 function localBackendsAt([first, ...rest]: NonEmptyArray<number>): BackendList {

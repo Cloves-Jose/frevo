@@ -9,13 +9,14 @@ import { TrafficHub } from "./dashboard/traffic-hub.js";
 import { TrafficMetrics } from "./dashboard/traffic-metrics.js";
 import type { RequestHandler } from "./http/handler.js";
 import { RESPOND_TO_REFUSAL, type RefusalHandler } from "./http/refusal.js";
-import { serializeAuthority, type BackendAddress } from "./proxy/backend-address.js";
+import { serializeAuthority } from "./proxy/backend-address.js";
 import { BackendBoard } from "./proxy/backend-board.js";
 import { BackendHealth } from "./proxy/backend-health.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
-import { createLoadBalancer } from "./proxy/load-balancer.js";
-import { createProxyHandler } from "./proxy/proxy-handler.js";
+import { InFlightRequests } from "./proxy/in-flight-requests.js";
 import { markRefusalsAsProxy } from "./proxy/proxy-status.js";
+import { listBackends, ROOT_PREFIX, type ProxyRoute } from "./proxy/route.js";
+import { createRoutedProxy } from "./proxy/routed-proxy.js";
 import { route } from "./router.js";
 import { createHttpServer, trackOpenConnections } from "./server.js";
 import { SYSTEM_WALL_CLOCK } from "./shared/clock.js";
@@ -81,23 +82,41 @@ function serveApplication(output: TrafficOutput): ServingMode {
 }
 
 function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
-    output.logger.info(`Encaminhando para ${proxy.backends.map(describeBackend).join(", ")} (${proxy.strategy})`, { strategy: proxy.strategy });
-    warnAboutChaos(proxy.chaos, output.logger);
-    const health = new BackendHealth(proxy.backends, { wallClock: SYSTEM_WALL_CLOCK, logger: output.logger });
-    // Roda enquanto o processo viver, inclusive no encerramento: as requisições em andamento ainda precisam de um backend.
-    new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
-    const balancer = createLoadBalancer(proxy.strategy, health);
-    const { rewritePath, timeouts } = proxy;
-    const proxyHandler = createProxyHandler({ balancer, health, rewritePath, timeouts, logger: output.logger });
+    const { routes, rewritePath, timeouts } = proxy;
+    const { logger } = output;
+    announceProxy(proxy, logger);
+    const health = watchBackends(proxy, logger);
+    const inFlight = new InFlightRequests();
+    const proxyHandler = createRoutedProxy(routes, { health, inFlight, rewritePath, timeouts, logger });
     // A latência por fora do limite de requisições: é a do caminho até o frevo, e um 429 também a percorre.
-    const handle = applyChaos(proxy.limitRate(proxyHandler, output.logger), proxy.chaos);
+    const handle = applyChaos(proxy.limitRate(proxyHandler, logger), proxy.chaos);
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.PROXY);
     return {
         // Por fora do limite de requisições: um 429 também é tráfego.
         handle: recordTraffic(handle, traffic),
         refuse: recordRefusals(markRefusalsAsProxy(RESPOND_TO_REFUSAL), traffic),
-        backends: new BackendBoard(health, balancer),
+        backends: new BackendBoard(health, inFlight, routes),
     };
+}
+
+// As sondas rodam enquanto o processo viver, inclusive no encerramento: as requisições em andamento ainda precisam de um
+// backend.
+function watchBackends({ routes }: ProxyOptions, logger: Logger): BackendHealth {
+    const health = new BackendHealth(listBackends(routes), { wallClock: SYSTEM_WALL_CLOCK, logger });
+    new HealthProbes(health, DEFAULT_PROBE_SETTINGS).start();
+    return health;
+}
+
+function announceProxy({ routes, chaos }: ProxyOptions, logger: Logger): void {
+    routes.forEach((route) => logger.info(describeRoute(route), { route: route.prefix, strategy: route.strategy }));
+    warnAboutChaos(chaos, logger);
+}
+
+// "Encaminhando para http://localhost:3000 (round-robin)"; com rotas, "Encaminhando /api para ...".
+function describeRoute({ prefix, backends, strategy }: ProxyRoute): string {
+    const origin = prefix === ROOT_PREFIX ? "Encaminhando" : `Encaminhando ${prefix}`;
+    const addresses = backends.map((backend) => `http://${serializeAuthority(backend)}`);
+    return `${origin} para ${addresses.join(", ")} (${strategy})`;
 }
 
 // Um aviso, e não uma informação: o chaos esquecido ligado parece um problema do backend.
@@ -113,10 +132,6 @@ function warnAboutChaos(chaos: ChaosSettings, logger: Logger): void {
 // "latencyMs=300 jitterMs=200 error=10 drop=5 cut=5"
 function describeParameters(parameters: Readonly<Record<string, number>>): string {
     return Object.entries(parameters).map(([name, value]) => `${name}=${value}`).join(" ");
-}
-
-function describeBackend(backend: BackendAddress): string {
-    return `http://${serializeAuthority(backend)}`;
 }
 
 // O erro mais comum da partida é outro programa, ou outro frevo, na porta; os demais mostram a causa do sistema.

@@ -25,7 +25,7 @@ export function sourcesFor(traffic: TrafficHub, overrides: Partial<DashboardSour
 }
 
 export function buildBackendStatus(address: string, overrides: Partial<BackendStatus> = {}): BackendStatus {
-  return { address, state: BACKEND_STATE.UP, since: STARTED_AT.toISOString(), inFlight: 0, ...overrides };
+  return { address, state: BACKEND_STATE.UP, since: STARTED_AT.toISOString(), inFlight: 0, routes: ["/"], ...overrides };
 }
 
 // Backends fixos, que avisam as transições quando o teste manda.
