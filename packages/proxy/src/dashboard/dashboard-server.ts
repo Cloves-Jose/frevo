@@ -13,6 +13,8 @@ import { DASHBOARD_UI_DIRECTORY, DASHBOARD_UI_MISSING_HINT, isDashboardUiBuilt }
 
 export interface DashboardSettings {
     port: number;
+    // O endereço em que ele escuta: por padrão, só o da própria máquina.
+    host: string;
     // De quanto em quanto tempo as métricas vão para o stream.
     metricsIntervalMs: number;
     // A pasta do build do painel; sem ele, só a API responde.
@@ -20,16 +22,19 @@ export interface DashboardSettings {
     logger: Logger;
 }
 
+// Só a própria máquina: os eventos levam os cabeçalhos como chegaram, inclusive Authorization e Cookie.
+const LOOPBACK_ADDRESS = "127.0.0.1";
+// 127.0.0.0/8 e ::1 (RFC 1122 §3.2.1.3 e RFC 4291 §2.5.3).
+const LOOPBACK_PATTERN = /^(?:127\.|::1$)/;
 // Decisões do dashboard: uma porta própria, separada da do proxy, para não tomar rotas da aplicação; e as métricas a
 // cada segundo.
 export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = {
     port: 8081,
+    host: LOOPBACK_ADDRESS,
     metricsIntervalMs: 1_000,
     uiDirectory: DASHBOARD_UI_DIRECTORY,
     logger: DEFAULT_LOGGER,
 };
-// Só a própria máquina: os eventos levam os cabeçalhos como chegaram, inclusive Authorization e Cookie.
-const LOOPBACK_ADDRESS = "127.0.0.1";
 // O nome pedido no Host, com a porta opcional. RFC 3986 §3.2.2: o nome não diferencia maiúsculas de minúsculas.
 const LOCAL_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
 const MISSING_HOST = "(nenhum)";
@@ -40,11 +45,12 @@ export function createDashboardHandler(sources: DashboardSources, options = DEFA
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
 export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): HttpServer {
-    const { port, uiDirectory, logger } = settings;
+    const { port, host, uiDirectory, logger } = settings;
     const server = createHttpServer(createDashboardHandler(sources, { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory }), { logger });
     server.on("error", (error) => logger.warn(`O dashboard não subiu na porta ${port} (${error.message}); o frevo continua sem ele`, { port }));
     server.on("listening", () => feedStream(sources, { server, metricsIntervalMs: settings.metricsIntervalMs }));
-    server.listen(port, LOOPBACK_ADDRESS, () => announceDashboard(server, settings));
+    server.on("listening", () => warnAboutExposure(settings));
+    server.listen(port, host, () => announceDashboard(server, settings));
     return server;
 }
 
@@ -56,6 +62,17 @@ function announceDashboard(server: net.Server, { uiDirectory, logger }: Dashboar
         return logger.info(`Dashboard em http://localhost:${port}`, { port });
     }
     logger.info(`API do dashboard em http://localhost:${port}, sem o painel: ${DASHBOARD_UI_MISSING_HINT}`, { port });
+}
+
+// O painel não sabe quem alcança a porta: num contêiner, isso depende de como ela foi publicada.
+function warnAboutExposure({ host, port, logger }: DashboardSettings): void {
+    if (LOOPBACK_PATTERN.test(host)) {
+        return;
+    }
+    logger.warn(
+        `O painel escuta em ${host} e mostra cabeçalhos com credenciais. Num contêiner, publique a porta só na sua máquina: -p ${LOOPBACK_ADDRESS}:${port}:${port}`,
+        { host, port },
+    );
 }
 
 interface StreamFeed {

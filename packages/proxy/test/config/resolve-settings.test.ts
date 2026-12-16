@@ -14,7 +14,7 @@ describe("resolveSettings", () => {
   it("sem nenhuma opção, atende as rotas da aplicação com os padrões", () => {
     expect(resolveSettings([])).toEqual({
       ok: true,
-      value: { log: DEFAULT_LOG_OPTIONS, ports: { frevo: 8080, dashboard: 8081 }, maxBodyBytes: 1024 * 1024 },
+      value: { log: DEFAULT_LOG_OPTIONS, ports: { frevo: 8080, dashboard: 8081 }, dashboardHost: "127.0.0.1", maxBodyBytes: 1024 * 1024 },
     });
   });
 
@@ -57,6 +57,10 @@ describe("resolveSettings", () => {
     ["--chaos", { chaos: "latency=1s" }],
   ])("recusa o %s sem nenhum backend", (name, texts) => {
     expect(resolve(texts)).toEqual({ ok: false, error: expect.stringContaining(`O ${name} só vale para um backend`) });
+  });
+
+  it("abre o painel no endereço escolhido", () => {
+    expect(resolved({ dashboardHost: "0.0.0.0" }).dashboardHost).toBe("0.0.0.0");
   });
 
   it("recusa a mesma porta para o frevo e o painel, mesmo quando uma delas é o padrão", () => {

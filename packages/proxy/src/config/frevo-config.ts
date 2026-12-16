@@ -30,6 +30,11 @@ export interface FrevoOptions {
     port?: number;
     /** A porta do painel. Padrão: 8081. */
     dashboardPort?: number;
+    /**
+     * O endereço em que o painel escuta. Padrão: "127.0.0.1", só a própria máquina, porque ele mostra cabeçalhos com
+     * credenciais. Num contêiner, "0.0.0.0", com a porta publicada só em 127.0.0.1.
+     */
+    dashboardHost?: string;
     /** Padrão: "text". */
     logFormat?: LogFormatName;
     /** Padrão: "info". */

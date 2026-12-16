@@ -26,6 +26,7 @@ const FLAG_HELP: Readonly<Record<Flag, FlagHelp>> = {
     chaos: { value: "<problemas>", description: "unstable-backend, ou latency=200ms,jitter=50ms,error=10%,drop=5%,cut=5%" },
     port: { value: "<porta>", description: "A porta do frevo (padrão: 8080)" },
     "dashboard-port": { value: "<porta>", description: "A porta do painel (padrão: 8081)" },
+    "dashboard-host": { value: "<IP>", description: "De onde o painel aceita conexões (padrão: 127.0.0.1); num contêiner, 0.0.0.0" },
     config: { value: "<arquivo>", description: "O arquivo de configuração (padrão: frevo.config.ts na pasta atual)" },
     profile: { value: "<perfil>", description: "O perfil do arquivo de configuração" },
     "log-format": { value: "<formato>", description: "text (padrão) ou json" },
