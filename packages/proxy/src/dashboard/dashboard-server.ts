@@ -5,7 +5,7 @@ import { decodeForMessage } from "../http/received-text.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HttpResponse } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
-import { createHttpServer } from "../server.js";
+import { createHttpServer, type HttpServer } from "../server.js";
 import { DEFAULT_LOGGER, type Logger } from "../shared/logger.js";
 import { createDashboardRoutes, DEFAULT_DASHBOARD_ROUTES_OPTIONS } from "./dashboard-routes.js";
 import { sampleMetrics, type DashboardSources } from "./dashboard-sources.js";
@@ -39,7 +39,7 @@ export function createDashboardHandler(sources: DashboardSources, options = DEFA
 }
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
-export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): net.Server {
+export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): HttpServer {
     const { port, uiDirectory, logger } = settings;
     const server = createHttpServer(createDashboardHandler(sources, { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory }), { logger });
     server.on("error", (error) => logger.warn(`O dashboard não subiu na porta ${port} (${error.message}); o frevo continua sem ele`, { port }));

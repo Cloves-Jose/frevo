@@ -6,7 +6,7 @@ import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
 import { discardResponse, INTERNAL_ERROR_RESPONSE, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
-import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter } from "./http/response-writer.js";
+import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import type { Clock } from "./shared/clock.js";
 import { describeError, type Logger } from "./shared/logger.js";
@@ -52,6 +52,10 @@ export class HttpConnection {
     private readonly connectionInfo: ConnectionInfo;
     private readonly deadline: RequestDeadline;
     private responding = false;
+    // O servidor está encerrando: a resposta em andamento é a última.
+    private closing = false;
+    // Depois de um 101, a conexão é do túnel, que não tem um "entre requisições".
+    private handedOver = false;
     // Guardado para que possa ser retirado quando a conexão for entregue a outro protocolo.
     private readonly receiveChunk = (chunk: Buffer): void => this.receive(chunk);
 
@@ -73,6 +77,19 @@ export class HttpConnection {
         // Um cliente que vai embora no meio da conversa é comum: só no detalhe do debug.
         this.socket.on("error", (error) => this.logDetail(`Erro no socket do cliente ${this.clientAddress()}: ${error.message}`));
         this.socket.on("end", () => this.logDetail(`O cliente ${this.clientAddress()} encerrou a conexão`));
+    }
+
+    // RFC 9112 §9.6: fechar no meio de uma resposta a perderia. Sem nada em andamento, a conexão fecha já; com uma
+    // requisição chegando ou sendo respondida, depois dela; e um túnel, só quando um dos lados o fechar.
+    closeWhenDone(): void {
+        this.closing = true;
+        if (this.isBetweenRequests() && !this.requestStream.hasPendingBytes()) {
+            this.socket.end();
+        }
+    }
+
+    cut(): void {
+        this.socket.destroy();
     }
 
     private receive(chunk: Buffer): void {
@@ -107,9 +124,18 @@ export class HttpConnection {
         const connection = this.describeArrival();
         this.deadline.stop();
         await this.respond(request, connection);
-        if (this.socket.writable) {
-            await this.respondToNextRequest();
+        await this.continueAfterResponse();
+    }
+
+    private async continueAfterResponse(): Promise<void> {
+        if (!this.socket.writable || this.handedOver) {
+            return;
         }
+        if (this.closing) {
+            this.socket.end();
+            return;
+        }
+        await this.respondToNextRequest();
     }
 
     // Lida antes de parar o prazo, que sabe quanto a requisição esperou pelo resto.
@@ -127,7 +153,13 @@ export class HttpConnection {
         if (isProtocolSwitch(response)) {
             return this.switchProtocol(response);
         }
-        await this.responseWriter.writeResponse(response, chooseWriteOptions(request));
+        await this.responseWriter.writeResponse(response, this.chooseOptions(request));
+    }
+
+    // O "Connection: close" avisa o cliente de não mandar outra requisição por uma conexão que vai fechar.
+    private chooseOptions(request: HttpRequest): WriteOptions {
+        const options = chooseWriteOptions(request);
+        return { ...options, keepAlive: options.keepAlive && !this.closing };
     }
 
     // Um erro inesperado no handler vira 500. A requisição já foi lida por inteiro, então o enquadramento
@@ -155,6 +187,7 @@ export class HttpConnection {
     // (um WebSocket pode passar horas quieto, e manter a conexão viva é papel de quem fala o protocolo) e entrega o
     // socket, com o que já tinha chegado, a quem o assume. Tudo na mesma volta do event loop: nenhum byte se perde.
     private handOver(response: ProtocolSwitch): void {
+        this.handedOver = true;
         this.socket.off("data", this.receiveChunk);
         this.socket.setTimeout(NO_TIMEOUT);
         this.deadline.stop();
@@ -214,7 +247,7 @@ export class HttpConnection {
     }
 
     private isBetweenRequests(): boolean {
-        return !this.responding;
+        return !this.responding && !this.handedOver;
     }
 
     // Ociosa com bytes esperando o cliente ler (writableNeedDrain: o write já pediu para esperar), ou depois do
