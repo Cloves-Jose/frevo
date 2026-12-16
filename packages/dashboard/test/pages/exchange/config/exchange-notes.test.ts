@@ -32,6 +32,10 @@ describe("failureNoteOf", () => {
     );
   });
 
+  it("diz que a falha simulada não mudou os tempos do backend", () => {
+    expect(failureNoteOf({ ...failedWith(PROXY_ERROR.CONNECTION_TERMINATED), chaos: { fault: "drop" } }, TIMEOUTS)).toContain("foi simulada");
+  });
+
   it("não fala de espera no 503, que leva o tipo de uma falha de outra troca", () => {
     expect(failureNoteOf(buildFailedExchange("1"), TIMEOUTS)).toBeUndefined();
   });

@@ -59,6 +59,19 @@ describe("o detalhe de uma troca", () => {
     expect(within(explanation).getByRole("link", { name: /Entenda/ }).getAttribute("href")).toContain("502");
   });
 
+  it("explica que o 500 foi simulado, mesmo sem contar como falha do frevo", async () => {
+    await open({ ...buildExchange("1"), chaos: { fault: "error" } });
+
+    expect(panel("O que aconteceu").textContent).toContain("Simulado pelo frevo");
+  });
+
+  it("não manda procurar no log do backend uma queda simulada", async () => {
+    const failed = buildFailedExchange("1");
+    await open({ ...failed, attempts: [TERMINATED], error: { ...failed.error, type: PROXY_ERROR.CONNECTION_TERMINATED }, chaos: { fault: "drop" } });
+
+    expect(panel("O que aconteceu").textContent).not.toContain("No log, procure");
+  });
+
   it("não mostra o painel da falha numa troca que deu certo", async () => {
     await open(buildExchange("1"));
 

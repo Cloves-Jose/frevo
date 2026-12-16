@@ -1,7 +1,21 @@
-import { FREVO_ERROR, PROXY_ERROR, RESPONSE_ORIGIN, type ExchangeError, type ExchangeErrorType, type ResponseOrigin } from "@frevo/events";
+import {
+    FREVO_ERROR,
+    PROXY_ERROR,
+    RESPONSE_ORIGIN,
+    SIMULATED_FAULT,
+    type ExchangeError,
+    type ExchangeErrorType,
+    type FailedExchange,
+    type ResponseOrigin,
+    type SimulatedFault,
+} from "@frevo/events";
 
-// O que aconteceu, o que fazer, e o status cuja página do MDN aprofunda o assunto.
-export interface ErrorExplanation {
+// De quem é a falha, o que aconteceu, o que fazer, e o status cuja página do MDN aprofunda o assunto.
+export interface ErrorExplanation extends CauseExplanation {
+    verdict: string;
+}
+
+interface CauseExplanation {
     whatHappened: string;
     whatToDo: string;
     referenceStatus: number;
@@ -12,7 +26,7 @@ export interface ErrorExplanation {
 const MDN_STATUS_URL = "https://developer.mozilla.org/pt-BR/docs/Web/HTTP/Status/";
 
 // De onde veio a falha, antes da explicação: a primeira pergunta de quem vê um erro é se ele é do próprio código.
-export const ORIGIN_VERDICTS: Record<ResponseOrigin, string> = {
+const ORIGIN_VERDICTS: Record<ResponseOrigin, string> = {
     [RESPONSE_ORIGIN.PROXY]: "Gerado pelo proxy, não pelo seu código",
     [RESPONSE_ORIGIN.CONNECTION]: "Recusado pelo frevo antes de chegar ao seu código",
     [RESPONSE_ORIGIN.APPLICATION]: "Falha nas rotas da aplicação do frevo",
@@ -21,7 +35,7 @@ export const ORIGIN_VERDICTS: Record<ResponseOrigin, string> = {
 
 // O status decide quando ele já diz o caso: as recusas da conexão, que têm todas o mesmo tipo, e o 503, que leva o
 // tipo da falha que tirou o último backend do rodízio, mas significa que nenhum estava de pé.
-const EXPLANATIONS_BY_STATUS: Readonly<Partial<Record<number, ErrorExplanation>>> = {
+const EXPLANATIONS_BY_STATUS: Readonly<Partial<Record<number, CauseExplanation>>> = {
     400: {
         whatHappened: "A requisição chegou malformada, e o frevo não conseguiu entendê-la.",
         whatToDo: "Confira a primeira linha e os cabeçalhos que o cliente enviou.",
@@ -59,7 +73,7 @@ const EXPLANATIONS_BY_STATUS: Readonly<Partial<Record<number, ErrorExplanation>>
     },
 };
 
-const EXPLANATIONS_BY_TYPE: Record<ExchangeErrorType, ErrorExplanation> = {
+const EXPLANATIONS_BY_TYPE: Record<ExchangeErrorType, CauseExplanation> = {
     [PROXY_ERROR.CONNECTION_REFUSED]: {
         whatHappened: "O backend recusou a conexão: nada estava ouvindo na porta dele.",
         whatToDo: "Confira se ele está rodando e se a porta é a do --target.",
@@ -126,10 +140,40 @@ const EXPLANATIONS_BY_TYPE: Record<ExchangeErrorType, ErrorExplanation> = {
     },
 };
 
-export function explainError(error: ExchangeError): ErrorExplanation {
+const SIMULATED_VERDICT = "Simulado pelo frevo (--chaos): a falha não é do seu código";
+
+// O backend respondeu de verdade, e o que interessa é a reação do cliente.
+const EXPLANATIONS_BY_FAULT: Record<SimulatedFault, CauseExplanation> = {
+    [SIMULATED_FAULT.ERROR]: {
+        whatHappened: "O backend respondeu, e o frevo trocou a resposta dele por um 500.",
+        whatToDo: "Veja se o cliente mostrou um erro claro. A requisição foi atendida: repetir um POST pode gravar duas vezes.",
+        referenceStatus: 500,
+    },
+    [SIMULATED_FAULT.DROP]: {
+        whatHappened: "O backend respondeu, e o frevo fingiu que a conexão com ele caiu antes disso.",
+        whatToDo: "Veja como o cliente reagiu ao 502. A requisição foi atendida: repetir um POST pode gravar duas vezes.",
+        referenceStatus: 502,
+    },
+    [SIMULATED_FAULT.CUT]: {
+        whatHappened: "O frevo cortou o corpo da resposta no meio, depois de o status já ter saído.",
+        whatToDo: "Veja se o cliente percebeu que a resposta veio incompleta, mesmo com um status de sucesso.",
+        referenceStatus: 502,
+    },
+};
+
+export function explainError({ error, chaos }: Pick<FailedExchange, "error" | "chaos">): ErrorExplanation {
+    if (chaos?.fault !== undefined) return explainFault(chaos.fault);
+    return { verdict: ORIGIN_VERDICTS[error.origin], ...explainCause(error) };
+}
+
+export function explainFault(fault: SimulatedFault): ErrorExplanation {
+    return { verdict: SIMULATED_VERDICT, ...EXPLANATIONS_BY_FAULT[fault] };
+}
+
+function explainCause(error: ExchangeError): CauseExplanation {
     return EXPLANATIONS_BY_STATUS[error.status] ?? EXPLANATIONS_BY_TYPE[error.type];
 }
 
-export function referenceUrlOf(explanation: ErrorExplanation): string {
+export function referenceUrlOf(explanation: CauseExplanation): string {
     return `${MDN_STATUS_URL}${explanation.referenceStatus}`;
 }

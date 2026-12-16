@@ -1,4 +1,4 @@
-import type { ExchangeEvent, FailedExchange } from "@frevo/events";
+import { SIMULATED_FAULT, type ExchangeEvent, type FailedExchange } from "@frevo/events";
 
 import { corsBlockOf } from "../../../entities/traffic";
 import type { HeaderVisibility } from "../model/use-revealed-headers";
@@ -9,7 +9,7 @@ import { RequestHeaders } from "./RequestHeaders";
 import { BackendResponse, ClientResponse } from "./Responses";
 import { Summary } from "./Summary";
 import { Timeline } from "./Timeline";
-import { WhatHappened } from "./WhatHappened";
+import { SimulatedError, WhatHappened } from "./WhatHappened";
 
 interface ExchangeContentProps {
     exchange: ExchangeEvent;
@@ -37,12 +37,13 @@ export function ExchangeContent({ exchange, visibility }: Readonly<ExchangeConte
     );
 }
 
-// Até duas explicações, a da falha e a do bloqueio de CORS, e a linha do tempo no espaço que sobra.
+// Até duas explicações, a da falha (ou a do 500 simulado, que não conta como falha) e a do bloqueio de CORS, e a linha do tempo no espaço que sobra.
 function Overview({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
     const corsBlock = corsBlockOf(exchange);
     return (
         <div className="grid grid-cols-1 gap-6 xl:grid-cols-2">
             {isFailed(exchange) && <WhatHappened exchange={exchange} />}
+            {exchange.chaos?.fault === SIMULATED_FAULT.ERROR && <SimulatedError exchange={exchange} />}
             {corsBlock !== undefined && <CorsWarning block={corsBlock} />}
             <div className={TIMELINE_COLUMN_CLASSES}>
                 <Timeline exchange={exchange} />

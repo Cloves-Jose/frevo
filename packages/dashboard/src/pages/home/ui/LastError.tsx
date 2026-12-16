@@ -1,10 +1,9 @@
-import type { ExchangeError, FailedExchange } from "@frevo/events";
+import type { FailedExchange } from "@frevo/events";
 
 import {
     ExchangeLink,
     explainError,
     FailurePath,
-    ORIGIN_VERDICTS,
     referenceUrlOf,
     requestLineOf,
     selectHasSnapshot,
@@ -53,7 +52,7 @@ function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {
                 <span className="text-code-sm text-ink-muted">{formatClockTime(exchange.startedAt)}</span>
             </p>
             <FailurePath exchange={exchange} />
-            <ErrorExplanationBox error={error} />
+            <ErrorExplanationBox exchange={exchange} />
         </div>
     );
 }
@@ -63,11 +62,11 @@ function statusBadgeClassesFor(status: number): string {
     return statusClassOf(status) === STATUS_CLASS.CLIENT_ERROR ? CLIENT_ERROR_BADGE : FAILURE_BADGE;
 }
 
-function ErrorExplanationBox({ error }: Readonly<{ error: ExchangeError }>) {
-    const explanation = explainError(error);
+function ErrorExplanationBox({ exchange }: Readonly<{ exchange: FailedExchange }>) {
+    const explanation = explainError(exchange);
     return (
         <div className="flex flex-col gap-1 rounded-lg bg-surface-raised p-3">
-            <p className="text-body-sm font-semibold text-ink">{ORIGIN_VERDICTS[error.origin]}</p>
+            <p className="text-body-sm font-semibold text-ink">{explanation.verdict}</p>
             <p className="text-body-sm text-ink">{explanation.whatHappened} {explanation.whatToDo}</p>
             <a href={referenceUrlOf(explanation)} target="_blank" rel="noreferrer" className="w-fit text-body-sm text-accent-ink underline">
                 Entenda este erro
