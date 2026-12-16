@@ -2,7 +2,7 @@ import { COMPLETION, EXCHANGE_KIND, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } f
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { bodyRows, finished, targets, TrafficPageHarness } from "../../support/traffic-page";
+import { bodyRows, finished, targets, TRAFFIC_PATH, TrafficPageHarness } from "../../support/traffic-page";
 import { buildExchange } from "../../support/traffic-snapshot";
 
 const SCROLLED_HEIGHT = 1000;
@@ -22,6 +22,29 @@ function giveScrollableHeight(area: HTMLElement, scrollTop: number): void {
   Object.defineProperty(area, "scrollHeight", { configurable: true, value: SCROLLED_HEIGHT });
   Object.defineProperty(area, "clientHeight", { configurable: true, value: 300 });
   Object.defineProperty(area, "scrollTop", { configurable: true, writable: true, value: scrollTop });
+}
+
+// O jsdom não rola nada; a lista virtualizada, ao montar, pede ao navegador a posição em que ela começa.
+function simulateScrolling(): () => void {
+  const positions = new WeakMap<Element, number>();
+  const { prototype } = HTMLElement;
+  Object.defineProperty(prototype, "scrollHeight", { configurable: true, get: () => SCROLLED_HEIGHT });
+  Object.defineProperty(prototype, "scrollTop", {
+    configurable: true,
+    get(this: Element) {
+      return positions.get(this) ?? 0;
+    },
+    set(this: Element, top: number) {
+      positions.set(this, top);
+    },
+  });
+  Object.defineProperty(prototype, "scrollTo", {
+    configurable: true,
+    value(this: Element, { top = 0 }: ScrollToOptions) {
+      this.scrollTop = top;
+    },
+  });
+  return () => ["scrollHeight", "scrollTop", "scrollTo"].forEach((name) => Reflect.deleteProperty(prototype, name));
 }
 
 function scrollUp(area: HTMLElement): void {
@@ -139,6 +162,17 @@ describe("TrafficPage", () => {
       page.receive(finished("2"));
 
       expect(targets()).toEqual(["/1", "/2"]);
+    });
+
+    it("abre no fim quando a tela é aberta pelo menu, com as trocas já carregadas", async () => {
+      const restoreScrolling = simulateScrolling();
+      page = new TrafficPageHarness(`${TRAFFIC_PATH}/outra`);
+      await page.connectWith([finished("e1"), finished("e2")]);
+
+      await act(() => page.router.navigate(TRAFFIC_PATH));
+
+      expect(listArea().scrollTop).toBe(SCROLLED_HEIGHT);
+      restoreScrolling();
     });
 
     it("leva a rolagem até a troca nova quando está no fim", async () => {

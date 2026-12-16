@@ -1,6 +1,7 @@
 import type { ExchangeEvent } from "@frevo/events";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLine } from "lucide-react";
+import { useRef } from "react";
 
 import { useFollowEnd } from "../lib/use-follow-end";
 import { ExchangeTable, ROW_HEIGHT_PX, type VisibleRows } from "./ExchangeTable";
@@ -13,8 +14,10 @@ const GO_TO_END_CLASSES =
 // A tabela numa área que rola por dentro e acompanha as trocas novas, com o botão de voltar ao fim para quem subiu.
 // Só as linhas à vista existem no DOM: com 500 trocas, cada troca nova redesenha umas 30 linhas, e não 500.
 export function LiveExchanges({ exchanges }: Readonly<{ exchanges: readonly ExchangeEvent[] }>) {
-    const { areaRef, following, noteScroll, followAgain } = useFollowEnd(exchanges);
+    const areaRef = useRef<HTMLDivElement>(null);
+    // Nesta ordem: ao montar, a lista virtualizada leva a rolagem ao começo, e o seguir o fim precisa vir depois dela.
     const visibleRows = useVisibleRows(exchanges, () => areaRef.current);
+    const { following, noteScroll, followAgain } = useFollowEnd(areaRef, exchanges);
     return (
         <div className="relative min-h-0 flex-1 rounded-lg border bg-surface">
             {/* Focável, para quem usa o teclado rolar a lista pelas setas. */}
