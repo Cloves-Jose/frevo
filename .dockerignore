@@ -11,3 +11,4 @@ packages/proxy/frevo.config.*
 **/*.tgz
 CLAUDE.md
 examples
+benchmarks

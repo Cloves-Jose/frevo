@@ -14,11 +14,12 @@
     "dev:dashboard": "npm run dev --workspace @frevo/dashboard",
     "build": "npm run build --workspace @frevo/events && npm run build --workspace @frevo/dashboard -- --outDir ../proxy/dashboard-ui --emptyOutDir && npm run build --workspace frevo-proxy",
     "start": "npm run start --workspace frevo-proxy --",
-    "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p benchmarks",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:package": "npm run build && npm run test:package --workspace frevo-proxy",
-    "test:image": "docker build --tag frevo:test . && npm run test:image --workspace frevo-proxy"
+    "test:image": "docker build --tag frevo:test . && npm run test:image --workspace frevo-proxy",
+    "benchmark": "node benchmarks/run.ts"
   },
   "license": "MIT",
   "devDependencies": {

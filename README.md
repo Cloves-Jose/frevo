@@ -296,6 +296,19 @@ Cada troca gera dois eventos: um quando a cabeça da resposta fica pronta e outr
 
 WebSocket funciona sem configuração: o pedido de troca (`Upgrade: websocket`) chega ao backend com os campos `Sec-WebSocket-*` do cliente, e o `101 Switching Protocols` do backend volta ao cliente com o `Proxy-Status`. Daí em diante, o frevo não interpreta mais o que passa: copia os bytes entre as duas conexões, nos dois sentidos, sem prazo de ociosidade (um WebSocket pode ficar horas quieto). Quando um lado fecha, o outro é encerrado; quando um lado cai, o outro cai junto. Se o backend recusar a troca, a recusa chega ao cliente como uma resposta comum.
 
+## Desempenho
+
+O frevo acrescenta cerca de 1 ms a uma requisição típica. Com uma CPU para cada proxy:
+
+| | Requisições por segundo | p50 | Corpo de 10 MB |
+|---|---:|---:|---:|
+| **frevo** | **979** | **1,4 ms** | **307 MB/s** |
+| Proxy mínimo com node:http | 1.341 | 1,2 ms | 293 MB/s |
+| Nginx, uma conexão por requisição, como o frevo | 4.042 | 0,5 ms | 422 MB/s |
+| Nginx, conexões reaproveitadas | 7.578 | 0,4 ms | 450 MB/s |
+
+O Nginx é de 4 a 8 vezes mais rápido, e é ele que você deve usar em produção. Para desenvolver, o frevo tem folga: o que ele troca por velocidade é mostrar o que aconteceu com cada requisição. O método, o p99, a memória e os limites destes números estão em [benchmarks](benchmarks/README.md).
+
 ## Roadmap — v1
 
 O escopo da v1 é um **reverse proxy para desenvolvimento local com paridade de produção**: tudo feito sobre sockets TCP, com foco em entender o protocolo e reproduzir na máquina do desenvolvedor os problemas que normalmente só aparecem em produção.
@@ -355,7 +368,7 @@ O frevo atende desenvolvedores back-end de todos os níveis: para quem é sênio
   - [x] Reescrita de caminho por rota: remover e acrescentar prefixo (ex.: `/api` → `/v1`), reescrevendo também o `Location` dos redirecionamentos e o `Path` dos cookies na resposta
 
 **Fase 5 — Entrega da v1**
-- [ ] Benchmarks comparando com o Nginx, publicados neste README
+- [x] Benchmarks comparando com o Nginx, publicados neste README
 - [x] Pacote do npm pronto para publicar: `npx frevo-proxy --target localhost:3000`, sem arquivo de configuração e sem dependências, com `--help` e `--version`
 - [x] Integração contínua: testes em Linux, macOS e Windows, e o pacote instalado numa pasta vazia
 - [ ] Publicação no npm
