@@ -96,7 +96,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [ ] **11.5, artigo técnico e publicação da 1.0.0:**
     - [x] **Preparação:** a versão 1.0.0 no pacote `frevo-proxy` e no `CHANGELOG.md`; saem do README e do guia os avisos de que nada foi publicado; o `@frevo/events` marcado como privado, para nunca ser publicado por engano; o artigo em português (`docs/artigo.md`), sobre o que o protocolo, o *backpressure* e o bug do DNS ensinaram; o artigo e o README dizem que o frevo foi desenvolvido com a ajuda do Claude Code.
     - [x] **1.0.0 no npm:** publicada e testada pelo `npx frevo-proxy`, baixada do registro numa pasta vazia. Sem tag nem imagem Docker: a primeira versão com as duas é a 1.0.1, que só acrescenta ao README como instalar o pacote.
-    - [ ] **1.0.1:** no npm, com a tag, a imagem Docker pública e a *release* no GitHub, pelos passos de "Publicar uma versão"; e a publicação do artigo.
+    - [x] **1.0.1:** no npm, na imagem Docker `ghcr.io/cloves-jose/frevo` (pública, amd64 e arm64) e na *release* `v1.0.1` do GitHub. Baixados dos registros e testados: o `npx`, a instalação do README, o `docker run` do guia e o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância. A imagem arm64 ainda não foi executada, só construída.
+    - [ ] **Artigo:** falta o autor publicar o `docs/artigo.md`, depois da leitura final.
 
 ## Escopo da v1
 
@@ -119,15 +120,14 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 9. Fase 3, dashboard em tempo real: monorepo com o pacote do formato compartilhado, fluxo de eventos de tráfego em formato aberto (JSON Lines, com snapshot e SSE na 8081) `X-Request-Id`, eventos de backends e métricas, recusas da conexão como trocas e logs estruturados correlacionados, projeto do painel (React, Vite e FSD), a conexão dele com a API e a casca com a sidebar e as rotas, a identidade visual e a visão geral, com o resumo das métricas, os backends, o último erro com a mensagem educativa e as últimas trocas, e o tráfego ao vivo, seguindo o fim, com pausar, limpar, exportar e os filtros, e a tela de detalhe de uma troca, com a mensagem educativa de cada erro, a linha do tempo e os cabeçalhos nos dois saltos e a explicação dos bloqueios de CORS (feitos).
 10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo, prazo de conexão, rotas e reescrita de caminho por rota, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta (feitos; na CLI fica só o `--strip-prefix`, e o caminho no `--target` é recusado).
 11. Fase 5, entrega da v1:
-    - benchmarks contra o Nginx (feitos, 11.3) e artigo técnico;
-    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): pacote pronto (11.1), falta publicar;
-    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: pronta (11.2), falta publicar;
+    - benchmarks contra o Nginx (feitos, 11.3) e artigo técnico (escrito, falta publicar);
+    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): publicado (1.0.1);
+    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: publicada (1.0.1);
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
-    A imagem Docker só é publicada na v1 (ou em prévia claramente marcada); o código-fonte pode ser público desde já.
 
-Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados.
+Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
 Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado. O que muda para quem usa o frevo vai nos dois idiomas do README e do guia (`docs/`) e no `CHANGELOG.md`.
 
@@ -785,12 +785,12 @@ git switch main && git pull
 npm ci && npm run test:package              # compila e testa o pacote instalado
 npm login
 npm publish --workspace frevo-proxy         # uma versão publicada não pode ser trocada, só sucedida por outra
-git tag v1.0.1 && git push origin v1.0.1    # o release-image.yml testa e publica a imagem
+git tag vX.Y.Z && git push origin vX.Y.Z    # o release-image.yml testa e publica a imagem
 ```
 
 O `npm publish` exige o 2FA na conta e termina antes de a versão aparecer: o npm ainda leva alguns minutos para processá-la. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra versão.
 
-Na primeira imagem, o GitHub cria o pacote privado: torne-o público nas configurações dele (Package settings → Change visibility). Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
+Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
 
 No Windows, rode o Vitest a partir de `D:\Projetos\frevo` (drive em maiúsculo): com `d:\` o Node carrega duas cópias do Vitest e todos os testes falham com "failed to find the runner".
 
