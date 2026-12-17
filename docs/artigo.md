@@ -1,8 +1,12 @@
-# O que aprendi construindo um reverse proxy do zero, sobre sockets TCP
+# Um contêiner parado derrubava os saudáveis: o que aprendi construindo um reverse proxy do zero
 
-Eu queria entender o que acontece entre os bytes que chegam num socket e a resposta que sai dele. Ler sobre isso ajuda, mas eu queria ver funcionando. Então construí, com a ajuda de inteligência artificial, um servidor HTTP e um reverse proxy em TypeScript sem Express e sem o módulo `http` do Node: só o `node:net`, que entrega bytes, e a [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112), que diz o que eles significam.
+Estudo redes e sistemas operacionais pelos livros do Tanenbaum. Eles explicam o controle de fluxo do TCP, os sockets e as chamadas de sistema, mas eu queria ver isso acontecendo: o que existe, na prática, entre os bytes que chegam num socket e a resposta que sai dele?
 
-O resultado é o [frevo](https://github.com/Cloves-Jose/frevo), um proxy para desenvolvimento local que se comporta como o de produção e mostra o que aconteceu com cada requisição. Este texto é sobre seis coisas que o caminho ensinou. A última é um bug que fazia um backend parado derrubar os que estavam funcionando.
+Para descobrir, construí, com a ajuda de inteligência artificial, um servidor HTTP e um reverse proxy em TypeScript sem Express e sem o módulo `http` do Node: só o `node:net`, que entrega bytes, e a [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112), que diz o que eles significam.
+
+O resultado é o [frevo](https://github.com/Cloves-Jose/frevo), um proxy para desenvolvimento local que se comporta como o de produção e mostra o que aconteceu com cada requisição. Este texto conta seis coisas que aprendi no caminho. A última é a do título: um contêiner parado que derrubava os que estavam funcionando.
+
+![O painel do frevo: o tráfego ao vivo, um 504 e a explicação de onde a requisição falhou](https://raw.githubusercontent.com/Cloves-Jose/frevo/main/docs/images/dashboard.gif)
 
 ## 1. Um evento `data` não é uma requisição
 
@@ -35,7 +39,7 @@ Para juntar os pedaços, o código natural é este:
 this.pending = Buffer.concat([this.pending, chunk]);
 ```
 
-Cada `concat` copia tudo o que já chegou. Com requisições pequenas, ninguém percebe. Quando permiti corpos maiores, um de 49 MB levava uns **5 segundos** só para ser acumulado, na mesma máquina.
+Cada `concat` copia tudo o que já chegou. Com requisições pequenas, ninguém percebe. Quando permiti corpos maiores, um de 49 MB levava uns **5 segundos** só para ser acumulado, com o cliente e o servidor na mesma máquina.
 
 A solução é a dos vetores dinâmicos: quando o espaço acaba, aloque o dobro e copie uma vez. Cada byte passa a ser copiado poucas vezes, e os mesmos 49 MB caíram para uns **0,25 segundo**.
 
@@ -59,9 +63,9 @@ if (!this.push(data)) {
 }
 ```
 
-Com o socket pausado, o Node para de ler, o buffer de recepção do sistema operacional enche, e a janela anunciada pelo TCP se fecha. O backend deixa de conseguir enviar. A lentidão do cliente chegou até ele sem uma linha de protocolo minha: é o controle de fluxo do TCP, o que os livros explicam com diagramas, fazendo o trabalho.
+Com o socket pausado, o Node para de ler, o buffer de recepção do sistema operacional enche, e a janela anunciada pelo TCP se fecha. O backend deixa de conseguir enviar. A lentidão do cliente chegou até ele sem nenhuma mensagem extra entre os dois: quem fez o trabalho foi o controle de fluxo do TCP, o mesmo que o Tanenbaum explica com diagramas.
 
-Com isso, um download enorme e um stream de eventos que dura horas usam a mesma coisa: pouca memória.
+Com isso, a memória usada não depende do tamanho da resposta: um download de 1 GB passa pelo proxy sem nunca estar inteiro nele.
 
 ## 5. "502" não diz quem falhou
 
@@ -113,14 +117,16 @@ A lição que ficou: "assíncrono" descreve a interface, não a implementação.
 
 Comparei com o Nginx, uma CPU para cada um, numa resposta de 1 KB:
 
-| | Requisições por segundo | p50 |
-|---|---:|---:|
-| frevo | 979 | 1,4 ms |
-| Proxy mínimo com `node:http` | 1.341 | 1,2 ms |
-| Nginx, uma conexão por requisição | 4.042 | 0,5 ms |
-| Nginx, conexões reaproveitadas | 7.578 | 0,4 ms |
+| | Requisições por segundo | p50 | p99 |
+|---|---:|---:|---:|
+| frevo | 979 | 1,4 ms | 34,9 ms |
+| Proxy mínimo com `node:http` | 1.341 | 1,2 ms | 11,9 ms |
+| Nginx, uma conexão por requisição | 4.042 | 0,5 ms | 1,4 ms |
+| Nginx, conexões reaproveitadas | 7.578 | 0,4 ms | 0,9 ms |
 
-O Nginx é de 4 a 8 vezes mais rápido, e é ele que você deve usar em produção. O dado que mais me interessou é a segunda linha: um proxy de 20 linhas com o `http` do próprio Node faz 1.341. O meu, que escreve o protocolo em TypeScript e ainda registra cada troca para o painel, faz 27% menos. Para desenvolvimento local, cerca de 1 ms por requisição não atrapalha.
+O Nginx é de 4 a 8 vezes mais rápido, e é ele que você deve usar em produção. O dado que mais me interessou é a segunda linha: um proxy de menos de 20 linhas com o `http` do próprio Node faz 1.341. O meu, que escreve o protocolo em TypeScript e ainda registra cada troca para o painel, faz 27% menos.
+
+O p99 também conta: uma em cada cem requisições leva uns 35 ms, porque, com uma CPU só, a coleta de lixo do Node para o atendimento. Para desenvolvimento local, cerca de 1 ms na requisição típica não atrapalha. Para produção, seria um problema.
 
 O método, as configurações e os limites desses números estão [no repositório](https://github.com/Cloves-Jose/frevo/blob/main/benchmarks/README.md).
 
@@ -138,6 +144,6 @@ Com uma API na porta 3000 e o Node.js 22.18 ou mais novo:
 npx frevo-proxy --target localhost:3000 --chaos unstable-backend
 ```
 
-Envie as requisições para a 8080 e abra o painel na 8081. O `--chaos` deixa o backend lento e instável de propósito: é um bom jeito de descobrir o que o seu front-end faz quando a API falha.
+Envie as requisições para a 8080 e abra o painel na 8081. O `--chaos` deixa o backend lento e instável de propósito: é um bom jeito de descobrir o que o seu front-end faz quando a API falha. As mensagens e o painel são em português.
 
 O código está em [github.com/Cloves-Jose/frevo](https://github.com/Cloves-Jose/frevo), com a licença MIT. Se você estuda redes, recomendo o exercício: comece com o `net.createServer`, imprima os bytes que o `curl` envia e responda à mão. O resto vem da pergunta seguinte.
