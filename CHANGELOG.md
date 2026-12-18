@@ -4,6 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **The dashboard in three languages:** English, Spanish and Brazilian Portuguese. It opens in the browser's language, and a button next to the theme switch changes it.
+
+### Changed
+
+- The dashboard opens in English when the browser asks for a language it does not speak. Until now it was always in Brazilian Portuguese.
+
 ## [1.0.1] - 2026-12-16
 
 ### Documentation

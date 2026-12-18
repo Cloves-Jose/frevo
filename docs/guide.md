@@ -16,7 +16,7 @@ In this guide, `frevo` is the installed command. Without installing it, use `npx
 - [Streams and WebSocket](#streams-and-websocket)
 - [What it does not do](#what-it-does-not-do)
 
-The dashboard, the `--help` text and the error messages are in Brazilian Portuguese only. The error types (`connection_refused`, `http_response_timeout`) are the standard names from RFC 9209.
+The dashboard is in English, Spanish and Brazilian Portuguese. The `--help` text and the messages in the terminal and in the error responses are in Brazilian Portuguese only. The error types (`connection_refused`, `http_response_timeout`) are the standard names from RFC 9209.
 
 ## Forwarding to a backend
 
@@ -118,9 +118,11 @@ The body of these responses explains in plain text what happened and what to che
 
 Open http://localhost:8081.
 
-- **Overview** (*Visão geral*): the last minute (requests per second, time to first byte, errors by who generated them), the state of each backend and the last failure, explained.
-- **Live traffic** (*Tráfego ao vivo*): each request as it goes through, with filters kept in the URL. You can pause, clear and export. A response the browser blocks because of CORS is flagged.
-- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copiar como curl" copies the request as a curl command.
+- **Overview**: the last minute (requests per second, time to first byte, errors by who generated them), the state of each backend and the last failure, explained.
+- **Live traffic**: each request as it goes through, with filters kept in the URL. You can pause, clear and export. A response the browser blocks because of CORS is flagged.
+- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command.
+
+It opens in your browser's language, or in English when it does not speak yours. The button next to the theme switch changes it, and the choice is kept in that browser.
 
 The dashboard shows real headers. That is why it only listens on your own machine (`127.0.0.1`), and the ones that carry credentials (`Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`) stay masked until you ask to see them. Bodies are not recorded, only their size. Everything lives in memory, for the last 500 exchanges, and is gone when frevo exits.
 
