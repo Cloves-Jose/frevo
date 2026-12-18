@@ -97,6 +97,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **Preparação:** a versão 1.0.0 no pacote `frevo-proxy` e no `CHANGELOG.md`; saem do README e do guia os avisos de que nada foi publicado; o `@frevo/events` marcado como privado, para nunca ser publicado por engano; o artigo em português (`docs/artigo.md`), sobre o que o protocolo, o *backpressure* e o bug do DNS ensinaram; o artigo e o README dizem que o frevo foi desenvolvido com a ajuda do Claude Code.
     - [x] **1.0.0 no npm:** publicada e testada pelo `npx frevo-proxy`, baixada do registro numa pasta vazia. Sem tag nem imagem Docker: a primeira versão com as duas é a 1.0.1, que só acrescenta ao README como instalar o pacote.
     - [x] **1.0.1:** no npm, na imagem Docker `ghcr.io/cloves-jose/frevo` (pública, amd64 e arm64) e na *release* `v1.0.1` do GitHub. Baixados dos registros e testados: o `npx`, a instalação do README, o `docker run` do guia e o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância. A imagem arm64 ainda não foi executada, só construída.
+    - [x] **Publicação pela tag:** `release-npm.yml` publica no npm sem token (*Trusted Publisher*), com a aprovação do autor; a `main` só recebe PRs com o CI verde, e as tags `v*` não podem ser movidas nem apagadas. Ainda não foi usada: o primeiro uso é a próxima versão.
     - [ ] **Artigo:** falta o autor publicar o `docs/artigo.md`, depois da leitura final.
 
 - [x] **Etapa 12, idiomas** (ver "Decisões dos idiomas"):
@@ -191,7 +192,7 @@ Fora da v1: limite da cabeça configurável (16 KiB já é o padrão do Node), s
 
 1. **Nome no npm: `frevo-proxy`**, porque `frevo` já é o pacote de outra pessoa (um gerador de código para front-end): `npx frevo` baixaria e rodaria o código dela. O comando instalado, o projeto e o painel continuam se chamando frevo.
 2. **Um pacote publicado só:** o `@frevo/events` vai dentro do `frevo-proxy`, copiado no build, e não como dependência: um nome que não é nosso no npm poderia ser registrado por outra pessoa. Ele só sai à parte quando o analisador existir.
-3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; só o workflow da publicação da imagem escreve, e só no registro de pacotes, com o `docker` da própria máquina, sem actions de terceiros.
+3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; só os workflows de publicação escrevem, e só nos registros de pacotes, com o `docker` da própria máquina, sem actions de terceiros.
 
 Nada é publicado (npm, imagem) sem um pedido explícito do autor.
 
@@ -301,7 +302,7 @@ Português do Brasil, frases curtas, voz ativa. Erros dizem o que aconteceu, de 
 
 ```
 frevo/
-├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml: a publicação da imagem, só com uma tag de versão
+├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml e release-npm.yml: a publicação da imagem e do pacote, só com uma tag de versão
 ├── Dockerfile           a imagem do frevo: o pacote do npm extraído sobre o node:26-alpine
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
 ├── README.md, README.pt-BR.md, README.es.md   a apresentação, em inglês (a que vai no npm, com links absolutos), português e espanhol
@@ -827,17 +828,21 @@ Os comandos rodam a partir da raiz; para um pacote só, use `--workspace` (ex.: 
 
 ### Publicar uma versão
 
-Só o autor publica. Com a versão no `packages/proxy/package.json` e no `CHANGELOG.md` já na `main`, e o CI verde:
+Só o autor publica, com uma tag. Com a versão no `packages/proxy/package.json` e no `CHANGELOG.md` já na `main`, e o CI verde:
 
 ```bash
 git switch main && git pull
-npm ci && npm run test:package              # compila e testa o pacote instalado
-npm login
-npm publish --workspace frevo-proxy         # uma versão publicada não pode ser trocada, só sucedida por outra
-git tag vX.Y.Z && git push origin vX.Y.Z    # o release-image.yml testa e publica a imagem
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-O `npm publish` exige o 2FA na conta e termina antes de a versão aparecer: o npm ainda leva alguns minutos para processá-la. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra versão.
+A tag aciona dois workflows, que conferem a versão e testam antes de publicar:
+
+- **`release-image.yml`:** publica a imagem Docker.
+- **`release-npm.yml`:** publica o pacote, depois que o autor aprova no ambiente `npm` do GitHub (na página da execução, "Review deployments"). Ele entra no npm pela *Trusted Publisher*, sem token guardado, e o pacote sai com a *provenance*. No npm, a ligação pede `Cloves-Jose`, `frevo`, `release-npm.yml`, o ambiente `npm` e a ação `npm publish` permitida; **uma ligação nova expira se não publicar em 2 dias**, e então é preciso recriá-la: cadastre-a só na hora da versão.
+
+Se o workflow do npm falhar, dá para publicar à mão, com o 2FA da conta: `npm ci && npm run test:package`, `npm login` e `npm publish --workspace frevo-proxy`.
+
+Uma versão publicada não pode ser trocada, só sucedida por outra, e a tag dela não pode ser movida nem apagada (regra do repositório). O npm leva alguns minutos para processar uma versão nova. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra.
 
 Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
 
