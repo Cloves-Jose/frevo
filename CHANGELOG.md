@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - The dashboard opens in English when the browser asks for a language it does not speak. Until now it was always in Brazilian Portuguese.
 
+### Fixed
+
+- In the dashboard overview, a p95 of one second or more ran over the next column. Latencies now use at most three digits, in seconds from 1,000 ms on.
+
 ## [1.0.1] - 2026-12-16
 
 ### Documentation

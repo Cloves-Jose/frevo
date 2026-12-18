@@ -82,6 +82,14 @@ describe("MetricSummary", () => {
     expect(valueOf(LATENCY_LABEL)).toBe("18 ms p50 140 ms p95");
   });
 
+  it("mostra em segundos a latência a partir de um segundo, para ela caber na coluna", async () => {
+    renderSummary();
+
+    await connectWith({ ...buildMetrics(), latencyMs: { p50: 18, p95: 1234 } });
+
+    expect(valueOf(LATENCY_LABEL)).toBe("18 ms p50 1,2 s p95");
+  });
+
   it("mostra um traço na latência quando nenhuma troca terminou no último minuto", async () => {
     renderSummary();
     const { latencyMs: _absent, ...withoutLatency } = buildMetrics();
