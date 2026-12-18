@@ -2,7 +2,7 @@ import { DASHBOARD_PATH } from "@frevo/events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DEFAULT_DASHBOARD_ROUTES_OPTIONS } from "../../src/dashboard/dashboard-routes.js";
 import { createDashboardHandler } from "../../src/dashboard/dashboard-server.js";
-import { DASHBOARD_UI_MISSING_HINT, isDashboardUiBuilt } from "../../src/dashboard/dashboard-ui.js";
+import { isDashboardUiBuilt } from "../../src/dashboard/dashboard-ui.js";
 import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
 import { HEADER } from "../../src/http/constants.js";
 import type { HttpResponse } from "../../src/http/response.js";
@@ -11,6 +11,7 @@ import { sourcesFor } from "../support/dashboard-sources.js";
 import { BUILT_PAGE, BUILT_SCRIPT, DashboardUiFixture } from "../support/dashboard-ui.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { readStreamedBody } from "../support/response-body.js";
 
 const CONNECTION = { remoteAddress: "127.0.0.1" };
@@ -27,7 +28,7 @@ afterAll(async () => {
 });
 
 async function requestPanel(target: string, { uiDirectory = ui.builtDirectory, headers = LOCAL_HOST } = {}): Promise<HttpResponse> {
-  const handle = createDashboardHandler(sourcesFor(new TrafficHub()), { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory });
+  const handle = createDashboardHandler(sourcesFor(new TrafficHub()), { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory, locale: TEST_LOCALE });
   return expectHttpResponse(await handle(buildRequest({ target, headers }), CONNECTION));
 }
 
@@ -94,7 +95,7 @@ describe("painel servido pelo servidor do dashboard", () => {
       const response = await requestPanel("/", { uiDirectory: ui.unbuiltDirectory });
 
       expect(response.status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
-      expect(response.body).toContain(DASHBOARD_UI_MISSING_HINT);
+      expect(response.body).toContain("o painel não foi compilado");
     });
 
     it("responde 404 para um asset", async () => {

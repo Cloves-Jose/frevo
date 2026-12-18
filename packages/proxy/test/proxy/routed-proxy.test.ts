@@ -12,6 +12,7 @@ import { findUnusedPort, replyWith, startFakeBackend, type FakeBackend } from ".
 import { expectingHttpResponses } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
 import { rawResponse } from "../support/http-response.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { LogBook } from "../support/log-book.js";
 import { SHORT_TIMEOUTS } from "../support/proxy-settings.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
@@ -45,7 +46,7 @@ function addressAt(port: number): { host: string; port: number } {
 
 async function request(routes: RouteList, target: string): Promise<HttpResponse> {
   const health = new BackendHealth(listBackends(routes));
-  const settings = { health, inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger };
+  const settings = { health, inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger, locale: TEST_LOCALE };
   return expectingHttpResponses(createRoutedProxy(routes, settings))(buildRequest({ target }), BROWSER);
 }
 

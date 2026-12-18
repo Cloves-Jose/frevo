@@ -1,4 +1,4 @@
-import { DASHBOARD_PATH, SINCE_PARAM, type ExchangeEvent } from "@frevo/events";
+import { DASHBOARD_PATH, FALLBACK_LOCALE, SINCE_PARAM, type ExchangeEvent } from "@frevo/events";
 import { CACHE_DIRECTIVE, HEADER, LF, METHOD } from "../http/constants.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HttpResponse } from "../http/response.js";
@@ -7,7 +7,7 @@ import { EVENT_STREAM_CONTENT_TYPE } from "../http/server-sent-events.js";
 import { STATUS_CODE } from "../http/status.js";
 import { DEFAULT_SUBSCRIBER_BUFFER_BYTES, EventSubscription } from "./event-stream.js";
 import { buildSnapshot, type DashboardSources } from "./dashboard-sources.js";
-import { createDashboardUiRoutes, DASHBOARD_UI_DIRECTORY } from "./dashboard-ui.js";
+import { createDashboardUiRoutes, DASHBOARD_UI_DIRECTORY, type DashboardUiOptions } from "./dashboard-ui.js";
 import type { TrafficHub } from "./traffic-hub.js";
 
 const JSON_CONTENT_TYPE = "application/json; charset=utf-8";
@@ -16,24 +16,25 @@ const JSON_LINES_CONTENT_TYPE = "application/x-ndjson; charset=utf-8";
 const EXPORT_DISPOSITION = 'attachment; filename="frevo-traffic.jsonl"';
 const STREAM_POSITION_PATTERN = /^\d+$/;
 
-export interface DashboardRoutesOptions {
+// A pasta do build do painel é servida depois da API.
+export interface DashboardRoutesOptions extends DashboardUiOptions {
     subscriberBufferBytes: number;
-    // A pasta do build do painel, servida depois da API.
-    uiDirectory: string;
 }
 
 export const DEFAULT_DASHBOARD_ROUTES_OPTIONS: DashboardRoutesOptions = {
     subscriberBufferBytes: DEFAULT_SUBSCRIBER_BUFFER_BYTES,
     uiDirectory: DASHBOARD_UI_DIRECTORY,
+    locale: FALLBACK_LOCALE,
 };
 
 export function createDashboardRoutes(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): Router {
-    return createRouter([
+    const routes = [
         { method: METHOD.GET, path: DASHBOARD_PATH.SNAPSHOT, handle: () => serveSnapshot(sources) },
-        { method: METHOD.GET, path: DASHBOARD_PATH.EVENTS, handle: (request) => streamEvents(sources.traffic, { request, options }) },
+        { method: METHOD.GET, path: DASHBOARD_PATH.EVENTS, handle: (request: HttpRequest) => streamEvents(sources.traffic, { request, options }) },
         { method: METHOD.GET, path: DASHBOARD_PATH.TRAFFIC_EXPORT, handle: () => exportTraffic(sources.traffic) },
-        ...createDashboardUiRoutes(options.uiDirectory),
-    ]);
+        ...createDashboardUiRoutes(options),
+    ];
+    return createRouter(routes, options.locale);
 }
 
 function serveSnapshot(sources: DashboardSources): HttpResponse {

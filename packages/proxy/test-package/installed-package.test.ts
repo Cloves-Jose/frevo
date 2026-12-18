@@ -7,7 +7,7 @@ import { InstalledPackage } from "./installed-package.ts";
 
 const PACKAGE_VERSION = /^\d+\.\d+\.\d+/;
 const BACKEND_BODY = "resposta do backend";
-const READY = /Dashboard em http/;
+const READY = /Dashboard at http/;
 
 let installed: InstalledPackage;
 
@@ -40,8 +40,8 @@ describe("o comando frevo", () => {
     expect(installed.run(["--version"])).toMatch(PACKAGE_VERSION);
   });
 
-  it("mostra a ajuda", () => {
-    expect(installed.run(["--help"])).toContain("--target <endereço>");
+  it("mostra a ajuda no idioma pedido", () => {
+    expect(installed.run(["--help", "--lang", "es"])).toContain("--target <dirección>");
   });
 });
 
@@ -54,7 +54,7 @@ describe("o frevo instalado", () => {
     backend = http.createServer((_, response) => response.end(BACKEND_BODY));
     const backendPort = await listen(backend);
     [frevoPort, dashboardPort] = await findFreePorts();
-    const args = ["--target", `localhost:${backendPort}`, "--port", String(frevoPort), "--dashboard-port", String(dashboardPort)];
+    const args = ["--target", `localhost:${backendPort}`, "--port", String(frevoPort), "--dashboard-port", String(dashboardPort), "--lang", "en"];
     await waitUntilReady(installed.start(args));
   });
 

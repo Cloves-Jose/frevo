@@ -5,9 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { HttpResponse } from "../../src/http/response.js";
 import type { RouteHandler } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { isFileNotFound, serveFileInside, serveStaticFiles } from "../../src/static/static-files.js";
+import { findFileInside, serveStaticFiles } from "../../src/static/static-files.js";
 import { ALL_BYTE_VALUES } from "../support/bytes.js";
 import { buildRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { expectStreamedBody, readStreamedBody } from "../support/response-body.js";
 
 const MOUNT_PATH = "/static";
@@ -27,7 +28,7 @@ beforeAll(async () => {
   baseDirectory = await mkdtemp(path.join(os.tmpdir(), "frevo-static-"));
   const publicDirectory = path.join(baseDirectory, "public");
   await createFixtureTree(publicDirectory);
-  serve = serveStaticFiles({ rootDirectory: publicDirectory, mountPath: MOUNT_PATH });
+  serve = serveStaticFiles({ rootDirectory: publicDirectory, mountPath: MOUNT_PATH, locale: TEST_LOCALE });
 });
 
 afterAll(async () => {
@@ -88,10 +89,8 @@ describe("serveStaticFiles", () => {
       expect((await fetchFile(target)).status).toBe(STATUS_CODE.NOT_FOUND);
     });
 
-    it("responde 404 quando a própria pasta pública não existe", async () => {
-      const response = await serveFileInside(path.join(baseDirectory, "never-built"), ["index.html"]);
-
-      expect(isFileNotFound(response)).toBe(true);
+    it("não encontra nada quando a própria pasta pública não existe", async () => {
+      expect(await findFileInside(path.join(baseDirectory, "never-built"), ["index.html"])).toBeUndefined();
     });
   });
 

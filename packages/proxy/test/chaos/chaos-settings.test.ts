@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseChaos } from "../../src/chaos/chaos-settings.js";
+import { saying } from "../support/language.js";
 
 describe("parseChaos", () => {
   it.each([
@@ -43,6 +44,6 @@ describe("parseChaos", () => {
     { scenario: "um jitter sem latência", text: "jitter=50ms", message: "não pode ser maior que a latência" },
     { scenario: "uma latência acima do máximo", text: "latency=301s", message: "o máximo é 5m" },
   ])("recusa $scenario", ({ text, message }) => {
-    expect(parseChaos(text)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
+    expect(parseChaos(text)).toMatchObject({ ok: false, error: saying(message) });
   });
 });

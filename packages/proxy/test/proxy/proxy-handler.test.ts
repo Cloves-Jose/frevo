@@ -30,6 +30,7 @@ import {
 } from "../support/fake-backend.js";
 import { expectingHttpResponses, type HttpOnlyHandler } from "../support/handler-response.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { LogBook } from "../support/log-book.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
 import { expectComplete } from "../support/parse-result.js";
@@ -230,7 +231,7 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(availableIn(health)).toEqual([]);
@@ -240,7 +241,7 @@ describe("createProxyHandler e os prazos", () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook() });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);

@@ -1,8 +1,9 @@
 import { FAILED_HOP, FREVO_ERROR } from "@frevo/events";
 import type { RequestHandler } from "../http/handler.js";
-import { INTERNAL_ERROR_RESPONSE, type HandlerResponse, type HttpResponse } from "../http/response.js";
+import { buildInternalErrorResponse, type HandlerResponse, type HttpResponse } from "../http/response.js";
 import { describeError } from "../shared/logger.js";
 import { ExchangeTrace } from "./exchange-trace.js";
+import { TRAFFIC_MESSAGES } from "./messages.js";
 import { resolveRequestId, withRequestId, withRequestIdHeader } from "./request-id.js";
 import type { TrafficSettings } from "./traffic-settings.js";
 
@@ -33,8 +34,9 @@ async function respondSafely(respond: () => Promise<HandlerResponse>, failed: Fa
 }
 
 function logAndBuildInternalError(error: unknown, { requestId, settings }: FailedRequest): HttpResponse {
-    settings.logger.error("Falha ao atender a requisição", { requestId, ...describeError(error) });
-    const { origin } = settings;
-    const failure = { type: FREVO_ERROR.INTERNAL_ERROR, origin, hop: FAILED_HOP.FREVO, status: INTERNAL_ERROR_RESPONSE.status };
-    return { ...INTERNAL_ERROR_RESPONSE, report: { origin, error: failure } };
+    settings.logger.error(TRAFFIC_MESSAGES.requestFailed, { requestId, ...describeError(error) });
+    const { origin, locale } = settings;
+    const response = buildInternalErrorResponse(locale);
+    const failure = { type: FREVO_ERROR.INTERNAL_ERROR, origin, hop: FAILED_HOP.FREVO, status: response.status };
+    return { ...response, report: { origin, error: failure } };
 }

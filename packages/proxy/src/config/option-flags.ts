@@ -14,6 +14,7 @@ export const OPTION_FLAGS = {
     dashboardHost: "dashboard-host",
     logFormat: "log-format",
     logLevel: "log-level",
+    lang: "lang",
 } as const satisfies Partial<Record<OptionName, string>>;
 
 // As que só a linha de comando tem: dizem onde ler as outras.

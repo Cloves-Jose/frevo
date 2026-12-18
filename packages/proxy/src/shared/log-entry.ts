@@ -1,3 +1,6 @@
+import type { Locale } from "@frevo/events";
+import type { LocalizedText } from "./localized-text.js";
+import { SHARED_MESSAGES } from "./messages.js";
 import { fail, succeed, type Result } from "./result.js";
 
 export const LOG_LEVEL = {
@@ -14,14 +17,16 @@ const SEVERITY: Readonly<Record<LogLevel, number>> = { debug: 0, info: 1, warn: 
 const LEVEL_NAMES: readonly string[] = Object.values(LOG_LEVEL);
 
 // Os dados de uma linha, para quem a lê com uma ferramenta: o requestId que a correlaciona, o status, a duração.
+// Um valor pode vir em todos os idiomas, como a mensagem; a linha escrita leva só o escolhido.
 export type LogValue = string | number;
-export type LogFields = Readonly<Record<string, LogValue | undefined>>;
+export type LogFields = Readonly<Record<string, LogValue | LocalizedText | undefined>>;
+export type WrittenFields = Readonly<Record<string, LogValue | undefined>>;
 
 export interface LogEntry {
     time: Date;
     level: LogLevel;
     message: string;
-    fields: LogFields;
+    fields: WrittenFields;
 }
 
 // As duas saídas de um processo: a padrão e a de erros.
@@ -46,8 +51,12 @@ export function isWarningOrWorse(level: LogLevel): boolean {
     return isAtLeast(level, LOG_LEVEL.WARN);
 }
 
-export function parseLogLevel(text: string): Result<LogLevel, string> {
-    return isLogLevel(text) ? succeed(text) : fail(`Nível de log desconhecido: "${text}". Use ${LEVEL_NAMES.join(", ")}`);
+export function translateFields(fields: LogFields, locale: Locale): WrittenFields {
+    return Object.fromEntries(Object.entries(fields).map(([name, value]) => [name, typeof value === "object" ? value[locale] : value]));
+}
+
+export function parseLogLevel(text: string): Result<LogLevel, LocalizedText> {
+    return isLogLevel(text) ? succeed(text) : fail(SHARED_MESSAGES.unknownLogLevel(text, LEVEL_NAMES));
 }
 
 function isLogLevel(text: string): text is LogLevel {

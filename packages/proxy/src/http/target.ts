@@ -1,5 +1,7 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import { NOT_FOUND_INDEX } from "./constants.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { decodeForMessage } from "./received-text.js";
 
 const PATH_SEPARATOR = "/";
@@ -20,15 +22,15 @@ interface SplitTarget {
 }
 
 // RFC 9112 §3.2.1: na forma de origem, o alvo é um caminho absoluto seguido, opcionalmente, de "?" e da query.
-export function parseTarget(target: string): Result<RequestTarget, string> {
+export function parseTarget(target: string): Result<RequestTarget, LocalizedText> {
     if (!target.startsWith(PATH_SEPARATOR)) {
-        return fail(`Alvo fora da forma de origem: "${decodeForMessage(target)}"`);
+        return fail(HTTP_MESSAGES.targetOutsideOriginForm(decodeForMessage(target)));
     }
 
     const { path, query } = splitAtQuery(target);
     const pathSegments = decodeSegments(splitPathSegments(path));
     if (!pathSegments.ok) {
-        return fail(`Codificação percentual inválida no caminho: "${decodeForMessage(path)}"`);
+        return fail(HTTP_MESSAGES.invalidPercentEncoding(decodeForMessage(path)));
     }
 
     return succeed({ pathSegments: pathSegments.value, query: new URLSearchParams(query) });

@@ -2,6 +2,7 @@ import { succeed, type Result } from "../shared/result.js";
 import { CRLF, HEADER, HTTP_VERSION, SUPPORTED_METHODS } from "./constants.js";
 import { combineFields, isToken, parseHeaderLines, type HeaderField } from "./fields.js";
 import { readMessageHead } from "./message-head.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { failWith, type PartResult, type ProtocolError } from "./parse-result.js";
 import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
@@ -54,7 +55,7 @@ function parseHead(headText: string): Result<RequestHead, ProtocolError> {
 function parseRequestLine(line: string): Result<RequestLine, ProtocolError> {
     const parts = line.split(REQUEST_LINE_SEPARATOR);
     if (!isWellFormedRequestLine(parts)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Request line malformatada: "${decodeForMessage(line)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.malformedRequestLine(decodeForMessage(line)));
     }
 
     const [method, target, version] = parts;
@@ -69,19 +70,19 @@ function isWellFormedRequestLine(parts: string[]): parts is [string, string, str
 function validateRequestLine(requestLine: RequestLine): Result<RequestLine, ProtocolError> {
     const { method, version } = requestLine;
     if (!isToken(method)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Método inválido: "${decodeForMessage(method)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.invalidMethod(decodeForMessage(method)));
     }
 
     const majorVersion = HTTP_VERSION_PATTERN.exec(version)?.groups?.major;
     if (majorVersion === undefined) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Versão HTTP inválida: "${decodeForMessage(version)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.invalidVersion(decodeForMessage(version)));
     }
     // RFC 9110 §2.5: só a versão maior muda a sintaxe da mensagem, então HTTP/1.0 e HTTP/1.1 usam o mesmo parser.
     if (majorVersion !== SUPPORTED_MAJOR_VERSION) {
-        return failWith(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, `Versão HTTP não suportada: "${version}"`);
+        return failWith(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED, HTTP_MESSAGES.unsupportedVersion(version));
     }
     if (!ACCEPTED_METHODS.has(method)) {
-        return failWith(STATUS_CODE.NOT_IMPLEMENTED, `Método não implementado: "${method}"`);
+        return failWith(STATUS_CODE.NOT_IMPLEMENTED, HTTP_MESSAGES.unsupportedMethod(method));
     }
 
     return succeed(requestLine);
@@ -94,7 +95,7 @@ function parseHeaders(lines: string[]): Result<Map<string, string>, ProtocolErro
     }
     // RFC 9112 §3.2: dois Host tornam ambíguo a qual site a requisição se destina.
     if (hasRepeatedHost(fields.value)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, "Cabeçalho Host repetido");
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.repeatedHost);
     }
 
     return succeed(combineFields(fields.value));
@@ -106,7 +107,7 @@ function hasRepeatedHost(fields: HeaderField[]): boolean {
 
 function requireHost(head: RequestHead): Result<RequestHead, ProtocolError> {
     if (isMissingRequiredHost(head)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, "Cabeçalho Host ausente, obrigatório a partir do HTTP/1.1");
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.missingHost);
     }
 
     return succeed(head);

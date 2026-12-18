@@ -1,3 +1,4 @@
+import { FALLBACK_LOCALE, type Locale } from "@frevo/events";
 import type net from "node:net";
 import { HEADER, LF } from "../http/constants.js";
 import type { RequestHandler } from "../http/handler.js";
@@ -9,7 +10,8 @@ import { createHttpServer, type HttpServer } from "../server.js";
 import { DEFAULT_LOGGER, type Logger } from "../shared/logger.js";
 import { createDashboardRoutes, DEFAULT_DASHBOARD_ROUTES_OPTIONS } from "./dashboard-routes.js";
 import { sampleMetrics, type DashboardSources } from "./dashboard-sources.js";
-import { DASHBOARD_UI_DIRECTORY, DASHBOARD_UI_MISSING_HINT, isDashboardUiBuilt } from "./dashboard-ui.js";
+import { DASHBOARD_UI_DIRECTORY, isDashboardUiBuilt } from "./dashboard-ui.js";
+import { DASHBOARD_MESSAGES } from "./messages.js";
 
 export interface DashboardSettings {
     port: number;
@@ -20,6 +22,8 @@ export interface DashboardSettings {
     // A pasta do build do painel; sem ele, só a API responde.
     uiDirectory: string;
     logger: Logger;
+    // O das respostas de erro desta porta; o do painel é o do navegador de quem o abre.
+    locale: Locale;
 }
 
 // Só a própria máquina: os eventos levam os cabeçalhos como chegaram, inclusive Authorization e Cookie.
@@ -34,20 +38,21 @@ export const DEFAULT_DASHBOARD_SETTINGS: DashboardSettings = {
     metricsIntervalMs: 1_000,
     uiDirectory: DASHBOARD_UI_DIRECTORY,
     logger: DEFAULT_LOGGER,
+    locale: FALLBACK_LOCALE,
 };
 // O nome pedido no Host, com a porta opcional. RFC 3986 §3.2.2: o nome não diferencia maiúsculas de minúsculas.
 const LOCAL_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
-const MISSING_HOST = "(nenhum)";
+const MISSING_HOST = "-";
 
 export function createDashboardHandler(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): RequestHandler {
-    return acceptOnlyLocalHosts(createDashboardRoutes(sources, options));
+    return acceptOnlyLocalHosts(createDashboardRoutes(sources, options), options.locale);
 }
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
 export function startDashboard(sources: DashboardSources, settings = DEFAULT_DASHBOARD_SETTINGS): HttpServer {
-    const { port, host, uiDirectory, logger } = settings;
-    const server = createHttpServer(createDashboardHandler(sources, { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory }), { logger });
-    server.on("error", (error) => logger.warn(`O dashboard não subiu na porta ${port} (${error.message}); o frevo continua sem ele`, { port }));
+    const { port, host, uiDirectory, logger, locale } = settings;
+    const server = createHttpServer(createDashboardHandler(sources, { ...DEFAULT_DASHBOARD_ROUTES_OPTIONS, uiDirectory, locale }), { logger, locale });
+    server.on("error", (error) => logger.warn(DASHBOARD_MESSAGES.portUnavailable(port, error.message), { port }));
     server.on("listening", () => feedStream(sources, { server, metricsIntervalMs: settings.metricsIntervalMs }));
     server.on("listening", () => warnAboutExposure(settings));
     server.listen(port, host, () => announceDashboard(server, settings));
@@ -58,10 +63,8 @@ export function startDashboard(sources: DashboardSources, settings = DEFAULT_DAS
 // que abriu, e não a configurada: com a porta 0, o sistema escolhe uma livre.
 function announceDashboard(server: net.Server, { uiDirectory, logger }: DashboardSettings): void {
     const { port } = server.address() as net.AddressInfo;
-    if (isDashboardUiBuilt(uiDirectory)) {
-        return logger.info(`Dashboard em http://localhost:${port}`, { port });
-    }
-    logger.info(`API do dashboard em http://localhost:${port}, sem o painel: ${DASHBOARD_UI_MISSING_HINT}`, { port });
+    const url = `http://localhost:${port}`;
+    logger.info(isDashboardUiBuilt(uiDirectory) ? DASHBOARD_MESSAGES.listening(url) : DASHBOARD_MESSAGES.listeningWithoutUi(url), { port });
 }
 
 // O painel não sabe quem alcança a porta: num contêiner, isso depende de como ela foi publicada.
@@ -69,10 +72,7 @@ function warnAboutExposure({ host, port, logger }: DashboardSettings): void {
     if (LOOPBACK_PATTERN.test(host)) {
         return;
     }
-    logger.warn(
-        `O painel escuta em ${host} e mostra cabeçalhos com credenciais. Num contêiner, publique a porta só na sua máquina: -p ${LOOPBACK_ADDRESS}:${port}:${port}`,
-        { host, port },
-    );
+    logger.warn(DASHBOARD_MESSAGES.exposed(host, `${LOOPBACK_ADDRESS}:${port}:${port}`), { host, port });
 }
 
 interface StreamFeed {
@@ -90,18 +90,15 @@ function feedStream(sources: DashboardSources, { server, metricsIntervalMs }: St
 
 // Ouvir só no endereço local não basta: num ataque de DNS rebinding, uma página de outro site faz o navegador chamar
 // 127.0.0.1 com o nome do site no Host, e lê a resposta como se fosse dela. Recusar outros nomes no Host impede isso.
-function acceptOnlyLocalHosts(handle: RequestHandler): RequestHandler {
-    return async (request, connection) => (isLocalHost(request) ? handle(request, connection) : buildForbidden(request));
+function acceptOnlyLocalHosts(handle: RequestHandler, locale: Locale): RequestHandler {
+    return async (request, connection) => (isLocalHost(request) ? handle(request, connection) : buildForbidden(request, locale));
 }
 
 function isLocalHost(request: HttpRequest): boolean {
     return LOCAL_HOST_PATTERN.test(request.headers.get(HEADER.HOST) ?? "");
 }
 
-function buildForbidden(request: HttpRequest): HttpResponse {
+function buildForbidden(request: HttpRequest, locale: Locale): HttpResponse {
     const host = decodeForMessage(request.headers.get(HEADER.HOST) ?? MISSING_HOST);
-    return {
-        status: STATUS_CODE.FORBIDDEN,
-        body: `O dashboard só atende pelo endereço local (localhost ou ${LOOPBACK_ADDRESS}); Host recebido: ${host}${LF}`,
-    };
+    return { status: STATUS_CODE.FORBIDDEN, body: DASHBOARD_MESSAGES.foreignHost(LOOPBACK_ADDRESS, host)[locale] + LF };
 }

@@ -11,12 +11,11 @@ In this guide, `frevo` is the installed command. Without installing it, use `npx
 - [Finding out where an error came from](#finding-out-where-an-error-came-from)
 - [The dashboard](#the-dashboard)
 - [The log](#the-log)
+- [The language](#the-language)
 - [The configuration file](#the-configuration-file)
 - [Docker](#docker)
 - [Streams and WebSocket](#streams-and-websocket)
 - [What it does not do](#what-it-does-not-do)
-
-The dashboard is in English, Spanish and Brazilian Portuguese. The `--help` text and the messages in the terminal and in the error responses are in Brazilian Portuguese only. The error types (`connection_refused`, `http_response_timeout`) are the standard names from RFC 9209.
 
 ## Forwarding to a backend
 
@@ -139,9 +138,9 @@ curl -O http://127.0.0.1:8081/api/traffic.jsonl     # the last exchanges, one pe
 One line per request, with the `X-Request-Id`, and the explanation of each proxy error right before it:
 
 ```
-14:03:12.481 INFO  GET /api/users → 200 em 12 ms, 4213 B, por localhost:3000  req=3f2a9c1e-…
-14:03:13.020 WARN  Resposta 429 do proxy: O frevo recusou a requisição antes de encaminhá-la: …  req=8b10e4d2-…
-14:03:13.020 WARN  GET /pedido → 429 http_request_denied (frevo) em 0 ms, 132 B  req=8b10e4d2-…
+14:03:12.481 INFO  GET /api/users → 200 in 12 ms, 4213 B, from localhost:3000  req=3f2a9c1e-…
+14:03:13.020 WARN  429 response from the proxy: frevo refused the request before forwarding it: …  req=8b10e4d2-…
+14:03:13.020 WARN  GET /order → 429 http_request_denied (frevo) in 0 ms, 132 B  req=8b10e4d2-…
 ```
 
 For a tool (`jq`, Loki, Datadog), `--log-format json` writes one object per line:
@@ -151,6 +150,16 @@ frevo --target localhost:3000 --log-format json | jq 'select(.status >= 500)'
 ```
 
 `--log-level debug` adds the details of each connection; `warn` keeps only warnings and errors. The log has no headers and no bodies.
+
+## The language
+
+frevo speaks English (`en`), Spanish (`es`) and Brazilian Portuguese (`pt-BR`), and English for any other language.
+
+- **The terminal and the error responses** follow your system's language. `--lang es`, or `lang: "es"` in the configuration file, picks another one.
+- **The dashboard** follows your browser's language, with a button to change it. `--lang` does not affect it.
+- **In a container**, with no language configured, frevo writes in English.
+
+What other tools read is the same in every language: headers, the fields of the JSON log (only the text of `msg`, `error` and `stack` changes) and the error types, such as `connection_refused`, which are the standard names from RFC 9209.
 
 ## The configuration file
 
@@ -183,6 +192,7 @@ export default {
 | `port`, `dashboardPort` | `--port`, `--dashboard-port` | `9000` |
 | `dashboardHost` | `--dashboard-host` | `"0.0.0.0"` |
 | `logFormat`, `logLevel` | `--log-format`, `--log-level` | `"json"`, `"debug"` |
+| `lang` | `--lang` | `"en"` |
 | `profiles` | `--profile` picks one | `{ unstable: { … } }` |
 
 - A profile only changes what it declares. On conflict, the command line wins, then the profile, then the general options.

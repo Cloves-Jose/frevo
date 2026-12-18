@@ -1,3 +1,4 @@
+import { FREVO_MESSAGES } from "./messages.js";
 import type { HttpServer } from "./server.js";
 import type { Logger } from "./shared/logger.js";
 
@@ -40,7 +41,7 @@ export function shutDownOnSignals(settings: ShutdownSettings, target: ShutdownPr
 // O dashboard por último, para o painel ver as trocas que ainda terminam, e sem prazo: o stream de eventos dele nunca
 // acaba sozinho, e esperar por ele atrasaria todo encerramento com o painel aberto.
 async function shutDown({ server, dashboard, deadlineMs, logger }: ShutdownSettings): Promise<void> {
-    logger.info(`Encerrando: as requisições em andamento têm ${deadlineMs} ms para terminar (Ctrl+C de novo encerra na hora)`, { deadlineMs });
+    logger.info(FREVO_MESSAGES.shuttingDown(deadlineMs), { deadlineMs });
     const cutCount = await server.shutDown(deadlineMs);
     await dashboard.shutDown(NO_DEADLINE_MS);
     logEnd(cutCount, logger);
@@ -48,7 +49,7 @@ async function shutDown({ server, dashboard, deadlineMs, logger }: ShutdownSetti
 
 function logEnd(cutCount: number, logger: Logger): void {
     if (cutCount === 0) {
-        return logger.info("Encerrado, sem interromper nenhuma requisição");
+        return logger.info(FREVO_MESSAGES.shutDownCleanly);
     }
-    logger.warn(`Encerrado no fim do prazo, cortando as conexões ainda abertas: ${cutCount}`, { cutConnections: cutCount });
+    logger.warn(FREVO_MESSAGES.shutDownByCutting(cutCount), { cutConnections: cutCount });
 }

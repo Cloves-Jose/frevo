@@ -1,7 +1,9 @@
 import { Readable } from "node:stream";
 import type { OpenEndedBody } from "../http/response.js";
 import { serializeServerSentEvent } from "../http/server-sent-events.js";
+import { LocalizedError } from "../shared/localized-text.js";
 import { optionalField } from "../shared/optional-field.js";
+import { DASHBOARD_MESSAGES } from "./messages.js";
 import type { StreamMessage, TrafficHub, Unsubscribe } from "./traffic-hub.js";
 
 const MEBIBYTE = 1024 * 1024;
@@ -48,7 +50,7 @@ export class EventSubscription implements OpenEndedBody {
 
     private disconnectSlowReader(stream: Readable): void {
         this.discard();
-        stream.destroy(new Error("O painel não leu os eventos no ritmo em que chegavam; ele reconecta pelo Last-Event-ID"));
+        stream.destroy(new LocalizedError(DASHBOARD_MESSAGES.slowReader));
     }
 }
 

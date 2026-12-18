@@ -21,6 +21,8 @@ npx frevo-proxy --target localhost:3000
 
 Sem arquivo de configuração e sem dependências. O `--help` explica todas as opções.
 
+O frevo fala português, inglês e espanhol: o painel segue o navegador, e o terminal e as respostas de erro seguem o sistema. O `--lang en` escolhe outro idioma para os dois últimos.
+
 ## Instalação
 
 O `npx` dispensa a instalação. Para manter o frevo no seu projeto e ter os tipos do `frevo.config.ts`:

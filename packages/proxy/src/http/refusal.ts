@@ -1,3 +1,4 @@
+import type { Locale } from "@frevo/events";
 import { LF } from "./constants.js";
 import type { ConnectionInfo } from "./handler.js";
 import type { ProtocolError } from "./parse-result.js";
@@ -21,5 +22,7 @@ export type RefusalResponse = HttpResponse & { body: InMemoryBody };
 // modo proxy) e o que registrar. A conexão não sabe se está na frente de um backend, nem que há um painel.
 export type RefusalHandler = (refusal: Refusal) => RefusalResponse;
 
-// O padrão: o status e a explicação do parser, e nada mais.
-export const RESPOND_TO_REFUSAL: RefusalHandler = ({ error }) => ({ status: error.status, body: error.message + LF });
+// O padrão: o status e a explicação do parser, no idioma escolhido na partida, e nada mais.
+export function respondToRefusalsIn(locale: Locale): RefusalHandler {
+    return ({ error }) => ({ status: error.status, body: error.message[locale] + LF });
+}

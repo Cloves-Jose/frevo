@@ -2,6 +2,7 @@ import { fail, succeed, type Result } from "../shared/result.js";
 import { CRLF, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
 import { describeBodyTooLarge, MAX_BODY_BYTES, MAX_HEAD_BYTES } from "./limits.js";
 import type { BodyDecoder, DecodedPiece } from "./message-body.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import {
     completePart,
     failWith,
@@ -36,12 +37,12 @@ export const NO_BODY_LIMIT = Number.POSITIVE_INFINITY;
 
 const MISSING_DATA_TERMINATOR: ProtocolError = {
     status: STATUS_CODE.BAD_REQUEST,
-    message: "Os dados do chunk não terminam com CRLF no tamanho anunciado",
+    message: HTTP_MESSAGES.missingChunkTerminator,
 };
 
 const FRAMING_TOO_LONG: ProtocolError = {
     status: STATUS_CODE.BAD_REQUEST,
-    message: `A linha de tamanho ou os trailers do chunk passam de ${MAX_FRAMING_BYTES} bytes sem terminar`,
+    message: HTTP_MESSAGES.chunkFramingTooLong(MAX_FRAMING_BYTES),
 };
 
 // Um passo da leitura: completo, com os dados que trouxe (vazio para a moldura), à espera de bytes ou inválido.
@@ -214,7 +215,7 @@ export class ChunkedDecoder implements BodyDecoder {
 function parseChunkSize(line: string): Result<number, ProtocolError> {
     const sizeText = SIZE_LINE_PATTERN.exec(line)?.groups?.size;
     if (sizeText === undefined) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Linha de tamanho de chunk inválida: "${decodeForMessage(line)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.invalidChunkSize(decodeForMessage(line)));
     }
 
     return succeed(Number.parseInt(sizeText, HEXADECIMAL_RADIX));

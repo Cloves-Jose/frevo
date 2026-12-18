@@ -1,4 +1,6 @@
+import type { LocalizedText } from "./localized-text.js";
 import { LOG_STREAM, isWarningOrWorse, type LogEntry, type LogFormat, type LogLevel, type LogStream } from "./log-entry.js";
+import { SHARED_MESSAGES } from "./messages.js";
 import { fail, succeed, type Result } from "./result.js";
 
 export const LOG_FORMAT_NAME = {
@@ -38,8 +40,8 @@ export function findLogFormat(name: LogFormatName): LogFormat {
     return LOG_FORMATS[name];
 }
 
-export function parseLogFormat(text: string): Result<LogFormatName, string> {
-    return isLogFormatName(text) ? succeed(text) : fail(`Formato de log desconhecido: "${text}". Use ${FORMAT_NAMES.join(" ou ")}`);
+export function parseLogFormat(text: string): Result<LogFormatName, LocalizedText> {
+    return isLogFormatName(text) ? succeed(text) : fail(SHARED_MESSAGES.unknownLogFormat(text, FORMAT_NAMES));
 }
 
 function isLogFormatName(text: string): text is LogFormatName {

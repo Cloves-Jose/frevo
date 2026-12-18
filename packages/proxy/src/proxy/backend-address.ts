@@ -1,5 +1,7 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import type { NonEmptyArray } from "../shared/non-empty-array.js";
 import { fail, succeed, type Result } from "../shared/result.js";
+import { PROXY_MESSAGES } from "./messages.js";
 
 const PORT_ONLY_PATTERN = /^\d+$/;
 const SCHEME_SEPARATOR = "://";
@@ -20,17 +22,17 @@ export interface BackendAddress {
 export type BackendList = NonEmptyArray<BackendAddress>;
 
 // Zero configuração: "3000", "localhost:3000" e "http://localhost:3000" apontam para o mesmo backend.
-export function parseBackendAddress(text: string): Result<BackendAddress, string> {
+export function parseBackendAddress(text: string): Result<BackendAddress, LocalizedText> {
     const url = URL.parse(withScheme(text.trim()));
     if (url === null) {
-        return fail(`Endereço do backend inválido: "${text}". Use, por exemplo, localhost:3000`);
+        return fail(PROXY_MESSAGES.invalidBackendAddress(text));
     }
     if (url.protocol !== HTTP_PROTOCOL) {
-        return fail(`Só backends HTTP são suportados por enquanto: "${text}"`);
+        return fail(PROXY_MESSAGES.unsupportedScheme(text));
     }
     // Reescrita de caminho é outro recurso: aqui um caminho seria ignorado em silêncio.
     if (!isBareOrigin(url)) {
-        return fail(`Informe só o host e a porta do backend, sem caminho: "${text}"`);
+        return fail(PROXY_MESSAGES.backendWithPath(text));
     }
 
     return succeed({ host: url.hostname, port: url.port === NO_PART ? DEFAULT_HTTP_PORT : Number(url.port) });

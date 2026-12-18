@@ -1,5 +1,6 @@
 import { combineResults, succeed, type Result } from "../shared/result.js";
 import { FIELD_NAME_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { failWith, type ProtocolError } from "./parse-result.js";
 import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
@@ -48,13 +49,13 @@ export function groupFields(fields: HeaderField[]): Map<string, string[]> {
 function parseHeaderLine(line: string): Result<HeaderField, ProtocolError> {
     const separatorIndex = line.indexOf(FIELD_NAME_TERMINATOR);
     if (separatorIndex === NOT_FOUND_INDEX) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Cabeçalho sem "${FIELD_NAME_TERMINATOR}": "${decodeForMessage(line)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.headerWithoutColon(decodeForMessage(line)));
     }
 
     const name = line.slice(0, separatorIndex);
     // RFC 9112 §5.1: espaço entre o nome e ":" deve ser rejeitado, pois abre brecha para request smuggling.
     if (!isToken(name)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, `Nome de cabeçalho inválido: "${decodeForMessage(name)}"`);
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.invalidHeaderName(decodeForMessage(name)));
     }
 
     const value = line.slice(separatorIndex + FIELD_NAME_TERMINATOR.length).trim();

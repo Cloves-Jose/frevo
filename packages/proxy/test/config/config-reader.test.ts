@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readConfig } from "../../src/config/config-reader.js";
+import { saying } from "../support/language.js";
 
 describe("readConfig", () => {
   it("aceita os números como texto, e ignora a opção com undefined", () => {
@@ -45,6 +46,6 @@ describe("readConfig", () => {
     { scenario: "um erro num perfil que ninguém escolheu", content: { profiles: { lento: { chaos: "x" } } }, message: 'perfil "lento": chaos: ' },
     { scenario: "um corpo acima do máximo", content: { maxBody: "51mb" }, message: "O máximo é 50mb" },
   ])("recusa $scenario", ({ content, message }) => {
-    expect(readConfig(content)).toEqual({ ok: false, error: expect.stringContaining(message) });
+    expect(readConfig(content)).toEqual({ ok: false, error: saying(message) });
   });
 });

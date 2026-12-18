@@ -1,7 +1,9 @@
+import type { Locale } from "@frevo/events";
 import fs from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { HEADER, LF } from "../http/constants.js";
+import { HTTP_MESSAGES } from "../http/messages.js";
 import type { HttpResponse } from "../http/response.js";
 import type { RouteHandler } from "../http/routing.js";
 import { STATUS_CODE } from "../http/status.js";
@@ -27,33 +29,28 @@ type PathRefusal = (typeof PATH_REFUSAL)[keyof typeof PATH_REFUSAL];
 export interface StaticFilesOptions {
     rootDirectory: string;
     mountPath: string;
+    locale: Locale;
+}
+
+export function serveStaticFiles({ rootDirectory, mountPath, locale }: StaticFilesOptions): RouteHandler {
+    const mountDepth = splitPathSegments(mountPath).length;
+    return async (request) => (await findFileInside(rootDirectory, request.pathSegments.slice(mountDepth))) ?? buildFileNotFound(locale);
 }
 
 // Qualquer recusa vira o mesmo 404: dizer "existe, mas fora da pasta" ajudaria quem procura por brechas.
-const FILE_NOT_FOUND: HttpResponse = { status: STATUS_CODE.NOT_FOUND, body: "Arquivo não encontrado" + LF };
-
-export function serveStaticFiles(options: StaticFilesOptions): RouteHandler {
-    const mountDepth = splitPathSegments(options.mountPath).length;
-    return (request) => serveFileInside(options.rootDirectory, request.pathSegments.slice(mountDepth));
+export function buildFileNotFound(locale: Locale): HttpResponse {
+    return { status: STATUS_CODE.NOT_FOUND, body: HTTP_MESSAGES.fileNotFound[locale] + LF };
 }
 
-export function isFileNotFound(response: HttpResponse): boolean {
-    return response === FILE_NOT_FOUND;
-}
-
-// O arquivo apontado pelos segmentos, relativos à pasta raiz, ou o 404 se ele não existir ou estiver fora dela.
-export async function serveFileInside(rootDirectory: string, segments: readonly string[]): Promise<HttpResponse> {
+// O arquivo apontado pelos segmentos, relativos à pasta raiz; ausente se ele não existir ou estiver fora dela.
+export async function findFileInside(rootDirectory: string, segments: readonly string[]): Promise<HttpResponse | undefined> {
     const filePath = await resolveInsideRoot(rootDirectory, segments);
     if (!filePath.ok) {
-        return FILE_NOT_FOUND;
+        return undefined;
     }
 
     const fileStats = await stat(filePath.value);
-    if (!fileStats.isFile()) {
-        return FILE_NOT_FOUND;
-    }
-
-    return buildFileResponse(filePath.value, fileStats.size);
+    return fileStats.isFile() ? buildFileResponse(filePath.value, fileStats.size) : undefined;
 }
 
 // Path traversal: segmentos como ".." ou "a\b" podem apontar para fora da pasta pública. Em vez de prever

@@ -1,4 +1,6 @@
+import type { Locale } from "@frevo/events";
 import { HEADER, LF, METHOD } from "./constants.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { decodeForMessage } from "./received-text.js";
 import type { HttpRequest } from "./request.js";
 import type { HttpResponse } from "./response.js";
@@ -33,24 +35,24 @@ interface RouteMatch {
 }
 
 // As rotas são testadas na ordem em que foram declaradas: quando duas casam com o mesmo caminho, vence a primeira.
-export function createRouter(routes: readonly Route[]): Router {
+export function createRouter(routes: readonly Route[], locale: Locale): Router {
     const compiledRoutes = routes.map(compileRoute);
-    return async (request) => dispatch(compiledRoutes, request);
+    return async (request) => dispatch(compiledRoutes, request, locale);
 }
 
 function compileRoute(route: Route): CompiledRoute {
     return { ...route, patternSegments: splitPathSegments(route.path) };
 }
 
-function dispatch(routes: CompiledRoute[], request: HttpRequest): HttpResponse | Promise<HttpResponse> {
+function dispatch(routes: CompiledRoute[], request: HttpRequest, locale: Locale): HttpResponse | Promise<HttpResponse> {
     const matches = findMatches(routes, request.pathSegments);
     if (matches.length === NO_MATCHES) {
-        return buildNotFound(request);
+        return buildNotFound(request, locale);
     }
 
     const match = matches.find(({ route }) => acceptsMethod(route, request.method));
     if (match === undefined) {
-        return buildMethodNotAllowed(request, matches);
+        return buildMethodNotAllowed(request, listAllowedMethods(matches), locale);
     }
 
     return match.route.handle(request, match.params);
@@ -114,18 +116,17 @@ function listAcceptedMethods(route: Route): string[] {
     return route.method === METHOD.GET ? [METHOD.GET, METHOD.HEAD] : [route.method];
 }
 
-function buildNotFound(request: HttpRequest): HttpResponse {
-    return { status: STATUS_CODE.NOT_FOUND, body: `Rota não encontrada: ${decodeForMessage(request.target)}${LF}` };
+function buildNotFound(request: HttpRequest, locale: Locale): HttpResponse {
+    return { status: STATUS_CODE.NOT_FOUND, body: HTTP_MESSAGES.routeNotFound(decodeForMessage(request.target))[locale] + LF };
 }
 
 // RFC 9110 §15.5.6: o 405 precisa informar no Allow quais métodos o recurso aceita.
-function buildMethodNotAllowed(request: HttpRequest, matches: RouteMatch[]): HttpResponse {
-    const allowedMethods = new Set(matches.flatMap(({ route }) => listAcceptedMethods(route)));
-    const allow = [...allowedMethods].join(ALLOW_SEPARATOR);
+function buildMethodNotAllowed(request: HttpRequest, allow: string, locale: Locale): HttpResponse {
+    const explanation = HTTP_MESSAGES.methodNotAllowed({ method: request.method, target: decodeForMessage(request.target), allow });
+    return { status: STATUS_CODE.METHOD_NOT_ALLOWED, body: explanation[locale] + LF, headers: new Map([[HEADER.ALLOW, allow]]) };
+}
 
-    return {
-        status: STATUS_CODE.METHOD_NOT_ALLOWED,
-        body: `Método ${request.method} não permitido em ${decodeForMessage(request.target)}; use: ${allow}${LF}`,
-        headers: new Map([[HEADER.ALLOW, allow]]),
-    };
+function listAllowedMethods(matches: RouteMatch[]): string {
+    const methods = new Set(matches.flatMap(({ route }) => listAcceptedMethods(route)));
+    return [...methods].join(ALLOW_SEPARATOR);
 }

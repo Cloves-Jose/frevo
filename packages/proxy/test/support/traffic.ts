@@ -1,6 +1,7 @@
 import { EXCHANGE_PHASE, RESPONSE_ORIGIN, type ExchangeEvent, type ExchangePhase, type ResponseOrigin } from "@frevo/events";
 import { createExchangeIds, type TrafficRecorder, type TrafficSettings } from "../../src/traffic/traffic-settings.js";
 import type { Logger } from "../../src/shared/logger.js";
+import { TEST_LOCALE } from "./language.js";
 import { LogBook } from "./log-book.js";
 import { ManualClock } from "./manual-clock.js";
 
@@ -45,5 +46,5 @@ export interface RecordingOptions {
 
 export function settingsRecordingTo(log: TrafficRecorder, options: RecordingOptions = {}): TrafficSettings {
   const { origin = RESPONSE_ORIGIN.APPLICATION, clock = new ManualClock(), logger = new LogBook() } = options;
-  return { recorder: log, logger, nextId: createExchangeIds(), origin, clock: clock.read, wallClock: () => STARTED_AT };
+  return { recorder: log, logger, locale: TEST_LOCALE, nextId: createExchangeIds(), origin, clock: clock.read, wallClock: () => STARTED_AT };
 }

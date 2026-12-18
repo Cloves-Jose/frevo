@@ -6,6 +6,7 @@ import type { HttpResponse } from "../../src/http/response.js";
 import { ResponseWriter, type WriteOptions } from "../../src/http/response-writer.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { ALL_BYTE_VALUES } from "../support/bytes.js";
+import { failingWith } from "../support/language.js";
 
 const KEEP_ALIVE_WITH_BODY: WriteOptions = { keepAlive: true, includeBody: true, acceptsChunked: true };
 // Bem menor que um pedaço do corpo: qualquer escrita já enche a fila e faz write() devolver false.
@@ -150,8 +151,8 @@ describe("ResponseWriter", () => {
     it("falha quando o stream entrega menos bytes que o Content-Length anunciado", async () => {
       const body = { length: 10, open: () => Readable.from([Buffer.from("12345")]) };
 
-      await expect(new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY)).rejects.toThrow(
-        "anunciou 10",
+      await expect(new ResponseWriter(openGate()).writeResponse({ status: STATUS_CODE.OK, body }, KEEP_ALIVE_WITH_BODY)).rejects.toMatchObject(
+        failingWith("anunciou 10"),
       );
     });
 
@@ -173,7 +174,7 @@ describe("ResponseWriter", () => {
       await spinEventLoop();
       socket.destroy();
 
-      await expect(writing).rejects.toThrow("A conexão foi fechada antes de o corpo terminar de ser enviado");
+      await expect(writing).rejects.toMatchObject(failingWith("A conexão foi fechada antes de o corpo terminar de ser enviado"));
       expect(silent.destroyed).toBe(true);
     });
 
@@ -186,7 +187,7 @@ describe("ResponseWriter", () => {
       await spinEventLoop();
       socket.destroy();
 
-      await expect(writing).rejects.toThrow("fechada");
+      await expect(writing).rejects.toMatchObject(failingWith("fechada"));
     });
   });
 });

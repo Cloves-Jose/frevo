@@ -1,6 +1,7 @@
 import type net from "node:net";
 import { Readable } from "node:stream";
 import type { BodyDecoder, DecodedPiece } from "../http/message-body.js";
+import { LocalizedError } from "../shared/localized-text.js";
 import type { BackendAddress } from "./backend-address.js";
 import { describeTruncatedResponse, describeUnreadableResponse, type BackendFailure } from "./backend-failure.js";
 
@@ -49,7 +50,7 @@ export class BackendBodyStream extends Readable {
         if (this.finished) {
             return;
         }
-        this.destroy(new Error(failure.message));
+        this.destroy(new LocalizedError(failure.message));
     }
 
     // Chamado quando quem lê quer mais dados.

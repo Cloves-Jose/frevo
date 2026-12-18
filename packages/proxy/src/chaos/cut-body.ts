@@ -1,10 +1,11 @@
 import { Readable } from "node:stream";
 import { hasKnownLength, type OpenEndedBody, type StreamedBody } from "../http/response.js";
+import { LocalizedError } from "../shared/localized-text.js";
 import type { Wait } from "../shared/wait.js";
+import { CHAOS_MESSAGES } from "./messages.js";
 
 // Um erro no stream descarta o que ainda não foi lido dele: a pausa dá tempo de a primeira parte chegar ao cliente.
 const DELIVERY_MS = 50;
-const CUT_MESSAGE = "Corpo cortado de propósito pelo chaos";
 
 // O mesmo corpo, que falha no meio: quem escreve a resposta derruba a conexão do cliente, como faria se o backend
 // tivesse caído. O tamanho anunciado continua o original, e é por ele que o cliente percebe que faltou.
@@ -26,7 +27,7 @@ async function* readUntilCut(body: StreamedBody | OpenEndedBody, wait: Wait): As
         }
     }
     await wait(DELIVERY_MS);
-    throw new Error(CUT_MESSAGE);
+    throw new LocalizedError(CHAOS_MESSAGES.bodyCut);
 }
 
 function halfOf(length: number): number {

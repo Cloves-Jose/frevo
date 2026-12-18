@@ -1,14 +1,16 @@
 import type net from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
-import { RESPOND_TO_REFUSAL, type RefusalHandler } from "../src/http/refusal.js";
+import { respondToRefusalsIn, type RefusalHandler } from "../src/http/refusal.js";
 import { STATUS_CODE } from "../src/http/status.js";
-import { route } from "../src/router.js";
+import { createApplicationRouter } from "../src/router.js";
 import { createHttpServer } from "../src/server.js";
 import type { Clock } from "../src/shared/clock.js";
+import { TEST_LOCALE } from "./support/language.js";
 import { receiveUntilClosed, sendRaw } from "./support/tcp-client.js";
 import { closeServer, LOCALHOST, listenOnFreePort, silenceServerLogs } from "./support/tcp-server.js";
 
+const route = createApplicationRouter(TEST_LOCALE);
 const MALFORMED = "LIXO\r\n\r\n";
 // Uma cabeça que nunca termina: só o prazo da requisição a barra.
 const UNFINISHED = "GET /devagar HTTP/1.1\r\nHost: localhost\r\n";
@@ -40,7 +42,7 @@ afterEach(() => {
 
 describe("HttpConnection recusando requisições", () => {
   it("entrega a recusa a quem criou a conexão, com o erro, os bytes recebidos e o endereço", async () => {
-    refuse.mockImplementation(RESPOND_TO_REFUSAL);
+    refuse.mockImplementation(respondToRefusalsIn(TEST_LOCALE));
 
     await sendRaw(port, Buffer.from(MALFORMED));
 
@@ -62,7 +64,7 @@ describe("HttpConnection recusando requisições", () => {
   });
 
   it("diz quanto a requisição lenta esperou, desde o primeiro byte, e o que chegou dela", async () => {
-    refuse.mockImplementation(RESPOND_TO_REFUSAL);
+    refuse.mockImplementation(respondToRefusalsIn(TEST_LOCALE));
     clock.mockReturnValueOnce(DEADLINE_STARTED_MS).mockReturnValueOnce(DEADLINE_STARTED_MS + WAITED_MS);
 
     await receiveUntilClosed({ port, pieces: [UNFINISHED] });

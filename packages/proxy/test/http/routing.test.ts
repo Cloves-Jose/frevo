@@ -4,6 +4,7 @@ import type { HttpResponse } from "../../src/http/response.js";
 import { createRouter, type RouteParams } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { buildRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 
 const ASYNC_HANDLER_DELAY_MS = 5;
 
@@ -17,7 +18,7 @@ const route = createRouter([
   { method: "POST", path: "/upload", handle: () => answeredBy("upload") },
   { method: "GET", path: "/files/*", handle: (request) => answeredBy(`arquivos ${request.pathSegments.join("|")}`) },
   { method: "GET", path: "/slow", handle: answerLater },
-]);
+], TEST_LOCALE);
 
 describe("createRouter", () => {
   describe("ao casar caminhos", () => {

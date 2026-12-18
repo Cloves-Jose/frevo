@@ -1,13 +1,14 @@
 import { RESPONSE_ORIGIN } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 import { NO_CHAOS } from "../../src/chaos/chaos-settings.js";
-import { applyChaos, type ChaosEnvironment } from "../../src/chaos/apply-chaos.js";
+import { applyChaos, chaosEnvironmentIn, type ChaosEnvironment } from "../../src/chaos/apply-chaos.js";
 import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import type { Random } from "../../src/shared/random.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { settingsRecordingTo, TrafficLog } from "../support/traffic.js";
 
@@ -20,7 +21,7 @@ class Timeline {
   readonly steps: string[] = [];
 
   environmentWith(random: Random = MIDDLE): ChaosEnvironment {
-    return { random, wait: async (ms) => void this.steps.push(`espera ${ms}`) };
+    return { random, locale: TEST_LOCALE, wait: async (ms) => void this.steps.push(`espera ${ms}`) };
   }
 
   handlerAnswering(response: HttpResponse): RequestHandler {
@@ -43,7 +44,7 @@ describe("applyChaos", () => {
   it("sem chaos pedido, devolve o próprio handler", () => {
     const handle: RequestHandler = async () => OK;
 
-    expect(applyChaos(handle, NO_CHAOS)).toBe(handle);
+    expect(applyChaos(handle, NO_CHAOS, chaosEnvironmentIn(TEST_LOCALE))).toBe(handle);
   });
 
   it("espera antes de entregar a requisição ao handler", async () => {
@@ -73,7 +74,7 @@ describe("applyChaos", () => {
 
   it("espera de verdade com o relógio do sistema", async () => {
     const started = performance.now();
-    await applyChaos(async () => OK, { latency: { latencyMs: 30, jitterMs: 0 } })(buildRequest(), CLIENT);
+    await applyChaos(async () => OK, { latency: { latencyMs: 30, jitterMs: 0 } }, chaosEnvironmentIn(TEST_LOCALE))(buildRequest(), CLIENT);
 
     // Uma folga para o arredondamento do timer, que pode disparar até 1 ms antes.
     expect(performance.now() - started).toBeGreaterThanOrEqual(28);
@@ -82,7 +83,7 @@ describe("applyChaos", () => {
   it("entra no evento da troca, e o tempo até o primeiro byte a inclui", async () => {
     const log = new TrafficLog();
     const clock = new ManualClock();
-    const environment: ChaosEnvironment = { random: MIDDLE, wait: async (ms) => clock.advance(ms) };
+    const environment: ChaosEnvironment = { random: MIDDLE, locale: TEST_LOCALE, wait: async (ms) => clock.advance(ms) };
     await recordTraffic(applyChaos(async () => OK, LATENCY, environment), settingsRecordingTo(log, { clock }))(buildRequest(), CLIENT);
 
     expect(log.started()).toMatchObject({ chaos: { latencyMs: 200 }, timings: { firstByteMs: 200 } });

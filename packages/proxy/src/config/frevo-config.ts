@@ -1,3 +1,4 @@
+import type { Locale } from "@frevo/events";
 import type { BalancingStrategy } from "../proxy/load-balancer.js";
 import type { LogLevel } from "../shared/log-entry.js";
 import type { LogFormatName } from "../shared/log-formats.js";
@@ -39,6 +40,8 @@ export interface FrevoOptions {
     logFormat?: LogFormatName;
     /** Padrão: "info". */
     logLevel?: LogLevel;
+    /** O idioma do log e das respostas de erro. Padrão: o do sistema. O painel usa o do navegador. */
+    lang?: Locale;
 }
 
 export interface FrevoRoute {

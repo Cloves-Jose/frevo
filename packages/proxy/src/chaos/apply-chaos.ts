@@ -1,21 +1,22 @@
-import { RESPONSE_ORIGIN, type InjectedChaos, type SimulatedFault } from "@frevo/events";
+import { RESPONSE_ORIGIN, type InjectedChaos, type Locale, type SimulatedFault } from "@frevo/events";
 import { HEADER } from "../http/constants.js";
 import type { RequestHandler } from "../http/handler.js";
 import type { HttpRequest } from "../http/request.js";
 import type { HandlerResponse, ResponseReport } from "../http/response.js";
 import { optionalField } from "../shared/optional-field.js";
 import { SYSTEM_RANDOM, type Random } from "../shared/random.js";
-import { TIMER_WAIT, type Wait } from "../shared/wait.js";
+import { TIMER_WAIT } from "../shared/wait.js";
 import type { ChaosSettings, FaultRates, SimulatedLatency } from "./chaos-settings.js";
-import { canSuffer, drawFault, injectFault, isBackendAnswer } from "./fault-injection.js";
+import { canSuffer, drawFault, injectFault, isBackendAnswer, type FaultEnvironment } from "./fault-injection.js";
 
-// O que o chaos tira de fora: o acaso e a espera.
-export interface ChaosEnvironment {
+// O que o chaos tira de fora: o acaso, a espera e o idioma das explicações.
+export interface ChaosEnvironment extends FaultEnvironment {
     random: Random;
-    wait: Wait;
+}
+export function chaosEnvironmentIn(locale: Locale): ChaosEnvironment {
+    return { random: SYSTEM_RANDOM, wait: TIMER_WAIT, locale };
 }
 
-const SYSTEM_ENVIRONMENT: ChaosEnvironment = { random: SYSTEM_RANDOM, wait: TIMER_WAIT };
 // Quem responde neste modo, se o handler não disser.
 const PROXY_REPORT: ResponseReport = { origin: RESPONSE_ORIGIN.PROXY };
 const NO_INJECTED_CHAOS: InjectedChaos = {};
@@ -23,7 +24,7 @@ const PART_SEPARATOR = ", ";
 
 // Escolhido na partida, como o limite de requisições: o que não foi pedido não envolve o handler. A latência por fora,
 // porque ela também atrasa a resposta que falhou.
-export function applyChaos(handle: RequestHandler, { latency, faults }: ChaosSettings, environment = SYSTEM_ENVIRONMENT): RequestHandler {
+export function applyChaos(handle: RequestHandler, { latency, faults }: ChaosSettings, environment: ChaosEnvironment): RequestHandler {
     const failing = faults === undefined ? handle : failResponses(handle, faults, environment);
     return latency === undefined ? failing : delayRequests(failing, latency, environment);
 }
@@ -45,25 +46,25 @@ function drawLatency({ latencyMs, jitterMs }: SimulatedLatency, random: Random):
 
 // A falha vem depois da resposta do backend, que atendeu a requisição de verdade: um POST que "falhou" aqui pode ter
 // sido gravado, e é esse o caso que um cliente que tenta de novo precisa tratar.
-function failResponses(handle: RequestHandler, rates: FaultRates, { random, wait }: ChaosEnvironment): RequestHandler {
+function failResponses(handle: RequestHandler, rates: FaultRates, environment: ChaosEnvironment): RequestHandler {
     return async (request, client) => {
         const response = await handle(request, client);
-        const fault = drawFault(rates, random);
-        return fault === undefined ? response : failResponse(response, { fault, request, wait });
+        const fault = drawFault(rates, environment.random);
+        return fault === undefined ? response : failResponse(response, { fault, request, environment });
     };
 }
 
 interface FaultToInject {
     fault: SimulatedFault;
     request: HttpRequest;
-    wait: Wait;
+    environment: FaultEnvironment;
 }
 
-function failResponse(response: HandlerResponse, { fault, request, wait }: FaultToInject): HandlerResponse {
+function failResponse(response: HandlerResponse, { fault, request, environment }: FaultToInject): HandlerResponse {
     if (!isBackendAnswer(response) || !canSuffer(fault, response, request)) {
         return response;
     }
-    return markAsChaos(injectFault(fault, response, wait), { fault });
+    return markAsChaos(injectFault(fault, response, environment), { fault });
 }
 
 // Toda resposta que passou pelo chaos se identifica, no cabeçalho e no relato ao registro do tráfego: ninguém deve

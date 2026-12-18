@@ -1,16 +1,17 @@
-import type { ProxyErrorType } from "@frevo/events";
+import { createPerLocale, type ProxyErrorType } from "@frevo/events";
 import { LF } from "../http/constants.js";
 import { SYSTEM_WALL_CLOCK, type WallClock } from "../shared/clock.js";
+import type { LocalizedText } from "../shared/localized-text.js";
 import { DEFAULT_LOGGER, type Logger } from "../shared/logger.js";
 import { optionalField } from "../shared/optional-field.js";
 import { serializeAuthority, type BackendAddress, type BackendList } from "./backend-address.js";
+import { PROXY_MESSAGES } from "./messages.js";
 
-const NO_BACKEND_AVAILABLE = "Nenhum backend está disponível para atender a requisição:";
 const LIST_ITEM_MARKER = "- ";
 
 // Por que um backend saiu do rodízio: a frase do log e do 503, e o tipo de erro da RFC 9209, para o painel.
 export interface BackendOutage {
-    message: string;
+    message: LocalizedText;
     error: ProxyErrorType;
 }
 
@@ -36,7 +37,7 @@ export interface BackendPool {
     // Na ordem da configuração, para que o rodízio entre os que restam continue previsível.
     listAvailable(): BackendAddress[];
     // Para a resposta 503: por que cada backend da rota está fora, com as mesmas dicas dos erros de conexão.
-    describeOutage(): string;
+    describeOutage(): LocalizedText;
 }
 
 // O que o proxy sabe de cada backend, pelo endereço, seja qual for a rota: de pé, e recebendo a sua vez no rodízio, ou fora, com o motivo.
@@ -89,10 +90,12 @@ export class BackendHealth {
         }
     }
 
-    private describeOutageOf(backends: BackendList): string {
+    private describeOutageOf(backends: BackendList): LocalizedText {
         const outages = backends.flatMap((backend) => this.findOutage(backend) ?? []);
-        const reasons = outages.map(({ message }) => LIST_ITEM_MARKER + message);
-        return [NO_BACKEND_AVAILABLE, ...reasons].join(LF);
+        return createPerLocale((locale) => {
+            const reasons = outages.map(({ message }) => LIST_ITEM_MARKER + message[locale]);
+            return [PROXY_MESSAGES.noBackendAvailable[locale], ...reasons].join(LF);
+        });
     }
 
     private isAvailable(backend: BackendAddress): boolean {
@@ -104,13 +107,13 @@ export class BackendHealth {
     }
 
     private announceDown(backend: BackendAddress, outage: BackendOutage): void {
-        this.environment.logger.warn(`Fora do rodízio. ${outage.message}`, { backend: serializeAuthority(backend), error: outage.error });
+        this.environment.logger.warn(PROXY_MESSAGES.leftRotation(outage.message), { backend: serializeAuthority(backend), error: outage.error });
         this.recordTransition(backend);
     }
 
     private announceUp(backend: BackendAddress): void {
         const authority = serializeAuthority(backend);
-        this.environment.logger.info(`O backend em ${authority} voltou ao rodízio`, { backend: authority });
+        this.environment.logger.info(PROXY_MESSAGES.rejoinedRotation(authority), { backend: authority });
         this.recordTransition(backend);
     }
 

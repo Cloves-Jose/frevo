@@ -6,6 +6,7 @@ import { parseRequest, type HttpRequest } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import { HOST, rawRequest } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
 const BODY_WITH_ACCENT = "olá!";
@@ -90,7 +91,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest([`GET ${target} HTTP/1.1`, HOST]));
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message).toContain(message);
+      expect(error.message[TEST_LOCALE]).toContain(message);
     });
   });
 
@@ -134,7 +135,7 @@ describe("parseRequest", () => {
 
   describe("com requisição malformada", () => {
     it("cita a request line recusada com os acentos legíveis", () => {
-      expect(parseInvalid(rawRequest(["GET /ação x HTTP/1.1"])).message).toContain('"GET /ação x HTTP/1.1"');
+      expect(parseInvalid(rawRequest(["GET /ação x HTTP/1.1"])).message[TEST_LOCALE]).toContain('"GET /ação x HTTP/1.1"');
     });
 
     it.each([
@@ -157,7 +158,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(raw);
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message).toContain(message);
+      expect(error.message[TEST_LOCALE]).toContain(message);
     });
 
     it.each([
@@ -170,7 +171,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest(["POST / HTTP/1.1", HOST, `Content-Length: ${contentLength}`]));
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message).toContain("Content-Length inválido");
+      expect(error.message[TEST_LOCALE]).toContain("Content-Length inválido");
     });
 
     it("rejeita a cabeça inválida sem esperar pelo corpo", () => {
@@ -189,7 +190,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest([`GET / ${version}`]));
 
       expect(error.status).toBe(STATUS_CODE.HTTP_VERSION_NOT_SUPPORTED);
-      expect(error.message).toContain(version);
+      expect(error.message[TEST_LOCALE]).toContain(version);
     });
   });
 
@@ -206,7 +207,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest([`${method} / HTTP/1.1`]));
 
       expect(error.status).toBe(STATUS_CODE.NOT_IMPLEMENTED);
-      expect(error.message).toContain(method);
+      expect(error.message[TEST_LOCALE]).toContain(method);
     });
   });
 
@@ -215,7 +216,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest([`GET / ${version}`]));
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message).toContain("Host ausente");
+      expect(error.message[TEST_LOCALE]).toContain("Host ausente");
     });
 
     it("aceita HTTP/1.0 sem Host, pois o cabeçalho só passou a ser obrigatório no HTTP/1.1", () => {
@@ -233,7 +234,7 @@ describe("parseRequest", () => {
       const error = parseInvalid(rawRequest(["GET / HTTP/1.1", ...hostLines]));
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message).toContain("Host repetido");
+      expect(error.message[TEST_LOCALE]).toContain("Host repetido");
     });
 
     it("recusa Host repetido também em HTTP/1.0", () => {

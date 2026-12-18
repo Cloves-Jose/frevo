@@ -4,6 +4,7 @@ import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { HealthProbes, type ProbeSettings } from "../../src/proxy/health-probe.js";
 import { findUnusedPort, neverReply, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { refusedBecause } from "../support/backend-outage.js";
 import { availableIn, wholePoolOf } from "../support/backend-pool.js";
@@ -45,7 +46,7 @@ describe("HealthProbes", () => {
 
     probes.start();
 
-    await vi.waitFor(() => expect(wholePoolOf(health).describeOutage()).toContain("recusou a conexão. Confira se ele está rodando"));
+    await vi.waitFor(() => expect(wholePoolOf(health).describeOutage()[TEST_LOCALE]).toContain("recusou a conexão. Confira se ele está rodando"));
   });
 
   it("traz de volta ao rodízio o backend que voltou a ouvir", async () => {

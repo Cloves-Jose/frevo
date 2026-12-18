@@ -1,4 +1,4 @@
-import { DASHBOARD_API_SEGMENT } from "@frevo/events";
+import { DASHBOARD_API_SEGMENT, type Locale } from "@frevo/events";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -6,14 +6,18 @@ import { CACHE_DIRECTIVE, HEADER, LF, METHOD } from "../http/constants.js";
 import type { HttpResponse } from "../http/response.js";
 import type { Route } from "../http/routing.js";
 import { STATUS_CODE } from "../http/status.js";
-import { isFileNotFound, serveFileInside } from "../static/static-files.js";
+import { buildFileNotFound, findFileInside } from "../static/static-files.js";
+import { DASHBOARD_MESSAGES } from "./messages.js";
 
 // O build do painel, que o npm run build da raiz grava em packages/proxy/dashboard-ui. O src/dashboard e o
 // dist/dashboard ficam na mesma profundidade, e o caminho vale tanto pela fonte quanto compilado.
 export const DASHBOARD_UI_DIRECTORY = fileURLToPath(new URL("../../dashboard-ui/", import.meta.url));
 
-export const DASHBOARD_UI_MISSING_HINT =
-    "o painel não foi compilado: rode npm run build, ou npm run dev:dashboard e abra http://localhost:5173";
+// Onde está o build do painel, e em que idioma explicar a falta dele ou de um arquivo.
+export interface DashboardUiOptions {
+    uiDirectory: string;
+    locale: Locale;
+}
 
 const PAGE_FILE = "index.html";
 const PAGE_PATH = "/";
@@ -30,16 +34,11 @@ const UI_HEADERS: ReadonlyMap<string, string> = new Map([
     [HEADER.CACHE_CONTROL, CACHE_DIRECTIVE.NO_CACHE],
 ]);
 
-const UNBUILT_PAGE: HttpResponse = {
-    status: STATUS_CODE.SERVICE_UNAVAILABLE,
-    body: `A API do dashboard está no ar, mas ${DASHBOARD_UI_MISSING_HINT}.${LF}`,
-};
-
 // Declaradas depois das rotas da API: a primeira rota que casa vence, e um caminho da API nunca chega aos arquivos.
-export function createDashboardUiRoutes(directory: string): Route[] {
+export function createDashboardUiRoutes(options: DashboardUiOptions): Route[] {
     return [
-        { method: METHOD.GET, path: PAGE_PATH, handle: () => serveDashboardPage(directory) },
-        { method: METHOD.GET, path: FILES_PATH, handle: (request) => serveDashboardFile(directory, request.pathSegments) },
+        { method: METHOD.GET, path: PAGE_PATH, handle: () => serveDashboardPage(options) },
+        { method: METHOD.GET, path: FILES_PATH, handle: (request) => serveDashboardFile(options, request.pathSegments) },
     ];
 }
 
@@ -48,15 +47,21 @@ export function isDashboardUiBuilt(directory: string): boolean {
 }
 
 // Sem a página, o painel não foi compilado: quem abriu a porta no navegador recebe o que fazer, e não um 404.
-async function serveDashboardPage(directory: string): Promise<HttpResponse> {
-    const page = await serveFileInside(directory, [PAGE_FILE]);
-    return isFileNotFound(page) ? UNBUILT_PAGE : withUiHeaders(page);
+async function serveDashboardPage({ uiDirectory, locale }: DashboardUiOptions): Promise<HttpResponse> {
+    const page = await findFileInside(uiDirectory, [PAGE_FILE]);
+    return page === undefined ? buildUnbuiltPage(locale) : withUiHeaders(page);
 }
 
-async function serveDashboardFile(directory: string, segments: readonly string[]): Promise<HttpResponse> {
-    const file = await serveFileInside(directory, segments);
-    if (isFileNotFound(file) && isScreenPath(segments)) return serveDashboardPage(directory);
-    return withUiHeaders(file);
+function buildUnbuiltPage(locale: Locale): HttpResponse {
+    return { status: STATUS_CODE.SERVICE_UNAVAILABLE, body: DASHBOARD_MESSAGES.apiWithoutUi[locale] + LF };
+}
+
+async function serveDashboardFile(options: DashboardUiOptions, segments: readonly string[]): Promise<HttpResponse> {
+    const file = await findFileInside(options.uiDirectory, segments);
+    if (file === undefined && isScreenPath(segments)) {
+        return serveDashboardPage(options);
+    }
+    return withUiHeaders(file ?? buildFileNotFound(options.locale));
 }
 
 // O endereço de uma tela do painel (/trafego/42), que o navegador pede ao recarregar a página ou abrir um link: ele

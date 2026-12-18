@@ -1,12 +1,13 @@
 import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { HEADER, LF } from "../http/constants.js";
-import { scopeLoggerTo, type RequestHandler } from "../http/handler.js";
+import { scopeLoggerTo, type ExplanationOutput, type RequestHandler } from "../http/handler.js";
 import { decodeForMessage } from "../http/received-text.js";
 import type { HttpResponse, ResponseReport } from "../http/response.js";
 import { STATUS_CODE } from "../http/status.js";
-import type { Logger } from "../shared/logger.js";
+import type { LocalizedText } from "../shared/localized-text.js";
 import type { InFlightRequests } from "./in-flight-requests.js";
 import { createLoadBalancer } from "./load-balancer.js";
+import { PROXY_MESSAGES } from "./messages.js";
 import { createPathReplacer } from "./path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "./proxy-handler.js";
 import { serializeGeneratedStatus } from "./proxy-status.js";
@@ -33,7 +34,7 @@ const NO_ROUTE_REPORT: ResponseReport = {
 // Um proxy por rota, e a escolha entre eles por fora: quem encaminha não sabe que existem outras rotas.
 export function createRoutedProxy(routes: RouteList, settings: SharedProxySettings): RequestHandler {
     const handlers = sortBySpecificity(routes).map((route) => createRouteHandler(route, settings));
-    const respondWithoutRoute = createNoRouteHandler(routes, settings.logger);
+    const respondWithoutRoute = createNoRouteHandler(routes, settings);
     return (request, client) => {
         const route = handlers.find(({ prefix }) => matchesPrefix(request.target, prefix));
         const handle = route?.handle ?? respondWithoutRoute;
@@ -55,18 +56,16 @@ function createRewritingHandler({ prefix, rewriteTo }: ProxyRoute, settings: Pro
     return restoreResponsePaths(createProxyHandler({ ...settings, rewritePath: createPathReplacer(mapping) }), mapping);
 }
 
-function createNoRouteHandler(routes: RouteList, logger: Logger): RequestHandler {
+function createNoRouteHandler(routes: RouteList, { logger, locale }: ExplanationOutput): RequestHandler {
     const prefixes = routes.map(({ prefix }) => prefix).join(", ");
     return async (request) => {
-        const message =
-            `Nenhuma rota do frevo atende "${decodeForMessage(request.target)}", e a requisição não chegou a nenhum backend. ` +
-            `As rotas são: ${prefixes}. Para receber o resto, declare a rota "/"`;
-        return logAndBuildNotFound(message, scopeLoggerTo(request, logger));
+        const message = PROXY_MESSAGES.noRoute({ target: decodeForMessage(request.target), prefixes });
+        return logAndBuildNotFound(message, { logger: scopeLoggerTo(request, logger), locale });
     };
 }
 
-function logAndBuildNotFound(message: string, logger: Logger): HttpResponse {
-    logger.warn(`Resposta ${NOT_FOUND} do proxy: ${message}`, { status: NOT_FOUND });
+function logAndBuildNotFound(message: LocalizedText, { logger, locale }: ExplanationOutput): HttpResponse {
+    logger.warn(PROXY_MESSAGES.generatedResponse(NOT_FOUND, message), { status: NOT_FOUND });
     const headers = new Map([[HEADER.PROXY_STATUS, serializeGeneratedStatus({ error: PROXY_ERROR.DESTINATION_NOT_FOUND })]]);
-    return { status: NOT_FOUND, headers, body: message + LF, report: NO_ROUTE_REPORT };
+    return { status: NOT_FOUND, headers, body: message[locale] + LF, report: NO_ROUTE_REPORT };
 }

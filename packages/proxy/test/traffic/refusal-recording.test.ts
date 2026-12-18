@@ -1,10 +1,11 @@
 import { COMPLETION, EXCHANGE_KIND, EXCHANGE_PHASE, FAILED_HOP, FRAMING, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { beforeAll, describe, expect, it } from "vitest";
-import { RESPOND_TO_REFUSAL, type Refusal, type RefusalResponse } from "../../src/http/refusal.js";
+import { respondToRefusalsIn, type Refusal, type RefusalResponse } from "../../src/http/refusal.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { recordRefusals } from "../../src/traffic/refusal-recording.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { buildRequest } from "../support/http-request.js";
+import { TEST_LOCALE, untranslated } from "../support/language.js";
 import { buildRefusal, REFUSED_CLIENT } from "../support/refusal.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { settingsRecordingTo, STARTED_AT, TrafficLog } from "../support/traffic.js";
@@ -22,7 +23,7 @@ beforeAll(() => {
 // Recusa a requisição como a conexão faria, registrando no log devolvido.
 function refuseRecording(overrides: Partial<Refusal> = {}): { log: TrafficLog; response: RefusalResponse } {
   const log = new TrafficLog();
-  const response = recordRefusals(RESPOND_TO_REFUSAL, settingsRecordingTo(log))(buildRefusal(overrides));
+  const response = recordRefusals(respondToRefusalsIn(TEST_LOCALE), settingsRecordingTo(log))(buildRefusal(overrides));
   return { log, response };
 }
 
@@ -58,7 +59,7 @@ describe("recordRefusals", () => {
   });
 
   it("registra o erro como uma requisição inválida no salto entre o cliente e o frevo", () => {
-    const { log } = refuseRecording({ error: { status: STATUS_CODE.REQUEST_TIMEOUT, message: "lenta" } });
+    const { log } = refuseRecording({ error: { status: STATUS_CODE.REQUEST_TIMEOUT, message: untranslated("lenta") } });
 
     expect(log.finished().error).toEqual({
       type: PROXY_ERROR.HTTP_REQUEST_ERROR,
@@ -136,7 +137,7 @@ describe("recordRefusals", () => {
     const settings = settingsRecordingTo(log);
 
     await recordTraffic(async () => ({ status: STATUS_CODE.OK, body: "" }), settings)(buildRequest(), REFUSED_CLIENT);
-    recordRefusals(RESPOND_TO_REFUSAL, settings)(buildRefusal());
+    recordRefusals(respondToRefusalsIn(TEST_LOCALE), settings)(buildRefusal());
 
     expect(new Set(log.events.map(({ id }) => id)).size).toBe(2);
   });
@@ -148,7 +149,7 @@ describe("recordRefusals", () => {
       },
     };
 
-    const response = recordRefusals(RESPOND_TO_REFUSAL, settingsRecordingTo(broken))(buildRefusal());
+    const response = recordRefusals(respondToRefusalsIn(TEST_LOCALE), settingsRecordingTo(broken))(buildRefusal());
 
     expect(response.status).toBe(STATUS_CODE.BAD_REQUEST);
   });

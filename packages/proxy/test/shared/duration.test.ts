@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseDuration } from "../../src/shared/duration.js";
+import { saying } from "../support/language.js";
 
 describe("parseDuration", () => {
   it.each([
@@ -13,7 +14,7 @@ describe("parseDuration", () => {
   it.each(["30", "0s", "05s", "1.5s", "-1s", "30 s", "1h", "s"])("recusa %j", (text) => {
     expect(parseDuration(text)).toEqual({
       ok: false,
-      error: `Duração inválida: "${text}". Use um número com ms, s ou m, como 500ms, 30s ou 5m`,
+      error: saying(`Duração inválida: "${text}". Use um número com ms, s ou m, como 500ms, 30s ou 5m`),
     });
   });
 
@@ -24,7 +25,7 @@ describe("parseDuration", () => {
   it("recusa um prazo acima do que um timer do Node suporta, que viraria um timeout imediato", () => {
     expect(parseDuration("35792m")).toEqual({
       ok: false,
-      error: 'Duração longa demais: "35792m". O máximo é 2147483647 ms, cerca de 24 dias',
+      error: saying('Duração longa demais: "35792m". O máximo é 2147483647 ms, cerca de 24 dias'),
     });
   });
 });

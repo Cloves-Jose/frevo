@@ -48,6 +48,14 @@ describe("a imagem do frevo", () => {
     rmSync(directory, { recursive: true });
   });
 
+  it("fala inglês, sem um idioma configurado no contêiner", () => {
+    expect(runImage(["--help"])).toContain("Usage: frevo");
+  });
+
+  it("segue o idioma do LANG do contêiner", () => {
+    expect(runImage(["--help"], ["--env", "LANG=es_ES.UTF-8"])).toContain("--target <dirección>");
+  });
+
   // O DNS do Docker leva segundos para dizer que um contêiner parado não existe.
   it("mantém no rodízio um backend de pé, com outros parados", async () => {
     const stopped = ["parado-1:80", "parado-2:80"].flatMap((target) => ["--target", target]);
@@ -55,7 +63,7 @@ describe("a imagem do frevo", () => {
 
     await delay(SEVERAL_PROBES_MS);
 
-    expect(logsOf(frevo)).not.toContain(`Fora do rodízio. O backend em ${BACKEND}`);
+    expect(logsOf(frevo)).not.toContain(`Out of rotation. The backend at ${BACKEND}`);
   });
 
   it("encerra em ordem com o docker stop, sem interromper nada", async () => {
@@ -64,6 +72,6 @@ describe("a imagem do frevo", () => {
 
     await stopContainer(frevo);
 
-    expect(logsOf(frevo)).toContain("Encerrado, sem interromper nenhuma requisição");
+    expect(logsOf(frevo)).toContain("Shut down, without interrupting any request");
   });
 });

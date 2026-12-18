@@ -1,8 +1,9 @@
-import type { Attempt, BackendResponseHead, ExchangeError, ForwardedRequest, InjectedChaos, ResponseOrigin } from "@frevo/events";
+import type { Attempt, BackendResponseHead, ExchangeError, ForwardedRequest, InjectedChaos, Locale, ResponseOrigin } from "@frevo/events";
 import type net from "node:net";
 import type { Readable } from "node:stream";
 import { CONNECTION_OPTION, CRLF, HEAD_TERMINATOR, HEADER, HTTP_VERSION, LF, SERIALIZED_FIELD_SEPARATOR } from "./constants.js";
 import type { FieldValue } from "./fields.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { reasonPhraseOf, STATUS_CODE } from "./status.js";
 
 const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
@@ -59,10 +60,9 @@ export interface HttpResponse extends ResponseStart {
 }
 
 // A resposta a um erro inesperado no handler, sem detalhes: eles vão para o log, e não para o cliente.
-export const INTERNAL_ERROR_RESPONSE: HttpResponse = {
-    status: STATUS_CODE.INTERNAL_SERVER_ERROR,
-    body: "Erro interno ao atender a requisição" + LF,
-};
+export function buildInternalErrorResponse(locale: Locale): HttpResponse {
+    return { status: STATUS_CODE.INTERNAL_SERVER_ERROR, body: HTTP_MESSAGES.internalError[locale] + LF };
+}
 
 // RFC 9110 §7.8 e §15.2.2: o 101 Switching Protocols é a última resposta HTTP da conexão. Depois da linha vazia, ela
 // passa a falar o protocolo anunciado (um WebSocket, por exemplo), e quem a assume não é mais a camada HTTP.

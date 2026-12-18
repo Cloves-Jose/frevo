@@ -1,11 +1,14 @@
+import { FALLBACK_LOCALE } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 import { parseOptions, type OptionTexts } from "../../src/config/options.js";
 import { resolveSettings } from "../../src/config/resolve-settings.js";
+import type { LocalizedText } from "../../src/shared/localized-text.js";
 import { DEFAULT_LOG_OPTIONS } from "../../src/shared/logger.js";
 import type { Result } from "../../src/shared/result.js";
+import { saying } from "../support/language.js";
 import { resolved } from "../support/settings.js";
 
-function resolve(texts: OptionTexts): Result<unknown, string> {
+function resolve(texts: OptionTexts): Result<unknown, LocalizedText> {
   const options = parseOptions(texts, (name) => name);
   return options.ok ? resolveSettings([options.value]) : options;
 }
@@ -14,7 +17,7 @@ describe("resolveSettings", () => {
   it("sem nenhuma opção, atende as rotas da aplicação com os padrões", () => {
     expect(resolveSettings([])).toEqual({
       ok: true,
-      value: { log: DEFAULT_LOG_OPTIONS, ports: { frevo: 8080, dashboard: 8081 }, dashboardHost: "127.0.0.1", maxBodyBytes: 1024 * 1024 },
+      value: { log: DEFAULT_LOG_OPTIONS, ports: { frevo: 8080, dashboard: 8081 }, dashboardHost: "127.0.0.1", maxBodyBytes: 1024 * 1024, locale: FALLBACK_LOCALE },
     });
   });
 
@@ -45,7 +48,7 @@ describe("resolveSettings", () => {
   });
 
   it("recusa targets e routes na mesma fonte", () => {
-    expect(resolve({ targets: ["3000"], routes: { "/api": { targets: ["3001"] } } })).toEqual({ ok: false, error: expect.stringContaining("e não os dois") });
+    expect(resolve({ targets: ["3000"], routes: { "/api": { targets: ["3001"] } } })).toEqual({ ok: false, error: saying("e não os dois") });
   });
 
   it.each<[string, OptionTexts]>([
@@ -56,7 +59,7 @@ describe("resolveSettings", () => {
     ["connectTimeout", { connectTimeout: "1s" }],
     ["--chaos", { chaos: "latency=1s" }],
   ])("recusa o %s sem nenhum backend", (name, texts) => {
-    expect(resolve(texts)).toEqual({ ok: false, error: expect.stringContaining(`O ${name} só vale para um backend`) });
+    expect(resolve(texts)).toEqual({ ok: false, error: saying(`O ${name} só vale para um backend`) });
   });
 
   it("abre o painel no endereço escolhido", () => {
@@ -64,6 +67,6 @@ describe("resolveSettings", () => {
   });
 
   it("recusa a mesma porta para o frevo e o painel, mesmo quando uma delas é o padrão", () => {
-    expect(resolve({ port: "8081" })).toEqual({ ok: false, error: expect.stringContaining("mesma porta, a 8081") });
+    expect(resolve({ port: "8081" })).toEqual({ ok: false, error: saying("mesma porta, a 8081") });
   });
 });

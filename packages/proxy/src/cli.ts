@@ -1,7 +1,11 @@
+import { findLocale, type Locale } from "@frevo/events";
 import { parseArgs } from "node:util";
+import { USAGE } from "./cli-messages.js";
 import type { ConfigChoice } from "./config/config-file.js";
 import { CONFIG_FLAG, nameForPeople, OPTION_FLAGS, PROFILE_FLAG } from "./config/option-flags.js";
 import { parseOptions, TARGETS, type OptionTexts, type ParsedOptions } from "./config/options.js";
+import { FREVO_MESSAGES } from "./messages.js";
+import type { LocalizedText } from "./shared/localized-text.js";
 import { optionalField } from "./shared/optional-field.js";
 import { fail, succeed, type Result } from "./shared/result.js";
 
@@ -15,12 +19,6 @@ const PARSE_CONFIG = {
     tokens: true,
 } as const;
 const OPTION_TOKEN_KIND = "option";
-const USAGE =
-    "Uso: frevo [--target <endereço do backend>... [--strip-prefix <prefixo>] [--balance round-robin|least-connections] " +
-    "[--rate-limit <requisições>/s|m] [--timeout <duração>] [--chaos unstable-backend|<parâmetros>]] " +
-    "[--port <porta>] [--dashboard-port <porta>] [--dashboard-host <IP>] [--config <arquivo>] [--profile <perfil>] " +
-    "[--log-format text|json] [--log-level debug|info|warn|error], " +
-    "por exemplo: frevo --target localhost:3000 --target localhost:3001 --strip-prefix /api. Todas as opções, explicadas: frevo --help";
 
 // As opções ditas na linha de comando, que valem sobre as do frevo.config.ts, e a escolha do arquivo e do perfil.
 export interface CommandLine {
@@ -34,29 +32,36 @@ type OptionToken = Extract<ArgumentToken, { kind: typeof OPTION_TOKEN_KIND }>;
 type FlagValues = ReadonlyMap<string, readonly string[]>;
 
 // Um erro de digitação na linha de comando é esperado, não uma falha do programa: vira uma mensagem de uso.
-export function parseCommandLine(args: string[]): Result<CommandLine, string> {
+export function parseCommandLine(args: string[]): Result<CommandLine, LocalizedText> {
     const { positionals, tokens } = parseArgs({ ...PARSE_CONFIG, args });
     const flags = tokens.filter(isOptionToken);
     const mistake = describeUnknownFlag(flags) ?? describeUnexpectedArgument(positionals) ?? describeMissingValue(flags);
     return mistake === undefined ? readFlags(collectValues(flags)) : fail(mistake);
 }
 
+// O idioma pedido, mesmo com um erro no resto da linha: a mensagem sobre ele já sai nesse idioma.
+export function findRequestedLocale(args: string[]): Locale | undefined {
+    const { tokens } = parseArgs({ ...PARSE_CONFIG, args });
+    const requested = collectValues(tokens.filter(isOptionToken)).get(OPTION_FLAGS.lang)?.at(-1);
+    return requested === undefined ? undefined : findLocale(requested);
+}
+
 function isOptionToken(token: ArgumentToken): token is OptionToken {
     return token.kind === OPTION_TOKEN_KIND;
 }
 
-function describeUnknownFlag(flags: readonly OptionToken[]): string | undefined {
+function describeUnknownFlag(flags: readonly OptionToken[]): LocalizedText | undefined {
     const unknown = flags.find(({ name }) => !KNOWN_FLAGS.includes(name));
-    return unknown && `Opção desconhecida: "${unknown.rawName}". ${USAGE}`;
+    return unknown && FREVO_MESSAGES.unknownFlag(unknown.rawName, USAGE);
 }
 
-function describeUnexpectedArgument([unexpected]: readonly string[]): string | undefined {
-    return unexpected === undefined ? undefined : `Argumento inesperado: "${unexpected}". Para encaminhar a um backend, use --target ${unexpected}`;
+function describeUnexpectedArgument([unexpected]: readonly string[]): LocalizedText | undefined {
+    return unexpected === undefined ? undefined : FREVO_MESSAGES.unexpectedArgument(unexpected);
 }
 
-function describeMissingValue(flags: readonly OptionToken[]): string | undefined {
+function describeMissingValue(flags: readonly OptionToken[]): LocalizedText | undefined {
     const incomplete = flags.find(({ value }) => value === undefined);
-    return incomplete && `Falta o valor depois de --${incomplete.name}. ${USAGE}`;
+    return incomplete && FREVO_MESSAGES.missingValue(incomplete.name, USAGE);
 }
 
 function collectValues(flags: readonly OptionToken[]): FlagValues {
@@ -64,7 +69,7 @@ function collectValues(flags: readonly OptionToken[]): FlagValues {
     return new Map([...tokensByName].map(([name, tokens]) => [name, tokens.flatMap(({ value }) => value ?? [])]));
 }
 
-function readFlags(values: FlagValues): Result<CommandLine, string> {
+function readFlags(values: FlagValues): Result<CommandLine, LocalizedText> {
     const options = parseOptions(collectTexts(values), nameForPeople);
     const config = {
         ...optionalField("configPath", values.get(CONFIG_FLAG)?.at(-1)),

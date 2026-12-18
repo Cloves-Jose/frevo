@@ -11,6 +11,7 @@ import {
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { refusedBecause } from "../support/backend-outage.js";
 import { wholePoolOf } from "../support/backend-pool.js";
+import { saying } from "../support/language.js";
 
 const FIRST: BackendAddress = { host: "localhost", port: 3000 };
 const SECOND: BackendAddress = { host: "localhost", port: 3001 };
@@ -149,7 +150,7 @@ describe("parseBalancingStrategy", () => {
   it("recusa uma estratégia desconhecida, listando as conhecidas", () => {
     expect(parseBalancingStrategy("random")).toEqual({
       ok: false,
-      error: 'Estratégia de balanceamento desconhecida: "random". Use round-robin ou least-connections',
+      error: saying('Estratégia de balanceamento desconhecida: "random". Use round-robin ou least-connections'),
     });
   });
 

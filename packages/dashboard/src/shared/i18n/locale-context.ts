@@ -1,6 +1,5 @@
+import { LOCALE, type Locale, type Localized } from "@frevo/events";
 import { createContext, useContext } from "react";
-
-import { LOCALE, type Locale, type Localized } from "./locale";
 
 export interface LocaleChoice {
     locale: Locale;

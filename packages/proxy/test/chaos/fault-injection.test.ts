@@ -1,7 +1,7 @@
 import { COMPLETION, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, type SimulatedFault } from "@frevo/events";
 import type net from "node:net";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { applyChaos, type ChaosEnvironment } from "../../src/chaos/apply-chaos.js";
+import { applyChaos, chaosEnvironmentIn, type ChaosEnvironment } from "../../src/chaos/apply-chaos.js";
 import type { ChaosSettings } from "../../src/chaos/chaos-settings.js";
 import { drawFault } from "../../src/chaos/fault-injection.js";
 import type { ConnectionInfo } from "../../src/http/handler.js";
@@ -12,6 +12,7 @@ import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { acceptWebSocketAndEcho, EVENT_STREAM_HEAD, FIRST_EVENT, findUnusedPort, replyWith, replyWithoutClosing, startFakeBackend, type BackendBehavior, type FakeBackend } from "../support/fake-backend.js";
 import { buildRequest, HOST, rawRequest } from "../support/http-request.js";
 import { bodyOf, rawResponse, statusOf } from "../support/http-response.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { lendingOnce, settingsFor, settingsWith } from "../support/proxy-settings.js";
 import { receiveUntilClosed, receiveUntilContains } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, silenceServerLogs } from "../support/tcp-server.js";
@@ -21,7 +22,7 @@ const CLIENT: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 const GET = buildRequest({ headers: { host: "localhost:8080" } });
 const OK = rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10", "Access-Control-Allow-Origin: *", "Set-Cookie: sid=1"], "0123456789");
 const RAW_GET = rawRequest(["GET / HTTP/1.1", HOST]).toString();
-const INSTANT: ChaosEnvironment = { random: () => 0, wait: async () => undefined };
+const INSTANT: ChaosEnvironment = { random: () => 0, wait: async () => undefined, locale: TEST_LOCALE };
 
 let backend: FakeBackend | undefined;
 let proxy: net.Server | undefined;
@@ -141,7 +142,7 @@ describe("o corpo cortado, visto pelo cliente", () => {
   // Com a espera do sistema, para a primeira parte do corpo ter tempo de sair.
   async function receiveCut(behave: BackendBehavior, release = vi.fn()): Promise<string> {
     backend = await startFakeBackend(behave);
-    const handle = applyChaos(createProxyHandler(settingsWith(lendingOnce(backend.port, release))), always("cut"));
+    const handle = applyChaos(createProxyHandler(settingsWith(lendingOnce(backend.port, release))), always("cut"), chaosEnvironmentIn(TEST_LOCALE));
     proxy = createHttpServer(recordTraffic(handle, settingsRecordingTo(log)));
     return receiveUntilClosed({ port: await listenOnFreePort(proxy), pieces: [RAW_GET] });
   }
@@ -175,7 +176,7 @@ describe("o corpo cortado, visto pelo cliente", () => {
   it("libera o backend quando o cliente vai embora antes do corte", async () => {
     backend = await startFakeBackend(replyWithoutClosing(EVENT_STREAM_HEAD));
     const release = vi.fn();
-    proxy = createHttpServer(applyChaos(createProxyHandler(settingsWith(lendingOnce(backend.port, release))), always("cut")));
+    proxy = createHttpServer(applyChaos(createProxyHandler(settingsWith(lendingOnce(backend.port, release))), always("cut"), chaosEnvironmentIn(TEST_LOCALE)));
     await receiveUntilContains({ port: await listenOnFreePort(proxy), pieces: [RAW_GET] }, "x-frevo-chaos");
 
     await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());

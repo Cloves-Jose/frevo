@@ -1,11 +1,13 @@
-import { EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome, type SimulatedFault, type TunnelCloser } from "@frevo/events";
+import { createPerLocale, EXCHANGE_PHASE, type ExchangeEvent, type ExchangeOutcome } from "@frevo/events";
+import type { LocalizedText } from "../shared/localized-text.js";
 import type { LogFields } from "../shared/log-entry.js";
 import type { Logger } from "../shared/logger.js";
+import { ACCESS_LOG_PHRASES, type AccessLogPhrases } from "./messages.js";
 import type { TrafficRecorder } from "./traffic-settings.js";
 
 const FIRST_ERROR_STATUS = 400;
 const NOTHING = "";
-const CLOSER_NAMES: Readonly<Record<TunnelCloser, string>> = { client: "cliente", backend: "backend" };
+const PART_SEPARATOR = ", ";
 
 // Uma linha por troca, quando ela termina: o que o terminal mostra de cada requisição, com o requestId que a liga às
 // linhas do backend. Sai do evento, e não da conexão, porque só o registro do tráfego conhece o X-Request-Id.
@@ -34,9 +36,9 @@ function hasFailed({ error, response }: ExchangeEvent): boolean {
 }
 
 // "GET /api/users → 200 em 12 ms, 4213 B, por localhost:3000"
-function describeExchange(event: ExchangeEvent): string {
+function describeExchange(event: ExchangeEvent): LocalizedText {
     const head = `${describeRequest(event)} → ${event.response.status}${describeError(event)}`;
-    return `${head} em ${measureDuration(event)} ms${describeBytes(event.outcome)}${describeBackend(event)}${describeChaos(event)}`;
+    return createPerLocale((locale) => `${head} ${describeOutcome(event, ACCESS_LOG_PHRASES[locale])}`);
 }
 
 // A recusa não chegou a ser entendida: no lugar do método e do alvo, a primeira linha, entre aspas.
@@ -48,28 +50,21 @@ function describeError({ error }: ExchangeEvent): string {
     return error === undefined ? NOTHING : ` ${error.type} (${error.hop})`;
 }
 
-function describeBytes(outcome: ExchangeOutcome | undefined): string {
-    if (outcome?.tunnel === undefined) {
-        return `, ${outcome?.bodyBytes ?? 0} B`;
-    }
-    const { bytesToBackend, bytesToClient, closedBy } = outcome.tunnel;
-    return `, túnel com ${bytesToBackend} B ao backend e ${bytesToClient} B ao cliente, fechado pelo ${CLOSER_NAMES[closedBy]}`;
+// Só as partes que a troca teve, separadas por vírgula.
+function describeOutcome(event: ExchangeEvent, phrases: AccessLogPhrases): string {
+    const { backend, chaos, outcome } = event;
+    const parts = [
+        phrases.duration(measureDuration(event)),
+        describeBytes(outcome, phrases),
+        backend && phrases.servedBy(backend),
+        chaos?.latencyMs !== undefined && phrases.simulatedLatency(chaos.latencyMs),
+        chaos?.fault && phrases.simulatedFault(chaos.fault),
+    ];
+    return parts.filter(Boolean).join(PART_SEPARATOR);
 }
 
-function describeBackend({ backend }: ExchangeEvent): string {
-    return backend === undefined ? NOTHING : `, por ${backend}`;
-}
-
-function describeChaos({ chaos }: ExchangeEvent): string {
-    return `${describeLatency(chaos?.latencyMs)}${describeFault(chaos?.fault)}`;
-}
-
-function describeLatency(latencyMs: number | undefined): string {
-    return latencyMs === undefined ? NOTHING : `, com ${latencyMs} ms de latência simulada`;
-}
-
-function describeFault(fault: SimulatedFault | undefined): string {
-    return fault === undefined ? NOTHING : `, falha simulada (${fault})`;
+function describeBytes(outcome: ExchangeOutcome | undefined, phrases: AccessLogPhrases): string {
+    return outcome?.tunnel === undefined ? `${outcome?.bodyBytes ?? 0} B` : phrases.tunnel(outcome.tunnel);
 }
 
 function measureDuration({ timings }: ExchangeEvent): number {

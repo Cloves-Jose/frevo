@@ -56,5 +56,6 @@ export {
     type StreamEventName,
     type TrafficSnapshot,
 } from "./dashboard-api.js";
+export { chooseLocale, createPerLocale, FALLBACK_LOCALE, findLocale, isLocale, LOCALE, type Locale, type Localized } from "./locale.js";
 export { type ErrorCounts, type LatencyPercentiles, type MetricsSample } from "./metrics.js";
 export { PROXY_ERROR, type ProxyErrorType } from "./proxy-error.js";

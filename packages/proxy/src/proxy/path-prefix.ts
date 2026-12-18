@@ -1,4 +1,6 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import { fail, succeed, type Result } from "../shared/result.js";
+import { PROXY_MESSAGES } from "./messages.js";
 
 export const PATH_SEPARATOR = "/";
 const QUERY_SEPARATOR = "?";
@@ -11,8 +13,8 @@ const PREFIX_PATTERN = /^(\/[^/?#\s]+)+\/?$/;
 const SEGMENT_BOUNDARIES: ReadonlySet<string> = new Set([END_OF_TARGET, PATH_SEPARATOR, QUERY_SEPARATOR, FRAGMENT_SEPARATOR]);
 
 // "/api/" e "/api" são o mesmo prefixo, guardado sem a barra final.
-export function parsePathPrefix(text: string): Result<string, string> {
-    return PREFIX_PATTERN.test(text) ? succeed(withoutTrailingSlash(text)) : fail(`Prefixo inválido: "${text}". Use um caminho como /api`);
+export function parsePathPrefix(text: string): Result<string, LocalizedText> {
+    return PREFIX_PATTERN.test(text) ? succeed(withoutTrailingSlash(text)) : fail(PROXY_MESSAGES.invalidPrefix(text));
 }
 
 export function startsWithPrefix(path: string, prefix: string): boolean {

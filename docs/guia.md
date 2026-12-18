@@ -11,6 +11,7 @@ Neste guia, `frevo` é o comando instalado. Sem instalar, use `npx frevo-proxy` 
 - [Saber de onde veio um erro](#saber-de-onde-veio-um-erro)
 - [O painel](#o-painel)
 - [O log](#o-log)
+- [O idioma](#o-idioma)
 - [O arquivo de configuração](#o-arquivo-de-configuração)
 - [Docker](#docker)
 - [Streams e WebSocket](#streams-e-websocket)
@@ -150,6 +151,16 @@ frevo --target localhost:3000 --log-format json | jq 'select(.status >= 500)'
 
 Com `--log-level debug`, aparece o detalhe de cada conexão; com `warn`, só os avisos e os erros. O log não leva cabeçalhos nem corpos.
 
+## O idioma
+
+O frevo fala português do Brasil (`pt-BR`), inglês (`en`) e espanhol (`es`), e inglês para qualquer outro idioma.
+
+- **O terminal e as respostas de erro** seguem o idioma do sistema. O `--lang en`, ou `lang: "en"` no arquivo de configuração, escolhe outro.
+- **O painel** segue o idioma do navegador, com um botão para trocar. O `--lang` não muda o painel.
+- **Num contêiner**, sem um idioma configurado, o frevo escreve em inglês.
+
+O que outras ferramentas leem é igual em todos os idiomas: os cabeçalhos, os campos do log em JSON (só muda o texto de `msg`, `error` e `stack`) e os tipos de erro, como `connection_refused`, que são os nomes padrão da RFC 9209.
+
 ## O arquivo de configuração
 
 Nada disso exige um arquivo. Quando o comando fica longo, ou o time quer versionar as opções junto com o projeto, crie um `frevo.config.ts` na pasta em que você roda o frevo:
@@ -181,6 +192,7 @@ export default {
 | `port`, `dashboardPort` | `--port`, `--dashboard-port` | `9000` |
 | `dashboardHost` | `--dashboard-host` | `"0.0.0.0"` |
 | `logFormat`, `logLevel` | `--log-format`, `--log-level` | `"json"`, `"debug"` |
+| `lang` | `--lang` | `"pt-BR"` |
 | `profiles` | `--profile` escolhe um | `{ instavel: { … } }` |
 
 - Um perfil muda só o que declara. Em caso de conflito, vale a linha de comando, depois o perfil, depois as opções gerais.

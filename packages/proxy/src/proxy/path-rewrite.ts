@@ -1,5 +1,6 @@
 import { HEADER } from "../http/constants.js";
 import type { OutgoingRequest } from "../http/outgoing-request.js";
+import type { LocalizedText } from "../shared/localized-text.js";
 import { succeed, type Result } from "../shared/result.js";
 import { mapPath, ROOT_PREFIX, type PathMapping } from "./path-mapping.js";
 import { parsePathPrefix } from "./path-prefix.js";
@@ -11,7 +12,7 @@ export type PathRewrite = ((request: OutgoingRequest) => OutgoingRequest) & { re
 export const KEEP_PATH: PathRewrite = (request) => request;
 
 // O caso comum em desenvolvimento: o front chama /api/... no mesmo endereço, e o backend não conhece o /api.
-export function createPrefixStripper(text: string): Result<PathRewrite, string> {
+export function createPrefixStripper(text: string): Result<PathRewrite, LocalizedText> {
     const prefix = parsePathPrefix(text);
     return prefix.ok ? succeed(stripPrefix(prefix.value)) : prefix;
 }

@@ -1,3 +1,4 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import { fail, type Failure } from "../shared/result.js";
 import type { StatusCode } from "./status.js";
 
@@ -9,7 +10,7 @@ export const PARSE_STATUS = {
 
 export interface ProtocolError {
     status: StatusCode;
-    message: string;
+    message: LocalizedText;
 }
 
 export interface IncompleteResult {
@@ -46,6 +47,6 @@ export function invalid(error: ProtocolError): InvalidResult {
     return { kind: PARSE_STATUS.INVALID, error };
 }
 
-export function failWith(status: StatusCode, message: string): Failure<ProtocolError> {
+export function failWith(status: StatusCode, message: LocalizedText): Failure<ProtocolError> {
     return fail({ status, message });
 }

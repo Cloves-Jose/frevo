@@ -11,6 +11,7 @@ import { PARSE_STATUS } from "../../src/http/parse-result.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import { rawResponse } from "../support/http-response.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
 const GET = "GET";
@@ -178,7 +179,7 @@ function chooseDecoder(raw: Buffer, requestMethod = GET): ReturnType<typeof choo
 function expectDecoder(raw: Buffer, requestMethod = GET): BodyDecoder {
   const decoder = chooseDecoder(raw, requestMethod);
   if (!decoder.ok) {
-    throw new Error(`Decodificador recusado: ${decoder.error.message}`);
+    throw new Error(`Decodificador recusado: ${decoder.error.message[TEST_LOCALE]}`);
   }
   return decoder.value;
 }
@@ -188,7 +189,7 @@ function decodeBody(raw: Buffer, requestMethod = GET): DecodedPiece {
   const bodyStart = expectComplete(parseResponseHead(raw)).size;
   const piece = expectDecoder(raw, requestMethod).decode(raw.subarray(bodyStart));
   if (!piece.ok) {
-    throw new Error(`Corpo recusado: ${piece.error.message}`);
+    throw new Error(`Corpo recusado: ${piece.error.message[TEST_LOCALE]}`);
   }
   return piece.value;
 }

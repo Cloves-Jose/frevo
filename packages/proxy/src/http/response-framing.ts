@@ -1,5 +1,7 @@
+import { LocalizedError } from "../shared/localized-text.js";
 import { encodeChunk, LAST_CHUNK } from "./chunked.js";
 import { HEADER, HTTP_VERSION, TRANSFER_CODING } from "./constants.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import type { HttpRequest } from "./request.js";
 import {
     hasKnownLength,
@@ -91,7 +93,7 @@ async function writeStreamedBody(body: StreamedBody, write: WriteData): Promise<
     }
     // Se o arquivo encolheu depois de medido, o cliente ficaria esperando os bytes que faltam do Content-Length.
     if (sentBytes !== body.length) {
-        throw new Error(`Corpo com ${sentBytes} bytes, mas o Content-Length anunciou ${body.length}`);
+        throw new LocalizedError(HTTP_MESSAGES.bodySizeMismatch(sentBytes, body.length));
     }
 }
 
