@@ -121,7 +121,7 @@ Open http://localhost:8081.
 - **Live traffic**: each request as it goes through, with filters kept in the URL. You can pause, clear and export. A response the browser blocks because of CORS is flagged.
 - **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command.
 
-It opens in your browser's language, or in English when it does not speak yours. The button next to the theme switch changes it, and the choice is kept in that browser.
+It opens in your browser's language, or in English when it does not speak yours. The selector in the top corner changes it, and the choice is kept in that browser.
 
 The dashboard shows real headers. That is why it only listens on your own machine (`127.0.0.1`), and the ones that carry credentials (`Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`) stay masked until you ask to see them. Bodies are not recorded, only their size. Everything lives in memory, for the last 500 exchanges, and is gone when frevo exits.
 
@@ -156,7 +156,7 @@ frevo --target localhost:3000 --log-format json | jq 'select(.status >= 500)'
 frevo speaks English (`en`), Spanish (`es`) and Brazilian Portuguese (`pt-BR`), and English for any other language.
 
 - **The terminal and the error responses** follow your system's language. `--lang es`, or `lang: "es"` in the configuration file, picks another one.
-- **The dashboard** follows your browser's language, with a button to change it. `--lang` does not affect it.
+- **The dashboard** follows your browser's language, with a selector to change it. `--lang` does not affect it.
 - **In a container**, with no language configured, frevo writes in English.
 
 What other tools read is the same in every language: headers, the fields of the JSON log (only the text of `msg`, `error` and `stack` changes) and the error types, such as `connection_refused`, which are the standard names from RFC 9209.

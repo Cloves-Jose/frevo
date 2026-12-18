@@ -6,7 +6,8 @@ import { AppSidebar } from "../../widgets/app-sidebar";
 import { ScreenFrame } from "./ScreenFrame";
 
 // A moldura de todas as telas: a sidebar à esquerda, ao lado a tela da rota atual num painel da altura da janela (quem
-// rola é o conteúdo da tela, por dentro dele), e a escolha do idioma e a troca de tema fixas no canto superior direito.
+// rola é o conteúdo da tela, por dentro dele), e a escolha do idioma e a troca de tema fixas no canto superior direito,
+// na altura das ações do título.
 export function AppLayout() {
     return (
         <div className="flex h-screen">
@@ -16,7 +17,7 @@ export function AppLayout() {
                     <Outlet />
                 </ScreenFrame>
             </main>
-            <div className="fixed top-5 right-4 z-50 flex">
+            <div className="fixed top-8 right-4 z-50 flex items-center gap-2">
                 <LanguageSelect />
                 <ThemeToggle />
             </div>

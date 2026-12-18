@@ -9,6 +9,9 @@ export interface PageTitleProps {
     actions?: ReactNode;
 }
 
+// À esquerda do canto da janela, onde ficam o idioma e a troca de tema.
+const ACTIONS_CLASSES = "mr-50 shrink-0";
+
 // O título de uma tela (o único <h1> dela) e, embaixo, uma frase sobre o que ela mostra.
 export function PageTitle({ title, subtitle, breadcrumb, actions }: Readonly<PageTitleProps>) {
     return (
@@ -18,7 +21,7 @@ export function PageTitle({ title, subtitle, breadcrumb, actions }: Readonly<Pag
                 <h1 className="text-heading-1 text-ink">{title}</h1>
                 <p className="text-body-sm text-ink-muted">{subtitle}</p>
             </div>
-            {actions}
+            {actions !== undefined && <div className={ACTIONS_CLASSES}>{actions}</div>}
         </header>
     );
 }

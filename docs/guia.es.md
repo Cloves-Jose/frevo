@@ -121,7 +121,7 @@ Abre http://localhost:8081.
 - **Tráfico en vivo:** cada petición en el momento en que pasa, con filtros que quedan en la URL. Puedes pausar, limpiar y exportar. Una respuesta que el navegador bloquea por CORS aparece marcada.
 - **Detalle de un intercambio:** haz clic en una ruta. Muestra qué pasó y qué hacer, cuánto tardó cada paso, qué cambió en cada cabecera y por qué, y la respuesta del backend junto a la que recibió el cliente. "Copiar como curl" copia la petición como un comando curl.
 
-Se abre en el idioma del navegador o, si no habla el tuyo, en inglés. El botón junto al cambio de tema elige otro idioma, y la elección se guarda en ese navegador.
+Se abre en el idioma del navegador o, si no habla el tuyo, en inglés. El selector de la esquina superior elige otro idioma, y la elección se guarda en ese navegador.
 
 El panel muestra cabeceras reales. Por eso solo escucha en tu propia máquina (`127.0.0.1`), y las que llevan credenciales (`Authorization`, `Proxy-Authorization`, `Cookie` y `Set-Cookie`) quedan enmascaradas hasta que pidas verlas. Los cuerpos no se guardan, solo su tamaño. Todo queda en memoria, con los últimos 500 intercambios, y desaparece cuando frevo se cierra.
 
@@ -156,7 +156,7 @@ frevo --target localhost:3000 --log-format json | jq 'select(.status >= 500)'
 frevo habla español (`es`), inglés (`en`) y portugués de Brasil (`pt-BR`), e inglés para cualquier otro idioma.
 
 - **La terminal y las respuestas de error** siguen el idioma del sistema. `--lang en`, o `lang: "en"` en el archivo de configuración, elige otro.
-- **El panel** sigue el idioma del navegador, con un botón para cambiarlo. `--lang` no lo afecta.
+- **El panel** sigue el idioma del navegador, con un selector para cambiarlo. `--lang` no lo afecta.
 - **En un contenedor**, sin un idioma configurado, frevo escribe en inglés.
 
 Lo que leen otras herramientas es igual en todos los idiomas: las cabeceras, los campos del log en JSON (solo cambia el texto de `msg`, `error` y `stack`) y los tipos de error, como `connection_refused`, que son los nombres estándar de la RFC 9209.

@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **The dashboard in three languages:** English, Spanish and Brazilian Portuguese. It opens in the browser's language, and a button next to the theme switch changes it.
+- **The dashboard in three languages:** English, Spanish and Brazilian Portuguese. It opens in the browser's language, and a selector in the top corner changes it.
 - **The terminal and the error responses in the same three languages:** `--help`, the log, the configuration errors and the responses frevo generates follow the system language. `--lang`, or `lang` in `frevo.config.ts`, picks another one.
 - **The documentation in Spanish:** the README, the guide, the comparison with the Vite proxy, how to contribute and the security policy.
 
