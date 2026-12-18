@@ -21,7 +21,7 @@ npx frevo-proxy --target localhost:3000
 
 No configuration file, no dependencies. `--help` explains every option.
 
-The dashboard speaks English, Spanish and Brazilian Portuguese. The terminal messages and `--help` are in Brazilian Portuguese for now.
+frevo speaks English, Spanish and Brazilian Portuguese: the dashboard follows your browser, and the terminal and the error responses follow your system. `--lang en` picks another language for the last two.
 
 ## Install
 

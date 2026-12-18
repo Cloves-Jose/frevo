@@ -7,10 +7,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Added
 
 - **The dashboard in three languages:** English, Spanish and Brazilian Portuguese. It opens in the browser's language, and a button next to the theme switch changes it.
+- **The terminal and the error responses in the same three languages:** `--help`, the log, the configuration errors and the responses frevo generates follow the system language. `--lang`, or `lang` in `frevo.config.ts`, picks another one.
 
 ### Changed
 
 - The dashboard opens in English when the browser asks for a language it does not speak. Until now it was always in Brazilian Portuguese.
+- The terminal messages and the error responses are in English when the system language is not Portuguese or Spanish, and in a container with no language configured. Until now they were always in Brazilian Portuguese: use `--lang pt-BR` to keep them. Headers, error types and the field names of the JSON log are the same in every language.
 
 ### Fixed
 

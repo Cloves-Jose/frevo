@@ -101,7 +101,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 
 - [ ] **Etapa 12, idiomas** (ver "Decisões dos idiomas"):
   - [x] **12.1, o painel:** português, inglês e espanhol, sem biblioteca: `shared/i18n` com os idiomas (`LOCALE`), o tipo `Localized<T>` (um valor por idioma: o que faltar não compila) e os textos lidos por `useMessages`; cada fatia com os seus dicionários no segmento `i18n/`, atrás de uma interface, e o `config/` só com o que não muda com o idioma; nas funções puras, o idioma é o último parâmetro; abre no idioma do navegador (`chooseLocale`, sem olhar a região, com o inglês para o resto) e troca pelo seletor ao lado do tema (`features/language-switch`, um `<select>` nativo sob o ícone, com cada idioma escrito nele mesmo), guardado no `localStorage` (`frevo-locale`) e repassado ao `lang` do `<html>`; números, horários e plural pelo idioma (relógio de 24 horas em todos); o MDN de cada idioma, e o inglês nas páginas que o espanhol não tem (429, 431 e 501); testes conferem que nenhum texto ficou por traduzir. O aviso de tamanho do Vite passou para 650 kB: os três idiomas vão no mesmo arquivo (de 491 para 533 kB), servido pela própria máquina. O GIF dos READMEs foi regravado em inglês, com a troca de idioma no fim, num arquivo novo.
-  - [ ] **12.2, o proxy:** `--lang` e `lang`, com o `--help`, o log, os erros de configuração e as respostas de erro.
+  - [x] **12.2, o proxy:** o `--help`, o log, os erros de configuração e as respostas de erro nos três idiomas. Os idiomas (`LOCALE`, `Localized`, `chooseLocale`) passaram para o `@frevo/events`, porque o painel e o proxy falam os mesmos. Uma mensagem é um dado com todas as traduções (`LocalizedText`), num `messages.ts` por pasta, e o idioma só é escolhido na saída: o logger, o terminal e o corpo de uma resposta. Assim, quem encontra um erro não sabe o idioma, e ele não é global: vai nas configurações de cada módulo (`locale`). Um erro lançado que pode acabar no log leva as traduções (`LocalizedError`), inclusive para o *stack trace*. O idioma do sistema vem do `Intl` (no Linux, do `LANG`), e é a fonte mais fraca: o arquivo, o perfil e o `--lang` valem sobre ele. Um erro na linha de comando já sai no idioma do `--lang`, mesmo que o erro esteja em outra opção (`findRequestedLocale`), e um erro no conjunto das opções, no idioma do arquivo. `messages.test.ts` confere o catálogo inteiro: tudo traduzido, sem português nas traduções e com os mesmos dados em cada idioma. O painel continua seguindo o navegador, e as respostas das rotas de exemplo (`/`, `/greet`) continuam como eram.
   - [ ] **12.3, documentação:** o README, o guia, a comparação com o proxy do Vite, o `CONTRIBUTING.md` e o `SECURITY.md` também em espanhol, e o changelog com as novidades. Depois, a versão 1.1.0.
 
 ## Escopo da v1
@@ -131,7 +131,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
-12. Idiomas (Etapa 12): o painel (feito), o proxy e a documentação, para a 1.1.0.
+12. Idiomas (Etapa 12): o painel e o proxy (feitos) e a documentação, para a 1.1.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -199,7 +199,7 @@ Nada é publicado (npm, imagem) sem um pedido explícito do autor.
 
 1. **Idiomas:** português do Brasil, inglês e espanhol.
 2. **No painel:** o idioma do navegador, com um seletor ao lado da troca de tema.
-3. **No terminal e nas respostas de erro:** o idioma do sistema, com `--lang` (ou `lang` no arquivo) para escolher outro.
+3. **No terminal e nas respostas de erro:** o idioma do sistema, com `--lang` (ou `lang` no arquivo) para escolher outro. Nunca o `Accept-Language` do cliente: a resposta e o log do mesmo erro sairiam em idiomas diferentes.
 4. **Qualquer outro idioma recebe o inglês**, inclusive um contêiner sem idioma configurado.
 5. **Não se traduz** o que outra ferramenta lê: cabeçalhos, códigos de erro (`connection_refused`), campos do log em JSON e nomes das opções.
 6. **Sem biblioteca**, nem no painel: dicionários tipados, em que uma tradução que falta não compila.
@@ -312,9 +312,10 @@ frevo/
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
 ├── vitest.config.ts     roda os testes de todos os pacotes (projects)
 └── packages/
-    ├── events/          @frevo/events: o formato aberto dos eventos de tráfego, sem Node e sem DOM
+    ├── events/          @frevo/events: o formato aberto dos eventos de tráfego, e os idiomas que o painel e o proxy falam, sem Node e sem DOM
     │   └── src/
     │       ├── index.ts        a entrada pública: só o que o pacote expõe
+    │       ├── locale.ts       os idiomas do painel e do proxy: LOCALE, Localized<T> (um valor por idioma), chooseLocale e createPerLocale
     │       ├── exchange.ts     o evento de uma troca (ExchangeEvent): fases, tipos, origem, salto da falha, enquadramento, desfecho e túnel; o que o chaos provocou (InjectedChaos); o cliente com a porta, a resposta como foi ao cliente e a cabeça do backend como chegou, e os tempos de cada passo; numa recusa da conexão, o que chegou da requisição no lugar dela (ReceivedRequest); a troca com uma falha (FailedExchange)
     │       ├── dashboard-api.ts  a API que o servidor do dashboard atende e o painel chama: caminhos (todos sob DASHBOARD_API_SEGMENT), snapshot (com a última falha), nomes dos eventos do stream, o ?since e quantas trocas são guardadas (RETAINED_EXCHANGES)
     │       ├── backend-status.ts  um backend como o painel o mostra (BackendStatus): estado, desde quando, motivo da queda, requisições em andamento e as rotas que atende
@@ -344,13 +345,16 @@ src/
 │   ├── random.ts        Random: um número em [0, 1), injetado para os testes não dependerem do acaso
 │   ├── wait.ts          Wait: uma pausa em milissegundos, injetada para os testes não esperarem de verdade
 │   ├── ip-address.ts    endereço IP escrito por uma pessoa, sem aceitar nomes
+│   ├── language.ts      idioma escrito por uma pessoa (--lang) → Locale, e o idioma do sistema (detectSystemLocale)
+│   ├── localized-text.ts  LocalizedText: uma mensagem em todos os idiomas, escolhida só na saída; LocalizedError, o erro lançado com uma
+│   ├── messages.ts      as mensagens da pasta em cada idioma; chaos/, config/, dashboard/, http/, proxy/ e traffic/ têm o seu
 │   ├── port.ts          porta escrita por uma pessoa → número de 1 a 65535
 │   ├── byte-size.ts     tamanho escrito por uma pessoa ("512kb", "10mb") → bytes, em potências de 1024
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
 │   ├── non-empty-array.ts  NonEmptyArray: lista com pelo menos um item garantida pelo tipo, e o isNonEmpty que a prova
-│   ├── log-entry.ts     uma linha de log: os níveis (e o --log-level lido como texto), os campos, as saídas e o formato (LogFormat)
+│   ├── log-entry.ts     uma linha de log: os níveis (e o --log-level lido como texto), os campos (traduzidos por translateFields), as saídas e o formato (LogFormat)
 │   ├── log-formats.ts   os formatos: texto para o terminal (com o requestId como req=) e JSON Lines para ferramentas, escolhidos pelo nome (--log-format)
-│   └── logger.ts        Logger: o que os módulos chamam, criado na partida com o formato e o nível; withFields (campos fixos em toda linha) e describeError
+│   └── logger.ts        Logger: o que os módulos chamam, criado na partida com o formato, o nível e o idioma; withFields (campos fixos em toda linha) e describeError
 ├── http/                protocolo HTTP/1.1, reaproveitável pelo servidor e pelo proxy
 │   ├── constants.ts     constantes do protocolo (CRLF, codificação da cabeça, versões, nomes de cabeçalho, inclusive o X-Request-Id, os do SSE e a CSP, opções de Connection, inclusive upgrade, a diretiva no-cache, os métodos e os aceitos, SUPPORTED_METHODS)
 │   ├── limits.ts        limites de tamanho da cabeça e do corpo da requisição
@@ -373,15 +377,15 @@ src/
 │   ├── outgoing-request.ts  requisição que o frevo envia como cliente: os campos como saem, com o Content-Length calculado pelo corpo (listRequestFields), e a serialização
 │   ├── status.ts        códigos de status (inclusive o 101, o 403 do dashboard e os do proxy: 429, 502, 503, 504), reason phrases (vazia para um status desconhecido) e status sem corpo (204, 304)
 │   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o que só a conexão sabe (ConnectionInfo: o endereço, a porta e quanto a requisição levou para chegar), e responde com HTTP ou com a troca de protocolo; scopeLoggerTo, o logger com o X-Request-Id da requisição
-│   ├── refusal.ts       RefusalHandler: quem responde às recusas da conexão (Refusal: o erro, os bytes recebidos, o endereço e a espera), injetado por quem cria a conexão; RESPOND_TO_REFUSAL, o padrão
+│   ├── refusal.ts       RefusalHandler: quem responde às recusas da conexão (Refusal: o erro, os bytes recebidos, o endereço e a espera), injetado por quem cria a conexão; respondToRefusalsIn, o padrão, no idioma escolhido
 │   ├── server-sent-events.ts  formato text/event-stream (WHATWG HTML §9.2): um evento com id, nome e dados em várias linhas
 │   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
-│   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard), a troca de protocolo (ProtocolSwitch, com takeOver), o relato do handler para o registro do tráfego (ResponseReport), a resposta a uma falha inesperada (INTERNAL_ERROR_RESPONSE) e as duas cabeças: os campos na ordem em que saem (listHeadFields, listSwitchHeadFields) e a serialização
+│   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard), a troca de protocolo (ProtocolSwitch, com takeOver), o relato do handler para o registro do tráfego (ResponseReport), a resposta a uma falha inesperada (buildInternalErrorResponse) e as duas cabeças: os campos na ordem em que saem (listHeadFields, listSwitchHeadFields) e a serialização
 │   ├── response-framing.ts  enquadramento da resposta: sem corpo (204, 304), Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
 │   └── response-writer.ts  as opções de escrita de uma requisição (chooseWriteOptions; CLOSE_AFTER_RESPONSE nas recusas) e a cabeça planejada (planHead: enquadramento e persistência), que o registro do tráfego descreve sem escrever; ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain) e libera o corpo em qualquer desfecho, inclusive quando o cliente fecha a conexão; na troca de protocolo, escreve o 101
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
-│   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal; serveFileInside serve um arquivo pelos segmentos, e a pasta ausente é 404
+│   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal; findFileInside acha um arquivo pelos segmentos, ausente quando ele ou a pasta não existem
 ├── chaos/               problemas provocados de propósito (--chaos), por fora do proxy, que não sabe que ele existe
 │   ├── chaos-settings.ts  ChaosSettings: o que provocar, os cenários prontos e o --chaos lido como texto
 │   ├── percentage.ts    uma porcentagem escrita por uma pessoa ("10%") → número
@@ -444,9 +448,11 @@ src/
 │   └── dashboard-server.ts  o handler só para Host local (403 contra DNS rebinding) e a partida em 127.0.0.1:8081, que não derruba o proxy se a porta estiver ocupada, anuncia o painel (ou só a API, sem o build) e, com a porta aberta, alimenta o stream com os backends e as métricas
 ├── router.ts            tabela de rotas da aplicação e seus handlers
 ├── configuration.ts     as configurações resolvidas, descritas para o painel (DashboardConfiguration), com os limites e os métodos aceitos
-├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --port, --dashboard-port, --dashboard-host, --log-format e --log-level nos dois modos) → opções interpretadas e a escolha do arquivo e do perfil (--config, --profile), ou mensagem de uso
+├── cli.ts               argumentos da linha de comando (--target repetível, --strip-prefix, --balance, --rate-limit, --timeout, --chaos, e --port, --dashboard-port, --dashboard-host, --log-format, --log-level e --lang nos dois modos) → opções interpretadas e a escolha do arquivo e do perfil (--config, --profile), ou mensagem de uso; findRequestedLocale, o idioma pedido mesmo numa linha com erro
+├── cli-messages.ts      a forma de uso e a explicação de cada opção, em cada idioma
+├── messages.ts          o que o processo diz de si mesmo, da partida ao encerramento, e de cada conexão, em cada idioma
 ├── cli-information.ts   o --help, com uma explicação por opção, e o --version, lido do package.json
-├── startup.ts           a linha de comando e o arquivo → as configurações da partida, e de onde vieram
+├── startup.ts           o idioma do sistema, o arquivo e a linha de comando → as configurações da partida e de onde vieram, ou o erro com o idioma em que dizê-lo
 ├── connection.ts        ciclo de vida de uma conexão: buffer, uma resposta por vez pelo handler recebido (com o endereço, a porta e quanto a requisição levou para chegar), recusas respondidas por quem a criou, o detalhe de cada conexão no debug, keep-alive, timeouts (durante uma resposta, só para o cliente que parou de ler) e entrega do socket numa troca de protocolo; no encerramento, fecha quando a resposta em andamento termina (closeWhenDone) ou na hora (cut)
 ├── server.ts            aceita conexões TCP e entrega cada uma a uma HttpConnection com o handler escolhido e as opções da conexão (recusa, prazos, relógio, logger), e conta as abertas (trackOpenConnections); HttpServer encerra em ordem (shutDown): espera cada conexão terminar e corta o resto no fim do prazo
 ├── shutdown.ts          o encerramento do processo: o primeiro SIGINT ou SIGTERM encerra o proxy em ordem e depois o dashboard, e o segundo sai na hora
@@ -467,6 +473,8 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 │   ├── path-rewrite.ts  stripperOf: uma reescrita de prefixo pronta, para os testes
 │   ├── proxy-settings.ts  configurações do proxy para os testes: prazos curtos, um backend ou vários, balanceador de teste (lendingOnce)
 │   ├── settings.ts      as configurações de uma linha de comando (settingsOf) ou de várias fontes de opções (resolved)
+│   ├── language.ts      o idioma das asserções (TEST_LOCALE) e as mensagens conferidas por um trecho (saying, failingWith)
+│   ├── placeholder.ts   um argumento de mentira para qualquer mensagem, que o messages.test.ts procura em cada tradução
 │   ├── log-book.ts      LogBook: um Logger que guarda as linhas (nível, mensagem e campos), para conferir o que foi logado
 │   ├── manual-clock.ts  ManualClock: relógio que só anda quando o teste manda, para o token bucket, o limitador e as durações do tráfego
 │   ├── exchange-event.ts  buildExchangeEvent: um evento de troca completo, sem passar pela coleta, para quem os consome
@@ -483,7 +491,9 @@ test/                    espelha src/ (ex.: src/http/request.ts → test/http/re
 ├── dashboard/           espelha src/dashboard/; dashboard-server.test.ts sobe a aplicação e o dashboard e lê pelo SSE a troca que passou e a requisição recusada, e dashboard-ui.test.ts o painel servido, com e sem o build
 ├── proxy/               espelha src/proxy/; proxy-handler.test.ts inclui a integração cliente → frevo → backend falso, backend-exchange.test.ts o corpo em stream e o 101, tunnel.test.ts o WebSocket pelo proxy, e forwarding-report.test.ts o relato do proxy ao registro do tráfego
 ├── configuration.test.ts  a configuração descrita para o painel: os padrões e o que a linha de comando escolheu
-├── cli-information.test.ts  o --help, que explica todas as opções, e o --version
+├── cli-information.test.ts  o --help, que explica todas as opções em cada idioma, e o --version
+├── messages.test.ts     o catálogo de mensagens: tudo traduzido, e com os mesmos dados em cada idioma
+├── localized-responses.test.ts  integração: as respostas de erro em inglês e em espanhol
 ├── scripts/             espelha scripts/: o formato dos eventos embutido
 ├── cli.test.ts          linha de comando: --target (um ou vários), --strip-prefix, --balance, --rate-limit, --timeout, --chaos, --log-format, --log-level, argumento solto, opção desconhecida e opções sem valor
 ├── connection.test.ts   conexão com um handler de teste injetado: 500, ordem, corpo defeituoso, handler lento, slow read, troca de protocolo
@@ -665,7 +675,7 @@ src/
     │   ├── mdn-url.ts       mdnStatusUrl e mdnCorsUrl: a página do MDN no idioma, ou em inglês quando ele não a tem
     │   └── pluralize.ts     pluralize: a forma da palavra para a contagem
     ├── i18n/
-    │   ├── locale.ts          LOCALE, Localized<T> (um valor por idioma) e chooseLocale
+    │   ├── locale.ts          o nome de cada idioma, escrito nele mesmo; os idiomas vêm do @frevo/events
     │   └── locale-context.ts  o idioma para os componentes: useLocale, useLocaleChoice e useMessages
     └── ui/
         ├── tooltip/   Tooltip: o do Radix, sem atraso, com a seta, a animação do tema e uma largura máxima
@@ -757,6 +767,7 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 - **Encapsule condicionais** (G28): uma expressão booleana com mais de uma condição, ou com significado de domínio, vira uma função ou constante com nome (ex.: `isUnservableSegment(segment)` em vez da expressão solta no `if`).
 - **Evite condicionais negativas** (G29): prefira `isComplete(result)` a `!isIncomplete(result)`, e nomes afirmativos para booleanos.
 - **Nenhuma duplicação** (G5, DRY): constantes, helpers e regras repetidos em mais de um módulo vão para um lugar só (ex.: `CRLF_BYTES` e `NOT_FOUND_INDEX` em `src/http/constants.ts`). Nos testes, helpers repetidos vão para `test/support/`.
+- **Mensagens para pessoas** (log, terminal, resposta de erro) ficam no `messages.ts` da pasta, em todos os idiomas, e o módulo as passa adiante inteiras: quem escolhe o idioma é a saída.
 - **Nenhum número ou string mágica** (G25): todo literal com significado vira constante nomeada (ex.: `CRLF`, `NOT_FOUND_INDEX = -1`, limites de tamanho, nomes de cabeçalho como `"content-length"`). `0`, `1` e `""` óbvios são aceitos.
 
 ### Módulos, classes e formatação (cap. 5 e 10)
@@ -795,6 +806,7 @@ As regras seguem o *Clean Code* (Robert C. Martin); entre parênteses, o capítu
 npm run dev        # tsx watch do proxy (porta 8080, rotas da aplicação; API do dashboard na 8081), lendo os outros pacotes pela fonte
 npm run dev -- --target localhost:3000  # reverse proxy para o backend em localhost:3000
 npm run dev -- --log-format json --log-level debug  # log em JSON Lines, com o detalhe de cada conexão
+npm run dev -- --target localhost:3000 --lang es  # o log e as respostas de erro em espanhol
 npm run dev -- --target localhost:3000 --chaos latency=200ms,jitter=50ms  # cada requisição espera de 150 a 250 ms
 npm run dev -- --target localhost:3000 --chaos unstable-backend  # um backend lento, que às vezes falha
 npm run dev -- --profile instavel --port 9000  # um perfil do packages/proxy/frevo.config.ts, noutra porta
