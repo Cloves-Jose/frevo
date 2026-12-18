@@ -121,7 +121,7 @@ Abra http://localhost:8081.
 - **Tráfego ao vivo:** cada requisição no momento em que passa, com filtros que ficam na URL. Dá para pausar, limpar e exportar. Uma resposta que o navegador bloqueia por CORS aparece marcada.
 - **Detalhe de uma troca:** clique num caminho. Mostra o que aconteceu e o que fazer, quanto cada passo levou, o que mudou em cada cabeçalho e por quê, e a resposta do backend ao lado da que o cliente recebeu. "Copiar como curl" copia a requisição como um comando curl.
 
-Ele abre no idioma do navegador ou, se não fala o seu, em inglês. O botão ao lado da troca de tema muda o idioma, e a escolha fica guardada naquele navegador.
+Ele abre no idioma do navegador ou, se não fala o seu, em inglês. O seletor no canto superior muda o idioma, e a escolha fica guardada naquele navegador.
 
 O painel mostra cabeçalhos reais. Por isso, ele só escuta na própria máquina (`127.0.0.1`), e os que levam credenciais (`Authorization`, `Proxy-Authorization`, `Cookie` e `Set-Cookie`) ficam mascarados até você pedir para ver. Os corpos não são gravados, só o tamanho deles. Tudo fica na memória, nas últimas 500 trocas, e some quando o frevo encerra.
 
@@ -156,7 +156,7 @@ Com `--log-level debug`, aparece o detalhe de cada conexão; com `warn`, só os 
 O frevo fala português do Brasil (`pt-BR`), inglês (`en`) e espanhol (`es`), e inglês para qualquer outro idioma.
 
 - **O terminal e as respostas de erro** seguem o idioma do sistema. O `--lang en`, ou `lang: "en"` no arquivo de configuração, escolhe outro.
-- **O painel** segue o idioma do navegador, com um botão para trocar. O `--lang` não muda o painel.
+- **O painel** segue o idioma do navegador, com um seletor para trocar. O `--lang` não muda o painel.
 - **Num contêiner**, sem um idioma configurado, o frevo escreve em inglês.
 
 O que outras ferramentas leem é igual em todos os idiomas: os cabeçalhos, os campos do log em JSON (só muda o texto de `msg`, `error` e `stack`) e os tipos de erro, como `connection_refused`, que são os nomes padrão da RFC 9209.
