@@ -4,11 +4,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-18
+
 ### Added
 
 - **The dashboard in three languages:** English, Spanish and Brazilian Portuguese. It opens in the browser's language, and a selector in the top corner changes it.
 - **The terminal and the error responses in the same three languages:** `--help`, the log, the configuration errors and the responses frevo generates follow the system language. `--lang`, or `lang` in `frevo.config.ts`, picks another one.
 - **The documentation in Spanish:** the README, the guide, the comparison with the Vite proxy, how to contribute and the security policy.
+- **Provenance on npm:** the package is now published by GitHub Actions, and its npm page links to the commit and the build it came from.
 
 ### Changed
 
@@ -46,6 +49,7 @@ The first published version, on npm only.
 - **Graceful shutdown** on Ctrl+C and `SIGTERM`.
 - **Docker image** for amd64 and arm64.
 
-[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.0.1...main
+[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.1.0...main
+[1.1.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.0.1
 [1.0.0]: https://www.npmjs.com/package/frevo-proxy/v/1.0.0

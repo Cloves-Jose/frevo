@@ -1,0 +1,62 @@
+name: Pacote do npm
+
+# Só uma tag de versão publica: v1.0.0, ou v1.0.0-rc.1 para uma prévia.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+env:
+  VERSION_TAG: ${{ github.ref_name }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          # Sem cache em nenhuma publicação: outro workflow poderia ter gravado nele.
+          package-manager-cache: false
+      - name: A tag é a versão do package.json
+        run: test "$VERSION_TAG" = "v$(node --print 'require("./packages/proxy/package.json").version')"
+      - run: npm ci
+      - run: npm test
+      - run: npm run test:package
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Espera a aprovação do autor, nas regras do ambiente.
+    environment: npm
+    permissions:
+      contents: read
+      # O npm confia neste workflow (Trusted Publisher) e troca a identidade dele por uma credencial que logo expira: não
+      # há nenhum token guardado. Renomear este arquivo ou o ambiente desfaz a ligação.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      # Uma prévia vai para o next: quem instala sem pedir versão continua recebendo a estável.
+      - name: Publica
+        run: |
+          tag=latest
+          if [[ "$VERSION_TAG" == *-* ]]; then
+            tag=next
+          fi
+          npm publish --workspace frevo-proxy --tag "$tag"
