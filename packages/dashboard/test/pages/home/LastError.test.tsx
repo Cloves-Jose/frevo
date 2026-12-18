@@ -86,7 +86,7 @@ describe("LastError", () => {
 
     expect(within(panel()).getByText("Gerado pelo proxy, não pelo seu código")).toBeDefined();
     expect(within(panel()).getByRole("link", { name: "Entenda este erro" }).getAttribute("href")).toBe(
-      "https://developer.mozilla.org/pt-BR/docs/Web/HTTP/Status/502",
+      "https://developer.mozilla.org/pt-BR/docs/Web/HTTP/Reference/Status/502",
     );
   });
 

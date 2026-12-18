@@ -1,9 +1,9 @@
-export { explainError, explainFault, referenceUrlOf, type ErrorExplanation } from "./config/error-explanations";
+export { explainError, explainFault, type ErrorExplanation } from "./config/error-explanations";
 export { EXCHANGE_KIND_LABELS } from "./config/exchange-kinds";
 export { CORS_PROBLEM, corsBlockOf, type CorsBlock, type CorsProblem } from "./lib/cors";
-export { formatExchangeBytes, formatExchangeDuration } from "./lib/exchange-quantities";
-export { FAILED_PART_DESCRIPTIONS, failedPartOf } from "./lib/failure-path";
-export { requestLineOf, requestTargetOf } from "./lib/request-line";
+export { formatElapsed, formatExchangeBytes, formatExchangeDuration } from "./lib/exchange-quantities";
+export { failedPartOf } from "./lib/failure-path";
+export { receivedTargetOf, requestLineOf, requestTargetOf } from "./lib/request-line";
 export { applyStreamMessage, comesFromRestartedServer } from "./model/stream-messages";
 export { RESYNC_DELAY_MS, TrafficConnection, type NotificationSchedule } from "./model/traffic-connection";
 export { TrafficConnectionContext, useTrafficSelector } from "./model/traffic-context";
@@ -27,3 +27,4 @@ export {
 } from "./model/traffic-state";
 export { ExchangeLink, type ExchangeLinkState } from "./ui/ExchangeLink";
 export { FailurePath } from "./ui/FailurePath";
+export { WaitingNote } from "./ui/WaitingNote";

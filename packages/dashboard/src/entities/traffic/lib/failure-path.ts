@@ -1,5 +1,8 @@
 import { FAILED_HOP, RESPONSE_ORIGIN, type FailedExchange, type FailedHop, type ResponseOrigin } from "@frevo/events";
 
+import type { Locale } from "../../../shared/i18n";
+import { TRAFFIC_MESSAGES } from "../i18n";
+
 // As partes do caminho cliente → frevo → backend que podem ter falhado.
 export const PATH_PART = {
     CLIENT_LINK: "client-link",
@@ -17,20 +20,14 @@ const FAILED_PART_BY_HOP: Record<FailedHop, (origin: ResponseOrigin) => PathPart
     [FAILED_HOP.RESPONSE_BODY]: (origin) => (origin === RESPONSE_ORIGIN.BACKEND ? PATH_PART.BACKEND_LINK : PATH_PART.FREVO),
 };
 
-// O que o diagrama mostra, dito para o leitor de tela.
-export const FAILED_PART_DESCRIPTIONS: Record<PathPart, string> = {
-    [PATH_PART.CLIENT_LINK]: "A falha foi entre o cliente e o frevo.",
-    [PATH_PART.FREVO]: "A falha foi no próprio frevo.",
-    [PATH_PART.BACKEND_LINK]: "A falha foi entre o frevo e o backend.",
-};
-
 export function failedPartOf({ error }: FailedExchange): PathPart {
     return FAILED_PART_BY_HOP[error.hop](error.origin);
 }
 
 // O backend entra no caminho quando a requisição chegou a ir até ele, ou quando a falha foi na conversa com ele.
-export function backendLabelOf(exchange: FailedExchange): string | undefined {
+export function backendLabelOf(exchange: FailedExchange, locale: Locale): string | undefined {
+    const label = TRAFFIC_MESSAGES[locale].backend;
     const backend = exchange.backend ?? exchange.attempts.at(-1)?.backend;
-    if (backend !== undefined) return `backend ${backend}`;
-    return failedPartOf(exchange) === PATH_PART.BACKEND_LINK ? "backend" : undefined;
+    if (backend !== undefined) return `${label} ${backend}`;
+    return failedPartOf(exchange) === PATH_PART.BACKEND_LINK ? label : undefined;
 }

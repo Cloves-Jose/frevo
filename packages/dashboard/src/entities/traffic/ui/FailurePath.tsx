@@ -1,8 +1,10 @@
 import type { FailedExchange } from "@frevo/events";
 import { ArrowRight, X, type LucideIcon } from "lucide-react";
 
+import { useLocale, useMessages } from "../../../shared/i18n";
 import { joinClasses } from "../../../shared/lib";
-import { backendLabelOf, FAILED_PART_DESCRIPTIONS, failedPartOf, PATH_PART, type PathPart } from "../lib/failure-path";
+import { TRAFFIC_MESSAGES } from "../i18n";
+import { backendLabelOf, failedPartOf, PATH_PART, type PathPart } from "../lib/failure-path";
 
 const TONE = {
     OK: "ok",
@@ -28,18 +30,19 @@ interface FailurePathProps {
 // O caminho da requisição, cliente → frevo → backend, com um X onde ela falhou. O desenho é só para quem vê; o leitor
 // de tela recebe a mesma informação numa frase.
 export function FailurePath({ exchange, captionClasses = "sr-only" }: Readonly<FailurePathProps>) {
+    const messages = useMessages(TRAFFIC_MESSAGES);
     const failedPart = failedPartOf(exchange);
-    const backend = backendLabelOf(exchange);
+    const backend = backendLabelOf(exchange, useLocale());
     const toneOf = (part: PathPart): Tone => (part === failedPart ? TONE.FAILED : TONE.OK);
     return (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <div aria-hidden="true" className="flex flex-wrap items-center gap-2">
-                <PathNode label="cliente" tone={TONE.OK} />
+                <PathNode label={messages.client} tone={TONE.OK} />
                 <PathLink tone={toneOf(PATH_PART.CLIENT_LINK)} />
                 <PathNode label="frevo" tone={toneOf(PATH_PART.FREVO)} />
                 {backend !== undefined && <BackendHop label={backend} tone={toneOf(PATH_PART.BACKEND_LINK)} />}
             </div>
-            <p className={captionClasses}>{FAILED_PART_DESCRIPTIONS[failedPart]}</p>
+            <p className={captionClasses}>{messages.failedPart[failedPart]}</p>
         </div>
     );
 }

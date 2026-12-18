@@ -6,7 +6,7 @@
 
 Em desenvolvimento, o seu front-end fala direto com a API. Em produção, sempre existe alguém no meio: um proxy que aplica prazos e limites de tamanho, distribui a carga e devolve erros que o seu código nunca gerou. O frevo põe esse alguém na sua máquina, para esses bugs aparecerem antes do deploy.
 
-![O painel do frevo: o tráfego ao vivo, um 504 e a explicação de onde a requisição falhou](docs/images/dashboard.gif)
+![O painel do frevo: o tráfego ao vivo, um 504, a explicação de onde a requisição falhou e a mesma tela em espanhol e português](docs/images/dashboard-languages.gif)
 
 ## Comece em um comando
 

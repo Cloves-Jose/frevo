@@ -1,9 +1,11 @@
 import type { ExchangeEvent } from "@frevo/events";
 
-import { formatExchangeDuration, selectConfiguration, useTrafficSelector } from "../../../entities/traffic";
-import { formatDuration, joinClasses } from "../../../shared/lib";
+import { formatElapsed, formatExchangeDuration, selectConfiguration, useTrafficSelector } from "../../../entities/traffic";
+import { useLocale, useMessages } from "../../../shared/i18n";
+import { joinClasses } from "../../../shared/lib";
 import { Panel } from "../../../shared/ui/panel";
 import { failureNoteOf } from "../config/failure-notes";
+import { EXCHANGE_MESSAGES } from "../i18n";
 import { describeTimeline, layOutSteps, STEP_TONE, stepDurationOf, type LaidOutStep, type StepTone } from "../lib/timeline";
 
 const BAR_TONE_CLASSES: Readonly<Record<StepTone, string>> = {
@@ -12,17 +14,18 @@ const BAR_TONE_CLASSES: Readonly<Record<StepTone, string>> = {
     [STEP_TONE.FAILED]: "bg-danger",
     [STEP_TONE.ERROR_RESPONSE]: "bg-warning",
 };
-const IN_PROGRESS = "em andamento";
-const FAILED_STEP_NOTE = " (a falha foi aqui)";
 
 // Quanto cada passo levou e em que ponto da troca ele aconteceu, pelos tempos que o frevo mediu.
 export function Timeline({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
+    const locale = useLocale();
+    const { title, total } = useMessages(EXCHANGE_MESSAGES).timeline;
+    const duration = formatExchangeDuration(exchange, locale);
     const configuration = useTrafficSelector(selectConfiguration);
-    const note = failureNoteOf(exchange, configuration?.proxy?.timeouts);
+    const note = failureNoteOf(exchange, configuration?.proxy?.timeouts, locale);
     return (
-        <Panel title="Linha do tempo" aside={describeTotal(exchange)}>
+        <Panel title={title} aside={exchange.timings.totalMs === undefined ? duration : total(duration)}>
             <ul className="flex flex-col gap-2">
-                {layOutSteps(describeTimeline(exchange)).map((step) => (
+                {layOutSteps(describeTimeline(exchange, locale)).map((step) => (
                     <StepRow key={step.label} step={step} />
                 ))}
             </ul>
@@ -31,23 +34,18 @@ export function Timeline({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
     );
 }
 
-function describeTotal(exchange: ExchangeEvent): string {
-    const duration = formatExchangeDuration(exchange);
-    return exchange.timings.totalMs === undefined ? duration : `${duration} no total`;
-}
-
 // A barra é só para quem vê; o leitor de tela recebe o nome do passo, a duração e onde a falha foi.
 function StepRow({ step }: Readonly<{ step: LaidOutStep }>) {
-    const duration = stepDurationOf(step);
+    const { failedHere } = useMessages(EXCHANGE_MESSAGES).timeline;
     return (
         <li className="grid grid-cols-[11rem_1fr_5.5rem] items-center gap-3 text-body-sm text-ink">
             <span>
                 {step.label}
-                {step.tone === STEP_TONE.FAILED && <span className="sr-only">{FAILED_STEP_NOTE}</span>}
+                {step.tone === STEP_TONE.FAILED && <span className="sr-only">{` ${failedHere}`}</span>}
             </span>
             <StepTrack step={step} />
             <span className="text-right text-code-sm text-ink-muted tabular-nums">
-                {duration === undefined ? IN_PROGRESS : formatDuration(duration)}
+                {formatElapsed(stepDurationOf(step), useLocale())}
             </span>
         </li>
     );

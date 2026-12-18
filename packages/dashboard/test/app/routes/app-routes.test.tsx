@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import { APP_ROUTES } from "../../../src/app/routes/app-routes";
 import { TrafficConnectionContext } from "../../../src/entities/traffic";
+import { LOCALE, LocaleContext } from "../../../src/shared/i18n";
 import { FakeDashboard } from "../../support/fake-dashboard";
 
 // A conexão nunca começa: as rotas só precisam de uma para a sidebar ler o estado.
@@ -13,6 +14,16 @@ function renderAppAt(path: string): void {
     <TrafficConnectionContext value={new FakeDashboard().connection}>
       <RouterProvider router={createMemoryRouter(APP_ROUTES, { initialEntries: [path] })} />
     </TrafficConnectionContext>,
+  );
+}
+
+function renderEnglishAppAt(path: string): void {
+  render(
+    <LocaleContext value={{ locale: LOCALE.EN, chooseLocale: () => undefined }}>
+      <TrafficConnectionContext value={new FakeDashboard().connection}>
+        <RouterProvider router={createMemoryRouter(APP_ROUTES, { initialEntries: [path] })} />
+      </TrafficConnectionContext>
+    </LocaleContext>,
   );
 }
 
@@ -58,5 +69,19 @@ describe("rotas do painel", () => {
     fireEvent.click(screen.getByRole("link", { name: "Voltar para a visão geral" }));
 
     expect(within(screen.getByRole("main")).getByRole("heading", { level: 1 }).textContent).toBe("Visão geral");
+  });
+});
+
+describe("rotas do painel em outro idioma", () => {
+  it.each([
+    { path: "/", title: "Overview" },
+    { path: "/traffic", title: "Live traffic" },
+    { path: "/traffic/42", title: "Exchange 42" },
+    { path: "/trafego", title: "Page not found" },
+  ])("mostra $path em inglês", ({ path, title }) => {
+    renderEnglishAppAt(path);
+
+    expect(pageTitle()).toBe(title);
+    expect(screen.getByRole("main").textContent).not.toMatch(/[áéíóúãõç]/);
   });
 });

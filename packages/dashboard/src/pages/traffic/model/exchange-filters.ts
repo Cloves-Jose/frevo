@@ -1,6 +1,6 @@
 import { RESPONSE_ORIGIN, type ExchangeEvent, type ResponseOrigin } from "@frevo/events";
 
-import { requestTargetOf } from "../../../entities/traffic";
+import { receivedTargetOf } from "../../../entities/traffic";
 import { STATUS_CLASS, statusClassOf, type StatusClass } from "../../../shared/lib";
 
 export const STATUS_FILTER = {
@@ -62,7 +62,7 @@ const FILTER_CHECKS: readonly FilterCheck[] = [
     (exchange, { origin }) => origin === undefined || ORIGINS_BY_FILTER[origin].has(exchange.response.origin),
     (exchange, { method }) => method === undefined || exchange.request?.method === method,
     (exchange, { backend }) => backend === undefined || exchange.backend === backend,
-    (exchange, { search }) => includesIgnoringCase(requestTargetOf(exchange), search),
+    (exchange, { search }) => includesIgnoringCase(receivedTargetOf(exchange), search),
 ];
 
 export function filterExchanges(exchanges: readonly ExchangeEvent[], filters: ExchangeFilters): readonly ExchangeEvent[] {

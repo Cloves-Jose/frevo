@@ -1,6 +1,5 @@
 import type { HeaderPair, RecordedRequest } from "@frevo/events";
 
-const HIDDEN_PLACEHOLDER = "<oculto>";
 // O frevo ouve na 8080, fixa até o frevo.config.ts. Só um cliente HTTP/1.0 chega sem o Host.
 const DEFAULT_HOST = "localhost:8080";
 const HOST_HEADER = "host";
@@ -20,10 +19,16 @@ const CURL_OWN_HEADERS: ReadonlySet<string> = new Set([
 ]);
 const LINE_CONTINUATION = " \\\n  ";
 
+// Quais valores não vão no comando, e o que entra no lugar deles.
+export interface HeaderMask {
+    isHidden(name: string): boolean;
+    placeholder: string;
+}
+
 // A requisição como o cliente a fez, num comando para o terminal. Um valor mascarado na tela também vai mascarado.
-export function buildCurlCommand(request: RecordedRequest, isHidden: (name: string) => boolean): string {
+export function buildCurlCommand(request: RecordedRequest, mask: HeaderMask): string {
     const headers = request.headers.filter(([name]) => !CURL_OWN_HEADERS.has(name));
-    const headerOptions = headers.map((header) => `-H ${quoteForShell(serializeHeader(header, isHidden))}`);
+    const headerOptions = headers.map((header) => `-H ${quoteForShell(serializeHeader(header, mask))}`);
     // Sem o --globoff, o curl leria os colchetes e as chaves de uma query (?ids[]=1) como um padrão a expandir.
     return ["curl --globoff", ...methodOptionsFor(request.method), ...headerOptions, quoteForShell(urlOf(request))].join(LINE_CONTINUATION);
 }
@@ -34,8 +39,8 @@ function methodOptionsFor(method: string): string[] {
     return method === METHOD.HEAD ? ["--head"] : [`-X ${quoteForShell(method)}`];
 }
 
-function serializeHeader([name, value]: HeaderPair, isHidden: (name: string) => boolean): string {
-    if (isHidden(name)) return `${name}: ${HIDDEN_PLACEHOLDER}`;
+function serializeHeader([name, value]: HeaderPair, { isHidden, placeholder }: HeaderMask): string {
+    if (isHidden(name)) return `${name}: ${placeholder}`;
     // Para o curl, "nome:" tira o cabeçalho, e "nome;" o envia vazio.
     return value === "" ? `${name};` : `${name}: ${value}`;
 }

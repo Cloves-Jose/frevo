@@ -3,6 +3,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLine } from "lucide-react";
 import { useRef } from "react";
 
+import { useMessages } from "../../../shared/i18n";
+import { TRAFFIC_PAGE_MESSAGES } from "../i18n";
 import { useFollowEnd } from "../lib/use-follow-end";
 import { ExchangeTable, ROW_HEIGHT_PX, type VisibleRows } from "./ExchangeTable";
 
@@ -14,6 +16,7 @@ const GO_TO_END_CLASSES =
 // A tabela numa área que rola por dentro e acompanha as trocas novas, com o botão de voltar ao fim para quem subiu.
 // Só as linhas à vista existem no DOM: com 500 trocas, cada troca nova redesenha umas 30 linhas, e não 500.
 export function LiveExchanges({ exchanges }: Readonly<{ exchanges: readonly ExchangeEvent[] }>) {
+    const messages = useMessages(TRAFFIC_PAGE_MESSAGES).list;
     const areaRef = useRef<HTMLDivElement>(null);
     // Nesta ordem: ao montar, a lista virtualizada leva a rolagem ao começo, e o seguir o fim precisa vir depois dela.
     const visibleRows = useVisibleRows(exchanges, () => areaRef.current);
@@ -26,7 +29,7 @@ export function LiveExchanges({ exchanges }: Readonly<{ exchanges: readonly Exch
                 onScroll={noteScroll}
                 tabIndex={0}
                 role="region"
-                aria-label="Lista de trocas"
+                aria-label={messages.label}
                 className="h-full overflow-y-auto rounded-lg scrollbar-panel"
             >
                 <ExchangeTable total={exchanges.length} rows={visibleRows} />
@@ -34,7 +37,7 @@ export function LiveExchanges({ exchanges }: Readonly<{ exchanges: readonly Exch
             {following ? null : (
                 <button type="button" onClick={followAgain} className={GO_TO_END_CLASSES}>
                     <ArrowDownToLine aria-hidden="true" className="size-4" />
-                    Ir para o fim
+                    {messages.goToEnd}
                 </button>
             )}
         </div>

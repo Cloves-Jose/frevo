@@ -1,10 +1,12 @@
 import { RETAINED_EXCHANGES, type ExchangeEvent } from "@frevo/events";
 import { Link, useParams } from "react-router";
 
-import { selectHasSnapshot, useTrafficSelector } from "../../../entities/traffic";
+import { selectHasSnapshot, useTrafficSelector, WaitingNote } from "../../../entities/traffic";
 import { ROUTE_PATH } from "../../../shared/config";
+import { useMessages } from "../../../shared/i18n";
 import { EmptyNote } from "../../../shared/ui/empty-note";
 import { PageLayout } from "../../../shared/ui/page-layout";
+import { EXCHANGE_MESSAGES } from "../i18n";
 import { useExchange } from "../model/use-exchange";
 import { useRevealedHeaders } from "../model/use-revealed-headers";
 import { Breadcrumb } from "./Breadcrumb";
@@ -39,25 +41,22 @@ function ExchangeDetails({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
 }
 
 function MissingExchange({ exchangeId }: Readonly<{ exchangeId: string }>) {
+    const { exchange, subtitle } = useMessages(EXCHANGE_MESSAGES).page;
     const hasSnapshot = useTrafficSelector(selectHasSnapshot);
     return (
-        <PageLayout
-            breadcrumb={<Breadcrumb exchangeId={exchangeId} />}
-            title={`Troca ${exchangeId}`}
-            subtitle="O detalhe de uma requisição que passou pelo frevo."
-        >
-            {hasSnapshot ? <NotRetainedNote /> : <EmptyNote>Aguardando o frevo.</EmptyNote>}
+        <PageLayout breadcrumb={<Breadcrumb exchangeId={exchangeId} />} title={exchange(exchangeId)} subtitle={subtitle}>
+            {hasSnapshot ? <NotRetainedNote /> : <WaitingNote />}
         </PageLayout>
     );
 }
 
 function NotRetainedNote() {
+    const { notRetained, seeLiveTraffic } = useMessages(EXCHANGE_MESSAGES).page;
     return (
         <EmptyNote>
-            Esta troca não está mais guardada: o frevo mantém as últimas {RETAINED_EXCHANGES} e recomeça do zero quando
-            reinicia.{" "}
+            {notRetained(RETAINED_EXCHANGES)}{" "}
             <Link to={ROUTE_PATH.TRAFFIC} className="text-accent-ink underline">
-                Ver o tráfego ao vivo
+                {seeLiveTraffic}
             </Link>
         </EmptyNote>
     );

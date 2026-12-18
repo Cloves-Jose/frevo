@@ -1,53 +1,50 @@
-import type { MetricsSample, ResponseOrigin } from "@frevo/events";
+import type { MetricsSample } from "@frevo/events";
 
-import { formatNumber, pluralize } from "../../../shared/lib";
+import { useLocale, useMessages } from "../../../shared/i18n";
+import { formatNumber } from "../../../shared/lib";
+import { HOME_MESSAGES } from "../i18n";
 import { countAllErrors, originsWithErrors } from "../lib/metric-numbers";
 
 export interface MeasurementProps {
     metrics: MetricsSample;
 }
 
-const ORIGIN_LABEL: Record<ResponseOrigin, string> = {
-    backend: "Backend",
-    proxy: "Proxy",
-    application: "Aplicação",
-    connection: "Conexão",
-};
-
-const CONNECTION_FORMS = { one: "conexão", other: "conexões" };
 // Sem medida: antes do primeiro snapshot ou, na latência, sem nenhuma troca terminada no último minuto.
 export const NO_MEASUREMENT = "—";
 
 export function RequestRate({ metrics }: Readonly<MeasurementProps>) {
-    return <Amount>{`${formatNumber(metrics.requestsPerSecond)}/s`}</Amount>;
+    return <Amount>{`${formatNumber(metrics.requestsPerSecond, useLocale())}/s`}</Amount>;
 }
 
 export function FirstByteLatency({ metrics }: Readonly<MeasurementProps>) {
+    const locale = useLocale();
     if (metrics.latencyMs === undefined) return <Amount>{NO_MEASUREMENT}</Amount>;
     return (
         <div className="flex items-baseline gap-4">
-            <Quantity amount={formatNumber(metrics.latencyMs.p50)} unit="ms p50" />{" "}
-            <Quantity amount={formatNumber(metrics.latencyMs.p95)} unit="ms p95" />
+            <Quantity amount={formatNumber(metrics.latencyMs.p50, locale)} unit="ms p50" />{" "}
+            <Quantity amount={formatNumber(metrics.latencyMs.p95, locale)} unit="ms p95" />
         </div>
     );
 }
 
 export function ErrorTotal({ metrics }: Readonly<MeasurementProps>) {
-    const items = originsWithErrors(metrics.errors).map(({ origin, count }) => `${ORIGIN_LABEL[origin]}: ${count}`);
+    const { errorOrigins } = useMessages(HOME_MESSAGES);
+    const items = originsWithErrors(metrics.errors).map(({ origin, count }) => `${errorOrigins[origin]}: ${count}`);
     return (
         <>
-            <Amount>{formatNumber(countAllErrors(metrics.errors))}</Amount>
+            <Amount>{formatNumber(countAllErrors(metrics.errors), useLocale())}</Amount>
             <Breakdown items={items} />
         </>
     );
 }
 
 export function OpenNow({ metrics }: Readonly<MeasurementProps>) {
+    const messages = useMessages(HOME_MESSAGES);
     const { openConnections, openStreams, openTunnels } = metrics;
     return (
         <>
-            <Quantity amount={formatNumber(openConnections)} unit={pluralize(openConnections, CONNECTION_FORMS)} />
-            <Breakdown items={[`Streams: ${openStreams}`, `Túneis: ${openTunnels}`]} />
+            <Quantity amount={formatNumber(openConnections, useLocale())} unit={messages.connections(openConnections)} />
+            <Breakdown items={[`${messages.streams}: ${openStreams}`, `${messages.tunnels}: ${openTunnels}`]} />
         </>
     );
 }

@@ -2,6 +2,7 @@ import { Activity, LayoutGrid } from "lucide-react";
 
 import { ROUTE_PATH } from "../../../shared/config";
 import type { SidebarBrand, SidebarItem } from "../../../shared/ui/sidebar";
+import type { AppSidebarMessages } from "../i18n/messages";
 
 export const FREVO_BRAND: SidebarBrand = {
     title: "",
@@ -9,7 +10,9 @@ export const FREVO_BRAND: SidebarBrand = {
 };
 
 // Só as telas que já existem: um item entra no menu junto com a tela dele, e nunca leva a uma rota vazia.
-export const NAVIGATION_ITEMS: readonly SidebarItem[] = [
-    { path: ROUTE_PATH.OVERVIEW, label: "Visão geral", icon: <LayoutGrid /> },
-    { path: ROUTE_PATH.TRAFFIC, label: "Tráfego ao vivo", icon: <Activity /> },
-];
+export function describeNavigation({ overview, traffic }: AppSidebarMessages): readonly SidebarItem[] {
+    return [
+        { path: ROUTE_PATH.OVERVIEW, label: overview, icon: <LayoutGrid /> },
+        { path: ROUTE_PATH.TRAFFIC, label: traffic, icon: <Activity /> },
+    ];
+}

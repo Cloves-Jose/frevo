@@ -99,6 +99,11 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **1.0.1:** no npm, na imagem Docker `ghcr.io/cloves-jose/frevo` (pública, amd64 e arm64) e na *release* `v1.0.1` do GitHub. Baixados dos registros e testados: o `npx`, a instalação do README, o `docker run` do guia e o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância. A imagem arm64 ainda não foi executada, só construída.
     - [ ] **Artigo:** falta o autor publicar o `docs/artigo.md`, depois da leitura final.
 
+- [ ] **Etapa 12, idiomas** (ver "Decisões dos idiomas"):
+  - [x] **12.1, o painel:** português, inglês e espanhol, sem biblioteca: `shared/i18n` com os idiomas (`LOCALE`), o tipo `Localized<T>` (um valor por idioma: o que faltar não compila) e os textos lidos por `useMessages`; cada fatia com os seus dicionários no segmento `i18n/`, atrás de uma interface, e o `config/` só com o que não muda com o idioma; nas funções puras, o idioma é o último parâmetro; abre no idioma do navegador (`chooseLocale`, sem olhar a região, com o inglês para o resto) e troca pelo seletor ao lado do tema (`features/language-switch`, um `<select>` nativo sob o ícone, com cada idioma escrito nele mesmo), guardado no `localStorage` (`frevo-locale`) e repassado ao `lang` do `<html>`; números, horários e plural pelo idioma (relógio de 24 horas em todos); o MDN de cada idioma, e o inglês nas páginas que o espanhol não tem (429, 431 e 501); testes conferem que nenhum texto ficou por traduzir. O aviso de tamanho do Vite passou para 650 kB: os três idiomas vão no mesmo arquivo (de 491 para 533 kB), servido pela própria máquina. O GIF dos READMEs foi regravado em inglês, com a troca de idioma no fim, num arquivo novo.
+  - [ ] **12.2, o proxy:** `--lang` e `lang`, com o `--help`, o log, os erros de configuração e as respostas de erro.
+  - [ ] **12.3, documentação:** o README, o guia, a comparação com o proxy do Vite, o `CONTRIBUTING.md` e o `SECURITY.md` também em espanhol, e o changelog com as novidades. Depois, a versão 1.1.0.
+
 ## Escopo da v1
 
 A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de produção**. Tudo o que não serve a esse escopo fica em "Ideias futuras".
@@ -126,6 +131,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
+12. Idiomas (Etapa 12): o painel (feito), o proxy e a documentação, para a 1.1.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -135,6 +141,7 @@ Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atua
 
 Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 
+- Chinês simplificado no painel, nas mensagens e na documentação: só com uma pessoa fluente para revisar. A IBM Plex não tem os caracteres, que saem na fonte do sistema, e não há espaço entre as frases.
 - Pool de conexões com o backend: nos benchmarks, reaproveitá-las quase dobra a taxa do Nginx. Exige detectar a conexão que o backend fechou enquanto ociosa e decidir o que pode ser repetido.
 - HTTPS local com `node:tls`, CA própria e domínios `.test`; cache de respostas e gzip.
 - No painel: o resumo de uma rota no último minuto no detalhe de uma troca (trocas, falhas por tipo e p95, com "Ver estas trocas no tráfego"), que pela decisão 7 exige métricas por rota no servidor e a definição de rota (método e caminho exato); e "Repetir requisição", que exige guardar o corpo (decisão 3) e é um caso da gravação e reprodução.
@@ -187,6 +194,18 @@ Fora da v1: limite da cabeça configurável (16 KiB já é o padrão do Node), s
 3. **Integração contínua** em Linux, macOS e Windows, com as actions oficiais e permissão só de leitura; só o workflow da publicação da imagem escreve, e só no registro de pacotes, com o `docker` da própria máquina, sem actions de terceiros.
 
 Nada é publicado (npm, imagem) sem um pedido explícito do autor.
+
+## Decisões dos idiomas (Etapa 12)
+
+1. **Idiomas:** português do Brasil, inglês e espanhol.
+2. **No painel:** o idioma do navegador, com um seletor ao lado da troca de tema.
+3. **No terminal e nas respostas de erro:** o idioma do sistema, com `--lang` (ou `lang` no arquivo) para escolher outro.
+4. **Qualquer outro idioma recebe o inglês**, inclusive um contêiner sem idioma configurado.
+5. **Não se traduz** o que outra ferramenta lê: cabeçalhos, códigos de erro (`connection_refused`), campos do log em JSON e nomes das opções.
+6. **Sem biblioteca**, nem no painel: dicionários tipados, em que uma tradução que falta não compila.
+7. **Documentação nos três idiomas:** o README, o guia, a comparação com o proxy do Vite, o `CONTRIBUTING.md` e o `SECURITY.md`. A página do npm mostra um README só, o `README.md` em inglês, com os links para os outros no topo. O `CHANGELOG.md` continua só em inglês, e o artigo, em português.
+
+O chinês simplificado chegou a ser traduzido e saiu antes da 1.1.0, porque ninguém do projeto consegue revisá-lo: no painel, uma explicação errada manda a pessoa procurar no lugar errado (ver "Ideias futuras").
 
 ## Decisões do dashboard (Fase 3)
 
@@ -287,7 +306,7 @@ frevo/
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
 ├── README.md, README.pt-BR.md   a apresentação, em inglês (a que vai no npm, com links absolutos) e em português
 ├── CONTRIBUTING.md, SECURITY.md, CHANGELOG.md   como contribuir, como relatar uma vulnerabilidade e o que mudou em cada versão
-├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md), o artigo técnico (artigo.md) e o GIF do painel (images/)
+├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md), o artigo técnico (artigo.md) e os GIFs do painel (images/): o dashboard-languages.gif, dos READMEs, e o dashboard.gif, que a página da 1.0.1 no npm e o artigo mostram direto da main
 ├── examples/            docker-compose.yml: o frevo na frente de duas instâncias de uma API
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
@@ -511,20 +530,23 @@ steiger.config.ts      as regras do FSD (recommended)
 src/
 ├── app/               a inicialização: o que vale para o painel inteiro
 │   ├── main.tsx       monta o App no #root, em StrictMode, com o tema
-│   ├── App.tsx        a conexão com o frevo por fora e o roteador do navegador dentro dela
+│   ├── App.tsx        a conexão com o frevo por fora e o roteador do navegador dentro dela, com o idioma entre os dois
+│   ├── i18n/LocaleProvider.tsx  o idioma do painel: o guardado ou o do navegador, a escolha nova e o lang do <html>
 │   ├── styles/
 │   │   └── index.css  o Tailwind, as fontes e o tema do design system: cores, tipografia e raios por nome (bg-surface, text-ink, text-heading-1), escuro por padrão e claro pelo data-theme, e a barra de rolagem fina dos painéis (scrollbar-panel)
 │   ├── routes/
 │   │   ├── app-routes.tsx  APP_ROUTES: as telas, todas dentro da moldura, e a página de não encontrado para o resto
-│   │   ├── AppLayout.tsx   a moldura: a sidebar à esquerda, a tela da rota atual ao lado e a troca de tema no canto
+│   │   ├── AppLayout.tsx   a moldura: a sidebar à esquerda, a tela da rota atual ao lado, e o idioma e a troca de tema no canto
 │   │   └── ScreenFrame.tsx o painel em volta de cada tela, da altura da janela, com a animação de entrada a cada troca de rota
 │   └── traffic/
 │       └── TrafficProvider.tsx  abre a conexão com o servidor do dashboard uma vez e a entrega às telas; fecha o stream ao sair da página e recomeça na volta
 ├── pages/
 │   ├── home/          a visão geral (/)
 │   │   ├── index.ts
-│   │   ├── config/metric-descriptions.ts  METRIC_DESCRIPTIONS: as colunas do resumo, com o rótulo, a explicação e a medida de cada uma
-│   │   ├── config/backend-states.ts       BACKEND_STATE_BADGES: o texto e as cores do selo de cada estado de um backend
+│   │   ├── i18n/                          os textos da tela em cada idioma, atrás de uma interface (HOME_MESSAGES)
+│   │   ├── config/metrics.ts               METRIC: os nomes das colunas do resumo, na ordem
+│   │   ├── config/metric-measurements.ts   METRIC_COLUMNS: o componente da medida de cada coluna
+│   │   ├── config/backend-states.ts       as cores do selo de cada estado de um backend
 │   │   ├── lib/metric-numbers.ts          o total de erros e as origens com erro
 │   │   └── ui/
 │   │       ├── HomePage.tsx       o título, o resumo das métricas, os backends e o último erro lado a lado e as últimas trocas
@@ -537,6 +559,8 @@ src/
 │   ├── traffic/       o tráfego ao vivo (/traffic)
 │   │   ├── index.ts
 │   │   ├── config/status-tags.ts  os selos de quem gerou a resposta, do corpo que não chegou inteiro, do bloqueio de CORS e do chaos
+│   │   ├── i18n/                  os textos da tela em cada idioma (TRAFFIC_PAGE_MESSAGES)
+│   │   ├── config/exchange-columns.ts  EXCHANGE_COLUMN: os nomes das colunas da lista
 │   │   ├── config/filter-options.ts  as opções dos filtros de status e de origem, e as de método e backend a partir dos valores
 │   │   ├── model/
 │   │   │   ├── exchange-filters.ts      os filtros (status, origem, método, backend e busca), uma checagem por filtro, e se algum está ativo
@@ -559,6 +583,7 @@ src/
 │   │       └── StatusCell.tsx     o selo do status com o ícone, o selo da origem e o do corpo interrompido
 │   ├── exchange/      o detalhe de uma troca (/traffic/:exchangeId)
 │   │   ├── index.ts
+│   │   ├── i18n/                       os textos da tela em cada idioma (EXCHANGE_MESSAGES); .tsx porque há frases com um trecho de código no meio
 │   │   ├── config/status-notes.ts      o que acompanha o status no título, a aparência de um 200 interrompido e o nome de cada desfecho
 │   │   ├── config/failure-notes.ts     por que o frevo parou de esperar: se foi um timeout, e qual prazo
 │   │   ├── config/attempt-outcomes.ts  o desfecho de cada tentativa em palavras
@@ -579,6 +604,7 @@ src/
 │   │       ├── ExchangeContent.tsx  os painéis, só os que a troca tem
 │   │       ├── WhatHappened.tsx     a falha: o caminho, a explicação, o que fazer e o que procurar no log; ou o 500 simulado pelo chaos
 │   │       ├── CorsWarning.tsx      o bloqueio de CORS: a origem da página, o que falta e o que fazer
+│   │       ├── WhatToDo.tsx         o que fazer, com o rótulo em destaque: na falha e no bloqueio de CORS
 │   │       ├── Attempts.tsx         os backends procurados, quando houve mais de um
 │   │       ├── Timeline.tsx         as barras de cada passo, com a duração e a nota da falha
 │   │       ├── Summary.tsx          o resumo, numa lista de termos e valores
@@ -592,17 +618,22 @@ src/
 │   └── app-sidebar/   a sidebar do frevo
 │       ├── config/
 │       │   ├── navigation.tsx       a marca e os itens do menu (só as telas que existem)
-│       │   └── connection-notes.ts  o texto e a cor do ponto em cada estado da conexão
+│       │   └── connection-dots.ts   a cor do ponto em cada estado da conexão
+│       ├── i18n/messages.ts         o nome de cada tela e de cada estado da conexão, em cada idioma
 │       └── ui/
 │           ├── AppSidebar.tsx            a Sidebar com a marca, os itens e o estado da conexão no rodapé
 │           └── ConnectionStatusNote.tsx  o estado da conexão, lido do useTrafficState
 ├── features/
+│   ├── language-switch/  a escolha do idioma
+│   │   ├── model/preferred-locale.ts  o idioma guardado no localStorage ou o do navegador
+│   │   └── ui/LanguageSelect.tsx      o select do navegador, transparente sobre o ícone, com cada idioma escrito nele mesmo
 │   └── theme-switch/  a troca entre o tema escuro e o claro
 │       ├── model/theme.ts      THEME, a chave do localStorage, o tema aplicado e a escolha guardada
 │       └── ui/ThemeToggle.tsx  o botão com o ícone, o nome da ação e o tooltip
 ├── entities/
 │   └── traffic/       o tráfego do frevo como o painel o mostra
 │       ├── index.ts   a entrada pública da fatia
+│       ├── i18n/  os textos da fatia em cada idioma (TRAFFIC_MESSAGES), inclusive o catálogo dos erros
 │       ├── config/error-explanations.ts  o catálogo das mensagens educativas: quem gerou o erro, o que aconteceu e o que fazer, pelo status, pelo tipo ou pela falha que o chaos simulou, e o link para o MDN
 │       ├── config/exchange-kinds.ts  EXCHANGE_KIND_LABELS: o nome de cada tipo de troca (HTTP, Stream, WebSocket)
 │       ├── lib/
@@ -612,6 +643,7 @@ src/
 │       │   └── exchange-quantities.ts formatExchangeDuration e formatExchangeBytes: "em andamento" até o fim, e os dois sentidos de um túnel
 │       ├── ui/
 │       │   ├── ExchangeLink.tsx  o link de uma troca para o detalhe, com os filtros da lista para a volta
+│       │   ├── WaitingNote.tsx   o aviso de antes do primeiro snapshot
 │       │   └── FailurePath.tsx   o caminho cliente → frevo → backend com o X no trecho que falhou
 │       └── model/
 │           ├── traffic-state.ts       TrafficState: o estado da conexão e o tráfego (configuração, backends, métricas, trocas, a última falha e a última posição), lido do snapshot
@@ -630,7 +662,11 @@ src/
     │   ├── clock-time.ts    formatClockTime, formatPreciseClockTime e formatDayAndTime: o horário local, com ou sem os milissegundos, ou com o dia
     │   ├── http-status.ts   statusClassOf: a classe de um status (2xx a 5xx, ou neutra)
     │   ├── quantities.ts    formatNumber, formatDuration e formatBytes: "42,6", "23 ms", "1,2 s", "4,1 KiB"; e o traço de uma medida ausente (NO_VALUE)
+    │   ├── mdn-url.ts       mdnStatusUrl e mdnCorsUrl: a página do MDN no idioma, ou em inglês quando ele não a tem
     │   └── pluralize.ts     pluralize: a forma da palavra para a contagem
+    ├── i18n/
+    │   ├── locale.ts          LOCALE, Localized<T> (um valor por idioma) e chooseLocale
+    │   └── locale-context.ts  o idioma para os componentes: useLocale, useLocaleChoice e useMessages
     └── ui/
         ├── tooltip/   Tooltip: o do Radix, sem atraso, com a seta, a animação do tema e uma largura máxima
         ├── page-title/  PageTitle: o título de uma tela (o único <h1>), a frase sobre o que ela mostra, o caminho até ela e as ações à direita
@@ -651,6 +687,7 @@ test/                  espelha src/
 ├── app/routes/        as rotas: a visão geral na raiz, com o resumo das métricas, o tráfego ao vivo, o detalhe de uma troca, a página de não encontrado e a troca de tela dentro da moldura
 ├── app/traffic/       o stream fechado ao sair da página e reaberto na volta
 ├── pages/home/        o resumo das métricas (cada coluna, o traço sem dados, o tooltip), os backends (estado, desde quando, o evento que muda o estado, os avisos), o último erro (o que mostra, a frase do caminho, a explicação e o link, a falha nova do stream), as últimas trocas (cada coluna, em andamento, a ordem, a troca nova no topo, o nome da tabela) e, em lib/ e config/, as contas dos erros, o trecho que falhou e o catálogo, no Node
+├── app/i18n/          o idioma do navegador, a escolha guardada, o lang da página e as traduções: os mesmos textos em todos os idiomas, e nenhum por traduzir
 ├── features/theme-switch/  o botão (aplica, guarda e alterna) e o theme-init.js, rodado sobre o DOM do teste
 ├── pages/traffic/     a lista ao vivo (cada coluna, os selos de origem e de interrompida, a troca nova embaixo, seguir o fim e o botão de voltar a ele, exportar, pausar com a contagem, retomar, limpar, os avisos), os filtros (cada um, combinados, a URL, o valor desconhecido, o contador, limpar filtros, a troca que chega depois, sem backend nas rotas da aplicação) e, em model/ e lib/, a lista sem as escondidas, as trocas novas, o fim da rolagem, as checagens dos filtros e a URL, no Node
 ├── pages/exchange/    o detalhe (cada painel e quando ele aparece, a troca que termina, a que saiu das guardadas, a de mesmo id depois de um reinício, a volta com os filtros), os cabeçalhos (a comparação, o revelar na tela inteira, o copiar e os avisos) e, em lib/ e config/, a comparação, a máscara, a linha do tempo, o resumo, o curl e as notas, no Node

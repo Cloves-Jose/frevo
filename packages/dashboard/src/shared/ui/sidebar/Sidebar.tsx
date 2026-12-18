@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { useMessages } from "../../i18n";
 import { joinClasses } from "../../lib";
 import { EXPANSION_TRANSITION } from "./ItemLabel";
+import { SIDEBAR_MESSAGES } from "./messages";
 import { SidebarExpansionContext, useSidebarExpanded } from "./sidebar-expansion";
 import { SidebarLink, type SidebarItem } from "./SidebarLink";
 
@@ -68,12 +70,13 @@ function BrandHeader({ brand }: { brand: SidebarBrand }) {
 
 function ExpansionToggle({ onToggle }: { onToggle: () => void }) {
     const expanded = useSidebarExpanded();
+    const messages = useMessages(SIDEBAR_MESSAGES);
     return (
         <button
             type="button"
             onClick={onToggle}
             aria-expanded={expanded}
-            aria-label={expanded ? "Recolher menu" : "Expandir menu"}
+            aria-label={expanded ? messages.collapse : messages.expand}
             className="absolute top-20 left-full flex h-5 w-5 -translate-x-1/2 cursor-pointer items-center justify-center rounded-md border border-border-strong bg-surface-raised text-ink"
         >
             {expanded ? <ChevronLeft aria-hidden="true" /> : <ChevronRight aria-hidden="true" />}
