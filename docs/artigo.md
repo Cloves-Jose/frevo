@@ -126,13 +126,13 @@ Comparei com o Nginx, uma CPU para cada um, numa resposta de 1 KB:
 
 O Nginx é de 4 a 8 vezes mais rápido, e é ele que você deve usar em produção. O dado que mais me interessou é a segunda linha: um proxy de menos de 20 linhas com o `http` do próprio Node faz 1.341. O meu, que escreve o protocolo em TypeScript e ainda registra cada troca para o painel, faz 27% menos.
 
-O p99 também conta: uma em cada cem requisições leva uns 35 ms, porque, com uma CPU só, a coleta de lixo do Node para o atendimento. Para desenvolvimento local, cerca de 1 ms na requisição típica não atrapalha. Para produção, seria um problema.
+O p99 também conta: uma em cada cem requisições leva 35 ms ou mais, porque, com uma CPU só, a coleta de lixo do Node para o atendimento. Para desenvolvimento local, cerca de 1 ms na requisição típica não atrapalha. Para produção, seria um problema.
 
 O método, as configurações e os limites desses números estão [no repositório](https://github.com/Cloves-Jose/frevo/blob/main/benchmarks/README.md).
 
 ## Como a IA entrou nisso
 
-O frevo foi desenvolvido com o Claude Code. Boa parte do código, dos testes e da documentação, inclusive o rascunho deste artigo, foi gerada por ele. As decisões foram minhas: o que o frevo faz, o que fica de fora e como ele deve se comportar. Todo código gerado passou pela minha revisão antes de entrar.
+O frevo foi desenvolvido com o Claude Code. Boa parte do código, dos testes e da documentação, inclusive o rascunho deste artigo, foi gerada por ele. As decisões finais foram minhas: o que o frevo faz, o que fica de fora e como ele deve se comportar. Nada entrou sem a minha aprovação, com os testes passando.
 
 Para mim, a IA é uma ferramenta que acelera a produção do código. Ela não dispensa entender o que foi produzido, e entender era o motivo do projeto. As regras que ela seguiu, com as decisões de cada etapa, estão no [CLAUDE.md](https://github.com/Cloves-Jose/frevo/blob/main/CLAUDE.md) do repositório.
 
@@ -144,6 +144,6 @@ Com uma API na porta 3000 e o Node.js 22.18 ou mais novo:
 npx frevo-proxy --target localhost:3000 --chaos unstable-backend
 ```
 
-Envie as requisições para a 8080 e abra o painel na 8081. O `--chaos` deixa o backend lento e instável de propósito: é um bom jeito de descobrir o que o seu front-end faz quando a API falha. As mensagens e o painel são em português.
+Envie as requisições para a 8080 e abra o painel na 8081. O `--chaos` deixa o backend lento e instável de propósito: é um bom jeito de descobrir o que o seu front-end faz quando a API falha. As mensagens saem no idioma do seu sistema, e o painel, no do navegador: português, inglês ou espanhol.
 
 O código está em [github.com/Cloves-Jose/frevo](https://github.com/Cloves-Jose/frevo), com a licença MIT. Se você estuda redes, recomendo o exercício: comece com o `net.createServer`, imprima os bytes que o `curl` envia e responda à mão. O resto vem da pergunta seguinte.
