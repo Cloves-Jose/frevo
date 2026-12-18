@@ -3,7 +3,7 @@ import type { MetricsSample } from "@frevo/events";
 import { useLocale, useMessages } from "../../../shared/i18n";
 import { formatNumber } from "../../../shared/lib";
 import { HOME_MESSAGES } from "../i18n";
-import { countAllErrors, originsWithErrors } from "../lib/metric-numbers";
+import { countAllErrors, describeLatency, originsWithErrors, type Measure } from "../lib/metric-numbers";
 
 export interface MeasurementProps {
     metrics: MetricsSample;
@@ -21,10 +21,14 @@ export function FirstByteLatency({ metrics }: Readonly<MeasurementProps>) {
     if (metrics.latencyMs === undefined) return <Amount>{NO_MEASUREMENT}</Amount>;
     return (
         <div className="flex items-baseline gap-4">
-            <Quantity amount={formatNumber(metrics.latencyMs.p50, locale)} unit="ms p50" />{" "}
-            <Quantity amount={formatNumber(metrics.latencyMs.p95, locale)} unit="ms p95" />
+            <Percentile name="p50" latency={describeLatency(metrics.latencyMs.p50, locale)} />{" "}
+            <Percentile name="p95" latency={describeLatency(metrics.latencyMs.p95, locale)} />
         </div>
     );
+}
+
+function Percentile({ name, latency }: Readonly<{ name: string; latency: Measure }>) {
+    return <Quantity amount={latency.amount} unit={`${latency.unit} ${name}`} />;
 }
 
 export function ErrorTotal({ metrics }: Readonly<MeasurementProps>) {
