@@ -1,5 +1,8 @@
 import { EXCHANGE_KIND, FAILED_HOP, RESPONSE_ORIGIN, type ExchangeEvent, type ExchangeTimings } from "@frevo/events";
 
+import type { Locale } from "../../../shared/i18n";
+import { EXCHANGE_MESSAGES, type TimelineStepMessages } from "../i18n";
+
 export const STEP_TONE = {
     NORMAL: "normal",
     // O que o chaos provocou de propósito.
@@ -23,21 +26,23 @@ export interface TimelineStep {
 type UntonedStep = Omit<TimelineStep, "tone">;
 
 // A requisição chegando, a latência simulada, se houver, quem preparou a resposta (o backend, em até três passos, ou o frevo) e a resposta saindo.
-export function describeTimeline(exchange: ExchangeEvent): TimelineStep[] {
-    const answer = describeAnswer(exchange).map((step) => ({ ...step, tone: STEP_TONE.NORMAL }));
-    const steps = [...describeArrival(exchange.timings), ...describeSimulatedLatency(exchange), ...answer];
-    return [...markFailure(steps, exchange), describeDelivery(exchange)];
+export function describeTimeline(exchange: ExchangeEvent, locale: Locale): TimelineStep[] {
+    const messages = EXCHANGE_MESSAGES[locale].timeline.steps;
+    const answer = describeAnswer(exchange, messages).map((step) => ({ ...step, tone: STEP_TONE.NORMAL }));
+    const beforeAnswer = [...describeArrival(exchange.timings, messages), ...describeSimulatedLatency(exchange, messages)];
+    const steps = [...beforeAnswer, ...answer];
+    return [...markFailure(steps, exchange), describeDelivery(exchange, messages)];
 }
 
 // A chegada fica antes do zero: a contagem começa quando a requisição termina de ser lida.
-function describeArrival({ receiveMs }: ExchangeTimings): TimelineStep[] {
+function describeArrival({ receiveMs }: ExchangeTimings, { arrival }: TimelineStepMessages): TimelineStep[] {
     if (receiveMs === undefined) return [];
-    return [{ label: "Requisição lida do cliente", startMs: -receiveMs, endMs: 0, tone: STEP_TONE.NORMAL }];
+    return [{ label: arrival, startMs: -receiveMs, endMs: 0, tone: STEP_TONE.NORMAL }];
 }
 
-function describeSimulatedLatency(exchange: ExchangeEvent): TimelineStep[] {
+function describeSimulatedLatency(exchange: ExchangeEvent, { simulatedLatency }: TimelineStepMessages): TimelineStep[] {
     if (exchange.chaos?.latencyMs === undefined) return [];
-    return [{ label: "Latência simulada (chaos)", startMs: 0, endMs: answerStartOf(exchange), tone: STEP_TONE.SIMULATED }];
+    return [{ label: simulatedLatency, startMs: 0, endMs: answerStartOf(exchange), tone: STEP_TONE.SIMULATED }];
 }
 
 // O frevo só começa a preparar a resposta depois da latência simulada.
@@ -45,31 +50,37 @@ function answerStartOf({ chaos }: ExchangeEvent): number {
     return chaos?.latencyMs ?? 0;
 }
 
-function describeAnswer(exchange: ExchangeEvent): UntonedStep[] {
+function describeAnswer(exchange: ExchangeEvent, messages: TimelineStepMessages): UntonedStep[] {
     const { attempts, timings } = exchange;
     const startMs = answerStartOf(exchange);
-    if (attempts.length === 1) return describeAttempt(timings, startMs);
-    return [{ label: unsplitAnswerLabelOf(exchange), startMs, endMs: timings.firstByteMs }];
+    if (attempts.length === 1) return describeAttempt({ timings, startMs }, messages);
+    return [{ label: unsplitAnswerLabelOf(exchange, messages), startMs, endMs: timings.firstByteMs }];
 }
 
 // Com várias tentativas, o evento não diz quando cada uma começou: um passo só, e os tempos de cada uma ficam na lista
 // de tentativas. Sem nenhuma, quem respondeu foi o frevo.
-function unsplitAnswerLabelOf({ attempts, request, response }: ExchangeEvent): string {
-    if (request === undefined) return "Espera pela requisição";
-    if (attempts.length > 1) return `${attempts.length} tentativas nos backends`;
-    return response.origin === RESPONSE_ORIGIN.PROXY ? "Decisão do frevo" : "Resposta preparada pelo frevo";
+function unsplitAnswerLabelOf({ attempts, request, response }: ExchangeEvent, messages: TimelineStepMessages): string {
+    if (request === undefined) return messages.requestWait;
+    if (attempts.length > 1) return messages.attempts(attempts.length);
+    return response.origin === RESPONSE_ORIGIN.PROXY ? messages.frevoDecision : messages.frevoAnswer;
+}
+
+interface AttemptSpan {
+    timings: ExchangeTimings;
+    startMs: number;
 }
 
 // O último passo que começou vai até a cabeça da resposta: sem a conexão aberta, é a própria conexão que falhou. Os
 // tempos da conexão e do envio contam desde o início da tentativa.
-function describeAttempt({ connectMs, sentMs, firstByteMs }: ExchangeTimings, startMs: number): UntonedStep[] {
+function describeAttempt({ timings, startMs }: AttemptSpan, messages: TimelineStepMessages): UntonedStep[] {
+    const { connectMs, sentMs, firstByteMs } = timings;
     const connectedAt = connectMs === undefined ? firstByteMs : startMs + connectMs;
-    const connection = { label: "Conexão com o backend", startMs, endMs: connectedAt };
+    const connection = { label: messages.connection, startMs, endMs: connectedAt };
     if (connectMs === undefined) return [connection];
     const sentAt = sentMs === undefined ? firstByteMs : startMs + sentMs;
-    const sending = { label: "Envio ao backend", startMs: connectedAt, endMs: sentAt };
+    const sending = { label: messages.sending, startMs: connectedAt, endMs: sentAt };
     if (sentMs === undefined) return [connection, sending];
-    return [connection, sending, { label: "Espera pela resposta", startMs: sentAt, endMs: firstByteMs }];
+    return [connection, sending, { label: messages.responseWait, startMs: sentAt, endMs: firstByteMs }];
 }
 
 function markFailure(steps: TimelineStep[], exchange: ExchangeEvent): TimelineStep[] {
@@ -82,9 +93,9 @@ function failedBeforeResponse({ error }: ExchangeEvent): boolean {
     return error !== undefined && error.hop !== FAILED_HOP.RESPONSE_BODY;
 }
 
-function describeDelivery(exchange: ExchangeEvent): TimelineStep {
+function describeDelivery(exchange: ExchangeEvent, { tunnel, delivery }: TimelineStepMessages): TimelineStep {
     const { kind, response, timings } = exchange;
-    const label = kind === EXCHANGE_KIND.WEBSOCKET ? "Túnel aberto" : `${response.status} enviado ao cliente`;
+    const label = kind === EXCHANGE_KIND.WEBSOCKET ? tunnel : delivery(response.status);
     return { label, startMs: timings.firstByteMs, endMs: timings.totalMs, tone: deliveryToneOf(exchange) };
 }
 

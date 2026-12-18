@@ -1,9 +1,9 @@
 import type { RecordedRequest } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 
-import { buildCurlCommand } from "../../../../src/pages/exchange/lib/curl-command";
+import { buildCurlCommand, type HeaderMask } from "../../../../src/pages/exchange/lib/curl-command";
 
-const nothingHidden = () => false;
+const nothingHidden: HeaderMask = { isHidden: () => false, placeholder: "<oculto>" };
 
 function requestWith(overrides: Partial<RecordedRequest> = {}): RecordedRequest {
   return { method: "GET", target: "/orders", version: "HTTP/1.1", headers: [["host", "localhost:8080"]], bodyBytes: 0, ...overrides };
@@ -37,7 +37,7 @@ describe("buildCurlCommand", () => {
   it("não leva o valor de um cabeçalho oculto", () => {
     const headers = [["authorization", "Bearer segredo"]] as const;
 
-    const command = buildCurlCommand(requestWith({ headers }), (name) => name === "authorization");
+    const command = buildCurlCommand(requestWith({ headers }), { ...nothingHidden, isHidden: (name) => name === "authorization" });
 
     expect(command).toContain("-H 'authorization: <oculto>'");
     expect(command).not.toContain("segredo");

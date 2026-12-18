@@ -1,58 +1,46 @@
 import {
     RESPONSE_ORIGIN,
-    SIMULATED_FAULT,
-    TUNNEL_CLOSER,
     type ClientAddress,
     type ExchangeEvent,
-    type SimulatedFault,
-    type TunnelCloser,
     type TunnelTotals,
 } from "@frevo/events";
 
 import { EXCHANGE_KIND_LABELS, formatExchangeDuration } from "../../../entities/traffic";
+import type { Locale } from "../../../shared/i18n";
 import { formatBytes, formatDuration, formatPreciseClockTime, NO_VALUE } from "../../../shared/lib";
-import { COMPLETION_LABELS } from "../config/status-notes";
+import { EXCHANGE_MESSAGES, type SummaryMessages } from "../i18n";
 
 export interface SummaryRow {
     label: string;
     value: string;
 }
 
-const CLOSER_LABELS: Readonly<Record<TunnelCloser, string>> = {
-    [TUNNEL_CLOSER.CLIENT]: "cliente",
-    [TUNNEL_CLOSER.BACKEND]: "backend",
-};
-
-const FAULT_LABELS: Readonly<Record<SimulatedFault, string>> = {
-    [SIMULATED_FAULT.ERROR]: "500 no lugar da resposta",
-    [SIMULATED_FAULT.DROP]: "conexão derrubada",
-    [SIMULATED_FAULT.CUT]: "corpo cortado no meio",
-};
-
-export function summarizeExchange(exchange: ExchangeEvent): SummaryRow[] {
+export function summarizeExchange(exchange: ExchangeEvent, locale: Locale): SummaryRow[] {
     return [
-        ...describeIdentity(exchange),
-        ...describeChaos(exchange),
-        ...describeRequestSize(exchange),
-        ...describeAnswerSize(exchange),
-        ...describeEnding(exchange),
+        ...describeIdentity(exchange, locale),
+        ...describeChaos(exchange, locale),
+        ...describeRequestSize(exchange, locale),
+        ...describeAnswerSize(exchange, locale),
+        ...describeEnding(exchange, locale),
     ];
 }
 
-function describeIdentity(exchange: ExchangeEvent): SummaryRow[] {
+function describeIdentity(exchange: ExchangeEvent, locale: Locale): SummaryRow[] {
+    const messages = messagesIn(locale);
     return [
-        { label: "Hora", value: formatPreciseClockTime(exchange.startedAt) },
-        { label: "Duração", value: formatExchangeDuration(exchange) },
-        { label: "Tipo", value: EXCHANGE_KIND_LABELS[exchange.kind] },
-        { label: "Backend", value: backendOf(exchange) ?? NO_VALUE },
-        { label: "Cliente", value: formatClient(exchange.client) },
+        { label: messages.time, value: formatPreciseClockTime(exchange.startedAt, locale) },
+        { label: messages.duration, value: formatExchangeDuration(exchange, locale) },
+        { label: messages.kind, value: EXCHANGE_KIND_LABELS[exchange.kind] },
+        { label: messages.backend, value: backendOf(exchange) ?? NO_VALUE },
+        { label: messages.client, value: formatClient(exchange.client) },
         { label: "X-Request-Id", value: exchange.requestId },
     ];
 }
 
-function describeChaos({ chaos }: ExchangeEvent): SummaryRow[] {
-    const latency = chaos?.latencyMs === undefined ? [] : [{ label: "Latência simulada", value: formatDuration(chaos.latencyMs) }];
-    const fault = chaos?.fault === undefined ? [] : [{ label: "Falha simulada", value: FAULT_LABELS[chaos.fault] }];
+function describeChaos({ chaos }: ExchangeEvent, locale: Locale): SummaryRow[] {
+    const { simulatedLatency, simulatedFault, faults } = messagesIn(locale);
+    const latency = chaos?.latencyMs === undefined ? [] : [{ label: simulatedLatency, value: formatDuration(chaos.latencyMs, locale) }];
+    const fault = chaos?.fault === undefined ? [] : [{ label: simulatedFault, value: faults[chaos.fault] }];
     return [...latency, ...fault];
 }
 
@@ -72,33 +60,42 @@ function formatClient({ address, port }: ClientAddress): string {
     return host.includes(IPV6_SEPARATOR) ? `[${host}]:${port}` : `${host}:${port}`;
 }
 
-function describeRequestSize({ request, received }: ExchangeEvent): SummaryRow[] {
-    if (request !== undefined) return [{ label: "Corpo enviado", value: formatBytes(request.bodyBytes) }];
-    return [{ label: "Bytes recebidos", value: received === undefined ? NO_VALUE : formatBytes(received.bytes) }];
+function describeRequestSize({ request, received }: ExchangeEvent, locale: Locale): SummaryRow[] {
+    const { sentBody, receivedBytes } = messagesIn(locale);
+    if (request !== undefined) return [{ label: sentBody, value: formatBytes(request.bodyBytes, locale) }];
+    return [{ label: receivedBytes, value: received === undefined ? NO_VALUE : formatBytes(received.bytes, locale) }];
 }
 
-function describeAnswerSize(exchange: ExchangeEvent): SummaryRow[] {
+function describeAnswerSize(exchange: ExchangeEvent, locale: Locale): SummaryRow[] {
+    const messages = messagesIn(locale);
     const { attempts, outcome } = exchange;
-    if (outcome?.tunnel !== undefined) return describeTunnel(outcome.tunnel);
-    const toClient = { label: "Ao cliente", value: outcome === undefined ? NO_VALUE : formatBytes(outcome.bodyBytes) };
-    return attempts.length === 0 ? [toClient] : [{ label: "Do backend", value: formatBackendBytes(exchange) }, toClient];
+    if (outcome?.tunnel !== undefined) return describeTunnel(outcome.tunnel, locale);
+    const toClient = { label: messages.toClient, value: outcome === undefined ? NO_VALUE : formatBytes(outcome.bodyBytes, locale) };
+    if (attempts.length === 0) return [toClient];
+    return [{ label: messages.fromBackend, value: formatBackendBytes(exchange, locale) }, toClient];
 }
 
 // O frevo repassa o corpo do backend como veio, então os bytes são os mesmos; de uma resposta que o próprio frevo
 // gerou, nada veio do backend. A falha simulada descartou um corpo que ninguém mediu.
-function formatBackendBytes({ outcome, response, chaos }: ExchangeEvent): string {
+function formatBackendBytes({ outcome, response, chaos }: ExchangeEvent, locale: Locale): string {
     if (outcome === undefined || chaos?.fault !== undefined) return NO_VALUE;
-    return formatBytes(response.origin === RESPONSE_ORIGIN.BACKEND ? outcome.bodyBytes : 0);
+    return formatBytes(response.origin === RESPONSE_ORIGIN.BACKEND ? outcome.bodyBytes : 0, locale);
 }
 
-function describeTunnel({ bytesToBackend, bytesToClient, closedBy }: TunnelTotals): SummaryRow[] {
+function describeTunnel({ bytesToBackend, bytesToClient, closedBy }: TunnelTotals, locale: Locale): SummaryRow[] {
+    const messages = messagesIn(locale);
     return [
-        { label: "Cliente → backend", value: formatBytes(bytesToBackend) },
-        { label: "Backend → cliente", value: formatBytes(bytesToClient) },
-        { label: "Fechado por", value: CLOSER_LABELS[closedBy] },
+        { label: messages.clientToBackend, value: formatBytes(bytesToBackend, locale) },
+        { label: messages.backendToClient, value: formatBytes(bytesToClient, locale) },
+        { label: messages.closedBy, value: messages.closers[closedBy] },
     ];
 }
 
-function describeEnding({ outcome }: ExchangeEvent): SummaryRow[] {
-    return outcome === undefined ? [] : [{ label: "Resposta", value: COMPLETION_LABELS[outcome.completion] }];
+function describeEnding({ outcome }: ExchangeEvent, locale: Locale): SummaryRow[] {
+    if (outcome === undefined) return [];
+    return [{ label: messagesIn(locale).response, value: EXCHANGE_MESSAGES[locale].completions[outcome.completion] }];
+}
+
+function messagesIn(locale: Locale): SummaryMessages {
+    return EXCHANGE_MESSAGES[locale].summary;
 }

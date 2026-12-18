@@ -1,3 +1,5 @@
+import { useMessages } from "../../../shared/i18n";
+import { EXCHANGE_MESSAGES } from "../i18n";
 import { isSensitiveHeader, maskValue } from "../lib/sensitive-headers";
 import type { HeaderVisibility } from "../model/use-revealed-headers";
 
@@ -14,8 +16,9 @@ export function HeaderValue({ name, value, visibility }: Readonly<HeaderValuePro
 
 // Um botão por cabeçalho sensível: revela (ou volta a ocultar) o valor em todos os lugares da tela.
 export function RevealButton({ name, visibility }: Readonly<Omit<HeaderValueProps, "value">>) {
+    const { hide, reveal } = useMessages(EXCHANGE_MESSAGES).headers;
     if (!isSensitiveHeader(name)) return null;
-    const action = visibility.isHidden(name) ? "Revelar" : "Ocultar";
+    const action = visibility.isHidden(name) ? reveal : hide;
     return (
         <button
             type="button"

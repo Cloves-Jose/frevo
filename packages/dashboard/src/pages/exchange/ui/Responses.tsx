@@ -1,11 +1,11 @@
 import { EXCHANGE_KIND, FRAMING, type BackendResponseHead, type ExchangeEvent } from "@frevo/events";
 
+import { useLocale, useMessages } from "../../../shared/i18n";
 import { formatBytes } from "../../../shared/lib";
 import { Panel } from "../../../shared/ui/panel";
+import { EXCHANGE_MESSAGES } from "../i18n";
 import type { HeaderVisibility } from "../model/use-revealed-headers";
 import { HeaderValue, RevealButton } from "./HeaderValue";
-
-const BODIES_NOT_SHOWN = "Os corpos não são exibidos nesta versão do painel.";
 
 interface ResponseProps {
     exchange: ExchangeEvent;
@@ -14,9 +14,10 @@ interface ResponseProps {
 
 // A cabeça como o backend a enviou, para comparar com a que o cliente recebeu.
 export function BackendResponse({ exchange, visibility }: Readonly<ResponseProps>) {
+    const { backendTitle } = useMessages(EXCHANGE_MESSAGES).responses;
     const { fromBackend } = exchange.response;
     return (
-        <Panel title="Resposta do backend">
+        <Panel title={backendTitle}>
             {fromBackend === undefined ? <NoBackendResponse /> : <ResponseHead head={fromBackend} visibility={visibility} />}
         </Panel>
     );
@@ -24,30 +25,33 @@ export function BackendResponse({ exchange, visibility }: Readonly<ResponseProps
 
 // "Válida" porque o backend pode ter respondido algo que não é HTTP: também aí não há uma cabeça para mostrar.
 function NoBackendResponse() {
+    const { noneTitle, noneNote } = useMessages(EXCHANGE_MESSAGES).responses;
     return (
         <div className="rounded-lg border border-dashed border-border-strong p-4 text-body-sm">
-            <p className="font-semibold text-ink">Nenhuma resposta válida recebida</p>
-            <p className="text-ink-muted">
-                Se o backend tivesse respondido, a linha de status e os cabeçalhos dele apareceriam aqui.
-            </p>
+            <p className="font-semibold text-ink">{noneTitle}</p>
+            <p className="text-ink-muted">{noneNote}</p>
         </div>
     );
 }
 
 export function ClientResponse({ exchange, visibility }: Readonly<ResponseProps>) {
+    const { clientTitle } = useMessages(EXCHANGE_MESSAGES).responses;
     return (
-        <Panel title="Resposta enviada ao cliente">
+        <Panel title={clientTitle}>
             <ResponseHead head={exchange.response} visibility={visibility} />
-            <p className="pt-3 text-body-sm text-ink-muted">{describeBody(exchange)}</p>
+            <p className="pt-3 text-body-sm text-ink-muted"><BodyNote exchange={exchange} /></p>
         </Panel>
     );
 }
 
-function describeBody({ kind, outcome, response }: ExchangeEvent): string {
-    if (kind === EXCHANGE_KIND.WEBSOCKET) return "Depois do 101, a conexão virou um túnel: as mensagens não são exibidas.";
-    if (response.framing === FRAMING.NONE) return "Esta resposta não tem corpo.";
-    if (outcome === undefined) return `O corpo ainda está sendo enviado. ${BODIES_NOT_SHOWN}`;
-    return `Corpo de ${formatBytes(outcome.bodyBytes)}. ${BODIES_NOT_SHOWN}`;
+function BodyNote({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
+    const locale = useLocale();
+    const messages = useMessages(EXCHANGE_MESSAGES).responses;
+    const { kind, outcome, response } = exchange;
+    if (kind === EXCHANGE_KIND.WEBSOCKET) return messages.tunnelBody;
+    if (response.framing === FRAMING.NONE) return messages.noBody;
+    if (outcome === undefined) return `${messages.sendingBody} ${messages.bodiesNotShown}`;
+    return `${messages.body(formatBytes(outcome.bodyBytes, locale))} ${messages.bodiesNotShown}`;
 }
 
 // Sem a versão do HTTP na linha de status: o evento não grava a do backend.

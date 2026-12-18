@@ -4,15 +4,17 @@ import {
     ExchangeLink,
     explainError,
     FailurePath,
-    referenceUrlOf,
     requestLineOf,
     selectHasSnapshot,
     selectLastFailure,
     useTrafficSelector,
+    WaitingNote,
 } from "../../../entities/traffic";
+import { useLocale, useMessages } from "../../../shared/i18n";
 import { formatClockTime, joinClasses, STATUS_CLASS, statusClassOf } from "../../../shared/lib";
 import { EmptyNote } from "../../../shared/ui/empty-note";
 import { Panel } from "../../../shared/ui/panel";
+import { HOME_MESSAGES } from "../i18n";
 
 const BADGE_CLASSES = "rounded-sm px-2 py-1 text-code-sm";
 const CLIENT_ERROR_BADGE = "bg-warning-bg text-warning";
@@ -20,10 +22,11 @@ const FAILURE_BADGE = "bg-danger-bg text-danger";
 
 // A falha mais recente que o frevo detectou: o que foi pedido, onde falhou, de quem é a culpa e o que fazer.
 export function LastError() {
+    const { title } = useMessages(HOME_MESSAGES).lastError;
     const hasSnapshot = useTrafficSelector(selectHasSnapshot);
     const lastFailure = useTrafficSelector(selectLastFailure);
     return (
-        <Panel title="Último erro">
+        <Panel title={title}>
             <LastErrorContent hasSnapshot={hasSnapshot} lastFailure={lastFailure} />
         </Panel>
     );
@@ -35,21 +38,23 @@ interface LastErrorContentProps {
 }
 
 function LastErrorContent({ hasSnapshot, lastFailure }: Readonly<LastErrorContentProps>) {
-    if (!hasSnapshot) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
-    if (lastFailure === undefined) return <EmptyNote>Nenhuma falha desde que o frevo começou.</EmptyNote>;
+    const { noFailure } = useMessages(HOME_MESSAGES).lastError;
+    if (!hasSnapshot) return <WaitingNote />;
+    if (lastFailure === undefined) return <EmptyNote>{noFailure}</EmptyNote>;
     return <FailureDetails exchange={lastFailure} />;
 }
 
 function FailureDetails({ exchange }: Readonly<{ exchange: FailedExchange }>) {
+    const locale = useLocale();
     const { error } = exchange;
     return (
         <div className="flex flex-col gap-3">
             <p className="flex min-w-0 items-center gap-3">
                 <span className={joinClasses(BADGE_CLASSES, statusBadgeClassesFor(error.status))}>{error.status}</span>
                 <code className="truncate text-code text-ink">
-                    <ExchangeLink exchange={exchange} label={requestLineOf(exchange)} />
+                    <ExchangeLink exchange={exchange} label={requestLineOf(exchange, locale)} />
                 </code>
-                <span className="text-code-sm text-ink-muted">{formatClockTime(exchange.startedAt)}</span>
+                <span className="text-code-sm text-ink-muted">{formatClockTime(exchange.startedAt, locale)}</span>
             </p>
             <FailurePath exchange={exchange} />
             <ErrorExplanationBox exchange={exchange} />
@@ -63,13 +68,14 @@ function statusBadgeClassesFor(status: number): string {
 }
 
 function ErrorExplanationBox({ exchange }: Readonly<{ exchange: FailedExchange }>) {
-    const explanation = explainError(exchange);
+    const { learnMore } = useMessages(HOME_MESSAGES).lastError;
+    const explanation = explainError(exchange, useLocale());
     return (
         <div className="flex flex-col gap-1 rounded-lg bg-surface-raised p-3">
             <p className="text-body-sm font-semibold text-ink">{explanation.verdict}</p>
             <p className="text-body-sm text-ink">{explanation.whatHappened} {explanation.whatToDo}</p>
-            <a href={referenceUrlOf(explanation)} target="_blank" rel="noreferrer" className="w-fit text-body-sm text-accent-ink underline">
-                Entenda este erro
+            <a href={explanation.referenceUrl} target="_blank" rel="noreferrer" className="w-fit text-body-sm text-accent-ink underline">
+                {learnMore}
             </a>
         </div>
     );

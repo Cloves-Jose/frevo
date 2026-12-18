@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { changeReasonOf } from "../../../../src/pages/exchange/config/header-changes";
 import { compareHeaders, HEADER_CHANGE, rewrittenTargetOf, type ComparedHeader } from "../../../../src/pages/exchange/lib/header-comparison";
+import { LOCALE } from "../../../../src/shared/i18n";
 
 const REQUEST: RecordedRequest = { method: "GET", target: "/api/users", version: "HTTP/1.1", headers: [], bodyBytes: 0 };
 
@@ -13,7 +14,7 @@ function compareOne(received: string | undefined, forwarded: string | undefined,
 
 function reasonFor(name: string, received: string | undefined, forwarded: string | undefined) {
   const compared = compareOne(received, forwarded, name);
-  return compared && changeReasonOf(compared);
+  return compared && changeReasonOf(compared, LOCALE.PT_BR);
 }
 
 describe("compareHeaders", () => {

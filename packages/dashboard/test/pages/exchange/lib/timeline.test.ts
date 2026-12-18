@@ -2,17 +2,18 @@ import { ATTEMPT_RESPONDED, EXCHANGE_KIND, FAILED_HOP, PROXY_ERROR, RESPONSE_ORI
 import { describe, expect, it } from "vitest";
 
 import { describeTimeline, layOutSteps, STEP_TONE, stepDurationOf } from "../../../../src/pages/exchange/lib/timeline";
+import { LOCALE } from "../../../../src/shared/i18n";
 import { buildExchange, buildFailedExchange } from "../../../support/traffic-snapshot";
 
 const ANSWERED: Attempt = { backend: "localhost:3000", outcome: ATTEMPT_RESPONDED };
 const REFUSED: Attempt = { backend: "localhost:3001", outcome: PROXY_ERROR.CONNECTION_REFUSED };
 
 function describeSteps(exchange: ExchangeEvent): [string, number, number | undefined][] {
-  return describeTimeline(exchange).map(({ label, startMs, endMs }) => [label, startMs, endMs]);
+  return describeTimeline(exchange, LOCALE.PT_BR).map(({ label, startMs, endMs }) => [label, startMs, endMs]);
 }
 
 function tonesOf(exchange: ExchangeEvent): string[] {
-  return describeTimeline(exchange).map(({ tone }) => tone);
+  return describeTimeline(exchange, LOCALE.PT_BR).map(({ tone }) => tone);
 }
 
 describe("describeTimeline", () => {

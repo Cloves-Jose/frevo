@@ -2,6 +2,7 @@ import { FAILED_HOP, FREVO_ERROR, PROXY_ERROR, RESPONSE_ORIGIN, type ExchangeErr
 import { describe, expect, it } from "vitest";
 
 import { backendLabelOf, failedPartOf, PATH_PART } from "../../../../src/entities/traffic/lib/failure-path";
+import { LOCALE } from "../../../../src/shared/i18n";
 import { buildExchange } from "../../../support/traffic-snapshot";
 
 function failedWith(error: Partial<ExchangeError>): FailedExchange {
@@ -37,14 +38,14 @@ describe("backendLabelOf", () => {
   it("usa o backend da última tentativa quando nenhum respondeu", () => {
     const exchange = { ...failedWith({}), attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_REFUSED }] };
 
-    expect(backendLabelOf(exchange)).toBe("backend localhost:3000");
+    expect(backendLabelOf(exchange, LOCALE.PT_BR)).toBe("backend localhost:3000");
   });
 
   it("mostra um backend sem endereço quando a falha foi com ele, mas nenhuma tentativa chegou a sair", () => {
-    expect(backendLabelOf(failedWith({ type: PROXY_ERROR.DESTINATION_UNAVAILABLE, status: 503 }))).toBe("backend");
+    expect(backendLabelOf(failedWith({ type: PROXY_ERROR.DESTINATION_UNAVAILABLE, status: 503 }), LOCALE.PT_BR)).toBe("backend");
   });
 
   it("deixa o backend de fora quando a requisição não chegou a ir até ele", () => {
-    expect(backendLabelOf(failedWith({ hop: FAILED_HOP.FREVO, type: PROXY_ERROR.HTTP_REQUEST_DENIED }))).toBeUndefined();
+    expect(backendLabelOf(failedWith({ hop: FAILED_HOP.FREVO, type: PROXY_ERROR.HTTP_REQUEST_DENIED }), LOCALE.PT_BR)).toBeUndefined();
   });
 });

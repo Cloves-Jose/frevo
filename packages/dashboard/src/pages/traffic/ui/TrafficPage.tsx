@@ -5,9 +5,12 @@ import {
     selectConnectionStatus,
     selectExchanges,
     useTrafficSelector,
+    WaitingNote,
 } from "../../../entities/traffic";
+import { useMessages } from "../../../shared/i18n";
 import { EmptyNote } from "../../../shared/ui/empty-note";
 import { PageTitle } from "../../../shared/ui/page-title";
+import { TRAFFIC_PAGE_MESSAGES } from "../i18n";
 import { filterExchanges } from "../model/exchange-filters";
 import type { FilterChoices } from "../model/filter-params";
 import { NO_EXCHANGES } from "../model/live-list";
@@ -25,6 +28,7 @@ const NO_CHOICES: FilterChoices = { methods: [], backends: [] };
 // Cada troca que passa pelo frevo, ao vivo: a lista ocupa a altura que sobra e rola por dentro, para seguir o fim.
 // Os filtros valem sobre o que pausar e limpar deixaram na tela.
 export function TrafficPage() {
+    const messages = useMessages(TRAFFIC_PAGE_MESSAGES);
     const connection = useTrafficSelector(selectConnectionStatus);
     const exchanges = useTrafficSelector(selectExchanges);
     const configuration = useTrafficSelector(selectConfiguration);
@@ -34,11 +38,7 @@ export function TrafficPage() {
     const shown = filterExchanges(list.exchanges, controls.filters);
     return (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
-            <PageTitle
-                title="Tráfego ao vivo"
-                subtitle="Cada requisição que passa pelo frevo, na ordem em que chegou, com as novas embaixo."
-                actions={<TrafficActions list={list} />}
-            />
+            <PageTitle title={messages.title} subtitle={messages.subtitle} actions={<TrafficActions list={list} />} />
             <TrafficNotices connection={connection} paused={list.paused} arrivedSincePause={list.arrivedSincePause} />
             {exchanges === undefined ? null : (
                 <FilterBar controls={controls} choices={choices} shown={shown.length} total={list.exchanges.length} />
@@ -62,28 +62,31 @@ interface TrafficContentProps {
 }
 
 function TrafficContent({ exchanges, list, shown, controls }: Readonly<TrafficContentProps>) {
-    if (exchanges === undefined) return <EmptyNote>Aguardando o frevo.</EmptyNote>;
+    const { cleared } = useMessages(TRAFFIC_PAGE_MESSAGES);
+    if (exchanges === undefined) return <WaitingNote />;
     if (exchanges.length === 0) return <NoTrafficNote />;
-    if (list.exchanges.length === 0) return <EmptyNote>Lista limpa. As trocas novas aparecem aqui.</EmptyNote>;
+    if (list.exchanges.length === 0) return <EmptyNote>{cleared}</EmptyNote>;
     if (shown.length === 0) return <NoMatchNote onClearFilters={controls.clearFilters} />;
     return <LiveExchanges exchanges={shown} />;
 }
 
 function NoTrafficNote() {
+    const { noTraffic } = useMessages(TRAFFIC_PAGE_MESSAGES);
     return (
         <EmptyNote>
-            Nenhuma troca ainda. Faça uma requisição ao frevo para vê-la aqui:{" "}
+            {noTraffic}{" "}
             <code className="rounded-sm bg-surface-raised px-1.5 py-0.5 text-code text-ink">{FIRST_REQUEST_EXAMPLE}</code>
         </EmptyNote>
     );
 }
 
 function NoMatchNote({ onClearFilters }: Readonly<{ onClearFilters(): void }>) {
+    const { noMatch, filters } = useMessages(TRAFFIC_PAGE_MESSAGES);
     return (
         <EmptyNote>
-            Nenhuma troca com estes filtros.{" "}
+            {noMatch}{" "}
             <button type="button" onClick={onClearFilters} className="cursor-pointer text-accent-ink underline">
-                Limpar filtros
+                {filters.clear}
             </button>
         </EmptyNote>
     );

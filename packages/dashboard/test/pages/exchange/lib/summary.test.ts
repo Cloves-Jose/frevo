@@ -2,13 +2,14 @@ import { COMPLETION, RESPONSE_ORIGIN, TUNNEL_CLOSER, ATTEMPT_RESPONDED, type Exc
 import { describe, expect, it } from "vitest";
 
 import { backendOf, summarizeExchange } from "../../../../src/pages/exchange/lib/summary";
+import { LOCALE } from "../../../../src/shared/i18n";
 import { buildExchange } from "../../../support/traffic-snapshot";
 
 const ATTEMPTS = [{ backend: "localhost:3000", outcome: ATTEMPT_RESPONDED }] as const;
 const COMPLETE = { completion: COMPLETION.COMPLETE, bodyBytes: 512 } as const;
 
 function summaryOf(overrides: Partial<ExchangeEvent>): Record<string, string> {
-  return Object.fromEntries(summarizeExchange({ ...buildExchange("1"), ...overrides }).map(({ label, value }) => [label, value]));
+  return Object.fromEntries(summarizeExchange({ ...buildExchange("1"), ...overrides }, LOCALE.PT_BR).map(({ label, value }) => [label, value]));
 }
 
 describe("summarizeExchange", () => {
@@ -62,7 +63,7 @@ describe("summarizeExchange", () => {
 
   it("numa recusa, mostra quanto tinha chegado no lugar do corpo", () => {
     const { request: _, ...refused } = buildExchange("1");
-    const labels = summarizeExchange({ ...refused, received: { firstLine: "GET", bytes: 3 } });
+    const labels = summarizeExchange({ ...refused, received: { firstLine: "GET", bytes: 3 } }, LOCALE.PT_BR);
 
     expect(labels).toContainEqual({ label: "Bytes recebidos", value: "3 B" });
   });
