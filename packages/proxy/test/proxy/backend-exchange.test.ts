@@ -24,6 +24,7 @@ import {
 } from "../support/fake-backend.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { rawResponse } from "../support/http-response.js";
+import { TEST_LOCALE, failingWith } from "../support/language.js";
 import { SHORT_TIMEOUTS } from "../support/proxy-settings.js";
 import { LOCALHOST } from "../support/tcp-server.js";
 
@@ -57,7 +58,7 @@ describe("exchangeWithBackend", () => {
     it("responde 502 quando a conexão fecha antes do fim da cabeça", async () => {
       const failure = expectFailure(await exchangeOutcomeVia(replyWith(Buffer.from("HTTP/1.1 200 OK\r\nContent-"))));
 
-      expect(failure.message).toBe(`O backend em ${LOCALHOST}:${backend?.port} fechou a conexão antes de terminar a resposta`);
+      expect(failure.message[TEST_LOCALE]).toBe(`O backend em ${LOCALHOST}:${backend?.port} fechou a conexão antes de terminar a resposta`);
     });
   });
 
@@ -122,13 +123,13 @@ describe("exchangeWithBackend", () => {
     it("interrompe o corpo, explicando o motivo, quando o backend fecha a conexão antes do fim", async () => {
       const response = await exchangeVia(replyWith(rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "curto")));
 
-      await expect(readBody(response)).rejects.toThrow(`O backend em ${LOCALHOST}:${backend?.port} fechou a conexão antes de terminar a resposta`);
+      await expect(readBody(response)).rejects.toMatchObject(failingWith(`O backend em ${LOCALHOST}:${backend?.port} fechou a conexão antes de terminar a resposta`));
     });
 
     it("interrompe o corpo quando um chunk chega malformado", async () => {
       const chunked = rawResponse(["HTTP/1.1 200 OK", "Transfer-Encoding: chunked"], "3\r\nfrevo\r\n");
 
-      await expect(readBody(await exchangeVia(replyWith(chunked)))).rejects.toThrow("não terminam com CRLF");
+      await expect(readBody(await exchangeVia(replyWith(chunked)))).rejects.toMatchObject(failingWith("não terminam com CRLF"));
     });
   });
 });

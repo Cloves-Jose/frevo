@@ -4,6 +4,7 @@ import { CRLF, HEADER, METHOD, TRANSFER_CODING } from "./constants.js";
 import { combineFields, parseHeaderLines, type HeaderField } from "./fields.js";
 import { createFixedLengthDecoder, parseContentLength, parseTransferCodings, UNTIL_CLOSE_DECODER, type BodyDecoder } from "./message-body.js";
 import { readMessageHead } from "./message-head.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { failWith, type PartResult, type ProtocolError } from "./parse-result.js";
 import { decodeForMessage } from "./received-text.js";
 import { isBodilessStatus, STATUS_CODE } from "./status.js";
@@ -39,7 +40,7 @@ export function parseResponseHead(buffer: Buffer): PartResult<ResponseHead> {
 // dos dois, o corpo vai até o servidor fechar a conexão.
 export function chooseResponseBodyDecoder(head: ResponseHead, requestMethod: string): Result<BodyDecoder, ProtocolError> {
     if (isInformational(head.status)) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, `Resposta informativa (${head.status}) não suportada`);
+        return failWith(STATUS_CODE.BAD_GATEWAY, HTTP_MESSAGES.informationalResponse(head.status));
     }
     if (hasNoBody(head, requestMethod)) {
         return succeed(createFixedLengthDecoder(NO_BODY));
@@ -86,7 +87,7 @@ function parseHeadText(headText: string): Result<ResponseHead, ProtocolError> {
 function parseStatusLine(line: string): Result<StatusLine, ProtocolError> {
     const groups = STATUS_LINE_PATTERN.exec(line)?.groups;
     if (groups?.version === undefined || groups.status === undefined) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, `Status line malformatada: "${decodeForMessage(line)}"`);
+        return failWith(STATUS_CODE.BAD_GATEWAY, HTTP_MESSAGES.malformedStatusLine(decodeForMessage(line)));
     }
 
     return succeed({ version: groups.version, status: Number(groups.status), reason: groups.reason ?? NO_REASON_PHRASE });
@@ -106,10 +107,10 @@ function hasNoBody(head: ResponseHead, requestMethod: string): boolean {
 // Outras codificações (gzip, por exemplo) continuariam aplicadas ao corpo, e o cliente receberia bytes que não sabe ler.
 function chooseChunkedResponseDecoder(headers: Map<string, string>, transferEncoding: string): Result<BodyDecoder, ProtocolError> {
     if (headers.has(HEADER.CONTENT_LENGTH)) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, "Transfer-Encoding e Content-Length na mesma resposta");
+        return failWith(STATUS_CODE.BAD_GATEWAY, HTTP_MESSAGES.bothFramingsInResponse);
     }
     if (!isOnlyChunked(parseTransferCodings(transferEncoding))) {
-        return failWith(STATUS_CODE.BAD_GATEWAY, `Transfer-Encoding não suportado na resposta: "${decodeForMessage(transferEncoding)}"`);
+        return failWith(STATUS_CODE.BAD_GATEWAY, HTTP_MESSAGES.unsupportedResponseCoding(decodeForMessage(transferEncoding)));
     }
 
     return succeed(new ChunkedDecoder(NO_BODY_LIMIT));

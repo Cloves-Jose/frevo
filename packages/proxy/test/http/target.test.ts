@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseTarget, splitPathSegments, type RequestTarget } from "../../src/http/target.js";
+import { TEST_LOCALE } from "../support/language.js";
 
 describe("parseTarget", () => {
   describe("com alvo na forma de origem", () => {
@@ -81,7 +82,7 @@ describe("splitPathSegments", () => {
 function parseValid(target: string): RequestTarget {
   const result = parseTarget(target);
   if (!result.ok) {
-    throw new Error(`Esperava alvo válido, mas falhou com: ${result.error}`);
+    throw new Error(`Esperava alvo válido, mas falhou com: ${result.error[TEST_LOCALE]}`);
   }
   return result.value;
 }
@@ -91,5 +92,5 @@ function parseInvalid(target: string): string {
   if (result.ok) {
     throw new Error(`Esperava alvo inválido, mas ${target} foi aceito`);
   }
-  return result.error;
+  return result.error[TEST_LOCALE];
 }

@@ -4,10 +4,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js";
 import { createDashboardHandler, startDashboard, type DashboardSettings } from "../../src/dashboard/dashboard-server.js";
-import { DASHBOARD_UI_MISSING_HINT } from "../../src/dashboard/dashboard-ui.js";
 import { TrafficHub, type StreamMessage } from "../../src/dashboard/traffic-hub.js";
-import { route } from "../../src/router.js";
-import { RESPOND_TO_REFUSAL } from "../../src/http/refusal.js";
+import { createApplicationRouter } from "../../src/router.js";
+import { respondToRefusalsIn } from "../../src/http/refusal.js";
 import { createHttpServer } from "../../src/server.js";
 import { recordRefusals } from "../../src/traffic/refusal-recording.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
@@ -15,10 +14,12 @@ import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
 import { BUILT_PAGE, DashboardUiFixture } from "../support/dashboard-ui.js";
 import { HOST } from "../support/http-request.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { LogBook } from "../support/log-book.js";
 import { receiveUntilContains, sendRaw } from "../support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 
+const route = createApplicationRouter(TEST_LOCALE);
 const ANY_FREE_PORT = 0;
 const SHORT_METRICS_INTERVAL_MS = 10;
 // Tempo para vários intervalos de métricas passarem.
@@ -48,6 +49,7 @@ function settingsFor(overrides: Partial<DashboardSettings> = {}): DashboardSetti
     metricsIntervalMs: SHORT_METRICS_INTERVAL_MS,
     uiDirectory: ui.builtDirectory,
     logger: new LogBook(),
+    locale: TEST_LOCALE,
     ...overrides,
   };
 }
@@ -77,7 +79,7 @@ describe("servidor do dashboard", () => {
 
   it("transmite em SSE o tráfego que passou pelo frevo", async () => {
     const hub = new TrafficHub();
-    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor({ recorder: hub, logger: new LogBook() }, RESPONSE_ORIGIN.APPLICATION))));
+    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE }, RESPONSE_ORIGIN.APPLICATION))));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 
     await sendRaw(appPort, Buffer.from(`GET /health HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
@@ -91,7 +93,7 @@ describe("servidor do dashboard", () => {
 
   it("transmite em SSE a requisição que a conexão recusou", async () => {
     const hub = new TrafficHub();
-    const refuse = recordRefusals(RESPOND_TO_REFUSAL, trafficSettingsFor({ recorder: hub, logger: new LogBook() }, RESPONSE_ORIGIN.APPLICATION));
+    const refuse = recordRefusals(respondToRefusalsIn(TEST_LOCALE), trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE }, RESPONSE_ORIGIN.APPLICATION));
     const appPort = await start(createHttpServer(route, { refuse }));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 
@@ -196,6 +198,6 @@ describe("servidor do dashboard", () => {
 
     await startDashboardOnFreePort(sourcesFor(new TrafficHub()), settingsFor({ uiDirectory: ui.unbuiltDirectory, logger }));
 
-    expect(logger.at("info").map(({ message }) => message)).toContainEqual(expect.stringContaining(DASHBOARD_UI_MISSING_HINT));
+    expect(logger.at("info").map(({ message }) => message)).toContainEqual(expect.stringContaining("o painel não foi compilado"));
   });
 });

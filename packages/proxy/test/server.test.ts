@@ -2,14 +2,16 @@ import { readFile } from "node:fs/promises";
 import net from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../src/http/constants.js";
-import { route } from "../src/router.js";
+import { createApplicationRouter } from "../src/router.js";
 import { createHttpServer, trackOpenConnections } from "../src/server.js";
 import { serializeChunk, serializeChunkedBody } from "./support/chunked.js";
 import { HOST, rawRequest } from "./support/http-request.js";
 import { splitResponses } from "./support/http-response.js";
+import { TEST_LOCALE } from "./support/language.js";
 import { connectAndReset, converse, receiveUntilClosed, sendRaw, statusCodesOf, type Conversation } from "./support/tcp-client.js";
 import { closeServer, listenOnFreePort, LOCALHOST, silenceServerLogs } from "./support/tcp-server.js";
 
+const route = createApplicationRouter(TEST_LOCALE);
 const CONNECTION_PATTERN = /connection: (\S+)/i;
 const HEALTH_REQUEST = rawRequest(["GET /health HTTP/1.1", HOST]);
 const CHUNKED_ECHO_HEAD = rawRequest(["POST /echo HTTP/1.1", HOST, "Transfer-Encoding: chunked"]).toString();

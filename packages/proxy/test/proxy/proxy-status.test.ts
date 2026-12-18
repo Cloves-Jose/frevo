@@ -1,6 +1,6 @@
 import { PROXY_ERROR } from "@frevo/events";
 import { describe, expect, it } from "vitest";
-import { RESPOND_TO_REFUSAL } from "../../src/http/refusal.js";
+import { respondToRefusalsIn } from "../../src/http/refusal.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import {
@@ -9,6 +9,7 @@ import {
   serializeGeneratedStatus,
   serializeRelayedStatus,
 } from "../../src/proxy/proxy-status.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { buildRefusal } from "../support/refusal.js";
 
 const BACKEND: BackendAddress = { host: "localhost", port: 3000 };
@@ -58,7 +59,7 @@ describe("appendProxyStatus", () => {
 
 describe("markRefusalsAsProxy", () => {
   it("diz que a recusa da conexão veio do frevo, por uma requisição inválida", () => {
-    const response = markRefusalsAsProxy(RESPOND_TO_REFUSAL)(buildRefusal());
+    const response = markRefusalsAsProxy(respondToRefusalsIn(TEST_LOCALE))(buildRefusal());
 
     expect(response.headers?.get("proxy-status")).toBe("frevo; error=http_request_error");
   });

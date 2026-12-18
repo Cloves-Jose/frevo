@@ -1,6 +1,8 @@
 import type { Writable } from "node:stream";
+import { LocalizedError } from "../shared/localized-text.js";
 import { HEAD_ENCODING, METHOD } from "./constants.js";
 import { shouldKeepAlive } from "./keep-alive.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import type { HttpRequest } from "./request.js";
 import {
     discardBody,
@@ -13,7 +15,6 @@ import {
 } from "./response.js";
 import { acceptsChunkedResponse, chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
 
-const CLOSED_BEFORE_BODY_END = "A conexão foi fechada antes de o corpo terminar de ser enviado";
 
 export interface WriteOptions extends FramingOptions {
     keepAlive: boolean;
@@ -79,7 +80,7 @@ export class ResponseWriter {
 
     // Com a conexão já fechada, o erro do corpo interrompido ("Premature close", do Node) não diz o que aconteceu.
     private explainFailure(error: unknown): never {
-        throw this.socket.destroyed ? new Error(CLOSED_BEFORE_BODY_END) : error;
+        throw this.socket.destroyed ? closedBeforeBodyEnd() : error;
     }
 
     private async writeMessage(response: HttpResponse, options: WriteOptions): Promise<void> {
@@ -112,7 +113,7 @@ export class ResponseWriter {
             };
             const onClose = (): void => {
                 this.socket.off("drain", onDrain);
-                reject(new Error(CLOSED_BEFORE_BODY_END));
+                reject(closedBeforeBodyEnd());
             };
             this.socket.once("drain", onDrain);
             this.socket.once("close", onClose);
@@ -123,4 +124,8 @@ export class ResponseWriter {
 // Um corpo delimitado pelo fechamento obriga a encerrar a conexão, mesmo que o cliente tenha pedido keep-alive.
 function canKeepConnection(options: WriteOptions, framing: BodyFraming): boolean {
     return options.keepAlive && !framing.closesConnection;
+}
+
+function closedBeforeBodyEnd(): LocalizedError {
+    return new LocalizedError(HTTP_MESSAGES.closedBeforeBodyEnd);
 }

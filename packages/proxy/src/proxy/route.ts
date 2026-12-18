@@ -1,3 +1,4 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import { isNonEmpty, type NonEmptyArray } from "../shared/non-empty-array.js";
 import { succeed, type Result } from "../shared/result.js";
 import { serializeAuthority, type BackendAddress, type BackendList } from "./backend-address.js";
@@ -16,7 +17,7 @@ export interface ProxyRoute {
 
 export type RouteList = NonEmptyArray<ProxyRoute>;
 
-export function parseRoutePrefix(text: string): Result<string, string> {
+export function parseRoutePrefix(text: string): Result<string, LocalizedText> {
     return text === ROOT_PREFIX ? succeed(ROOT_PREFIX) : parsePathPrefix(text);
 }
 

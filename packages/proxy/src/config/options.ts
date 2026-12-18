@@ -4,11 +4,14 @@ import { createPrefixStripper } from "../proxy/path-rewrite.js";
 import { parseRateLimiting } from "../proxy/rate-limiter.js";
 import { parseDuration } from "../shared/duration.js";
 import { parseIpAddress } from "../shared/ip-address.js";
+import { parseLanguage } from "../shared/language.js";
+import { labelText, type LocalizedText } from "../shared/localized-text.js";
 import { parseLogLevel } from "../shared/log-entry.js";
 import { parseLogFormat } from "../shared/log-formats.js";
 import { parsePort } from "../shared/port.js";
 import { combineResults, fail, succeed, type Result } from "../shared/result.js";
 import { parseMaxBody } from "./max-body.js";
+import { CONFIG_MESSAGES } from "./messages.js";
 import { parseRoutes, parseTargets, type RouteOptionsList, type RoutesTexts } from "./route-options.js";
 
 // Como interpretar cada opção, venha ela da linha de comando ou do frevo.config.ts: a mesma leitura e os mesmos erros.
@@ -26,10 +29,10 @@ const VALUE_PARSERS = {
     dashboardHost: parseIpAddress,
     logFormat: parseLogFormat,
     logLevel: parseLogLevel,
+    lang: parseLanguage,
 };
 export const TARGETS = "targets";
 export const ROUTES = "routes";
-const BOTH_BACKEND_OPTIONS = 'Use targets ou routes, e não os dois: a rota "/" faz o papel do targets';
 
 export type ValueName = keyof typeof VALUE_PARSERS;
 export type OptionName = typeof TARGETS | typeof ROUTES | ValueName;
@@ -48,10 +51,10 @@ export type ParsedOptions = { routes?: RouteOptionsList } & { [Name in ValueName
 type NameOption = (name: OptionName) => string;
 type ParsedEntry = readonly [name: keyof ParsedOptions, value: unknown];
 
-export function parseOptions(texts: OptionTexts, nameOption: NameOption): Result<ParsedOptions, string> {
+export function parseOptions(texts: OptionTexts, nameOption: NameOption): Result<ParsedOptions, LocalizedText> {
     const { targets, routes, ...values } = texts;
     if (targets !== undefined && routes !== undefined) {
-        return fail(BOTH_BACKEND_OPTIONS);
+        return fail(CONFIG_MESSAGES.bothBackendOptions);
     }
 
     const given = Object.entries(values) as [ValueName, string][];
@@ -61,13 +64,13 @@ export function parseOptions(texts: OptionTexts, nameOption: NameOption): Result
     return entries.ok ? succeed(Object.fromEntries(entries.value) as ParsedOptions) : entries;
 }
 
-function parseBackendOption({ targets, routes }: OptionTexts, nameOption: NameOption): Result<ParsedEntry, string>[] {
+function parseBackendOption({ targets, routes }: OptionTexts, nameOption: NameOption): Result<ParsedEntry, LocalizedText>[] {
     if (targets !== undefined) {
         return [labelEntry(nameOption(TARGETS), ROUTES, parseTargets(targets))];
     }
     return routes === undefined ? [] : [labelEntry(nameOption(ROUTES), ROUTES, parseRoutes(routes))];
 }
 
-function labelEntry(label: string, name: keyof ParsedOptions, parsed: Result<unknown, string>): Result<ParsedEntry, string> {
-    return parsed.ok ? succeed([name, parsed.value]) : fail(`${label}: ${parsed.error}`);
+function labelEntry(label: string, name: keyof ParsedOptions, parsed: Result<unknown, LocalizedText>): Result<ParsedEntry, LocalizedText> {
+    return parsed.ok ? succeed([name, parsed.value]) : fail(labelText(label, parsed.error));
 }

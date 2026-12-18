@@ -17,6 +17,7 @@ import { ManualClock } from "../support/manual-clock.js";
 import { LOCALHOST, silenceServerLogs } from "../support/tcp-server.js";
 import { settingsRecordingTo, TrafficLog } from "../support/traffic.js";
 import { refusedBecause } from "../support/backend-outage.js";
+import { explainingTo } from "../support/language.js";
 
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
 const BROWSER: ConnectionInfo = { remoteAddress: "192.0.2.10" };
@@ -145,7 +146,7 @@ describe("o proxy no registro do tráfego", () => {
   it("relata o 429 como uma decisão do próprio proxy, antes de qualquer backend", async () => {
     backend = await startFakeBackend(replyWith(CREATED));
     const log = new TrafficLog();
-    const limited = limitRateTo({ capacity: 1, refillPerSecond: 1 }, new ManualClock().read)(createProxyHandler(settingsFor(backend.port)), new LogBook());
+    const limited = limitRateTo({ capacity: 1, refillPerSecond: 1 }, new ManualClock().read)(createProxyHandler(settingsFor(backend.port)), explainingTo(new LogBook()));
     const handle = recordTraffic(limited, settingsRecordingTo(log, { origin: RESPONSE_ORIGIN.PROXY }));
 
     discardResponse(await handle(GET_USERS, BROWSER));

@@ -1,5 +1,6 @@
+import { LOCALE } from "@frevo/events";
 import { beforeAll, describe, expect, it } from "vitest";
-import { parseCommandLine } from "../src/cli.js";
+import { findRequestedLocale, parseCommandLine } from "../src/cli.js";
 import type { ConnectionInfo } from "../src/http/handler.js";
 import { NO_CHAOS } from "../src/chaos/chaos-settings.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
@@ -9,6 +10,7 @@ import { LogBook } from "./support/log-book.js";
 import { logOptionsOf, proxyOptionsOf, settingsOf } from "./support/settings.js";
 import { silenceServerLogs } from "./support/tcp-server.js";
 import { expectingHttpResponses } from "./support/handler-response.js";
+import { explainingTo, saying, TEST_LOCALE } from "./support/language.js";
 
 const CLIENT: ConnectionInfo = { remoteAddress: "192.0.2.10" };
 
@@ -36,14 +38,14 @@ describe("parseCommandLine", () => {
   });
 
   it("sem opções de log, escreve em texto no nível info", () => {
-    expect(logOptionsOf([])).toEqual({ format: "text", level: "info" });
+    expect(logOptionsOf([])).toEqual({ format: "text", level: "info", locale: TEST_LOCALE });
   });
 
   it.each([
     { mode: "nas rotas da aplicação", args: ["--log-format", "json", "--log-level", "debug"] },
     { mode: "no proxy", args: ["--target", "3000", "--log-format", "json", "--log-level", "debug"] },
   ])("lê o formato e o nível do log $mode", ({ args }) => {
-    expect(logOptionsOf(args)).toEqual({ format: "json", level: "debug" });
+    expect(logOptionsOf(args)).toEqual({ format: "json", level: "debug", locale: TEST_LOCALE });
   });
 
   it.each([["--target", "localhost:3000"], ["--target=localhost:3000"]])("lê o backend de %s", (...args) => {
@@ -80,7 +82,7 @@ describe("parseCommandLine", () => {
   });
 
   it("com --rate-limit, recusa a requisição além do limite com 429", async () => {
-    const handle = expectingHttpResponses(proxyOptionsOf(["--target", "3000", "--rate-limit", "1/m"]).limitRate(async () => ({ status: 200, body: "ok" }), new LogBook()));
+    const handle = expectingHttpResponses(proxyOptionsOf(["--target", "3000", "--rate-limit", "1/m"]).limitRate(async () => ({ status: 200, body: "ok" }), explainingTo(new LogBook())));
     await handle(buildRequest(), CLIENT);
 
     expect((await handle(buildRequest(), CLIENT)).status).toBe(429);
@@ -105,12 +107,12 @@ describe("parseCommandLine", () => {
   it("sugere o --target quando o endereço vem sem ele", () => {
     expect(parseCommandLine(["localhost:3000"])).toEqual({
       ok: false,
-      error: 'Argumento inesperado: "localhost:3000". Para encaminhar a um backend, use --target localhost:3000',
+      error: saying('Argumento inesperado: "localhost:3000". Para encaminhar a um backend, use --target localhost:3000'),
     });
   });
 
   it.each([["--porta", "3000"], ["-t", "3000"]])("recusa a opção desconhecida %s com a forma de uso", (...args) => {
-    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringMatching(/^Opção desconhecida: ".+"\. Uso: frevo/) });
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: saying(`Opção desconhecida: "${args[0]}". Uso: frevo`) });
   });
 
   it.each([
@@ -132,13 +134,27 @@ describe("parseCommandLine", () => {
     { scenario: "um --log-level sem nível", args: ["--log-level"], message: "Falta o valor depois de --log-level" },
     { scenario: "um nível de log desconhecido", args: ["--target", "3000", "--log-level", "trace"], message: 'Nível de log desconhecido: "trace"' },
   ])("recusa $scenario", ({ args, message }) => {
-    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining(message) });
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: saying(message) });
   });
 
   it.each([
     { scenario: "o único backend", args: ["--target", "https://localhost:3000"] },
     { scenario: "um dos backends", args: ["--target", "3000", "--target", "https://localhost:3000"] },
   ])("repassa a recusa do endereço inválido de $scenario", ({ args }) => {
-    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: expect.stringContaining('"https://localhost:3000"') });
+    expect(parseCommandLine(args)).toMatchObject({ ok: false, error: saying('"https://localhost:3000"') });
+  });
+});
+
+describe("findRequestedLocale", () => {
+  it("acha o idioma mesmo com um erro no resto da linha", () => {
+    expect(findRequestedLocale(["--tagret", "3000", "solto", "--lang", "es"])).toBe(LOCALE.ES);
+  });
+
+  it.each([
+    { scenario: "sem --lang", args: ["--target", "3000"] },
+    { scenario: "com um --lang sem valor", args: ["--lang"] },
+    { scenario: "com um idioma desconhecido", args: ["--lang", "fr"] },
+  ])("não acha nenhum $scenario", ({ args }) => {
+    expect(findRequestedLocale(args)).toBeUndefined();
   });
 });

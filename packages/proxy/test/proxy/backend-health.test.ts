@@ -4,6 +4,7 @@ import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { SYSTEM_WALL_CLOCK } from "../../src/shared/clock.js";
 import { refusedBecause } from "../support/backend-outage.js";
 import { availableIn, wholePoolOf } from "../support/backend-pool.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { LogBook } from "../support/log-book.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 
@@ -60,7 +61,7 @@ describe("BackendHealth", () => {
     health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
     health.markDown(SECOND, refusedBecause("O backend em localhost:3001 não foi encontrado"));
 
-    expect(wholePoolOf(health).describeOutage()).toBe(
+    expect(wholePoolOf(health).describeOutage()[TEST_LOCALE]).toBe(
       "Nenhum backend está disponível para atender a requisição:\n" +
         "- O backend em localhost:3000 recusou a conexão\n" +
         "- O backend em localhost:3001 não foi encontrado",
@@ -72,7 +73,7 @@ describe("BackendHealth", () => {
     health.markDown(FIRST, refusedBecause("O backend em localhost:3000 recusou a conexão"));
     health.markDown(SECOND, REFUSED);
 
-    expect(health.poolOf([SECOND]).describeOutage()).not.toContain("localhost:3000");
+    expect(health.poolOf([SECOND]).describeOutage()[TEST_LOCALE]).not.toContain("localhost:3000");
   });
 
   it("reconhece o backend pelo endereço, e não pelo objeto", () => {
@@ -88,7 +89,7 @@ describe("BackendHealth", () => {
     health.markDown(SECOND, REFUSED);
 
     expect(logger.lines).toEqual([
-      { level: "warn", message: `Fora do rodízio. ${REFUSED.message}`, fields: { backend: "localhost:3001", error: REFUSED.error } },
+      { level: "warn", message: `Fora do rodízio. ${REFUSED.message[TEST_LOCALE]}`, fields: { backend: "localhost:3001", error: REFUSED.error } },
     ]);
   });
 

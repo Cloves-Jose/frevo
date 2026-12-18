@@ -1,6 +1,7 @@
 import type { Result } from "../shared/result.js";
 import { HEAD_ENCODING, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
 import { MAX_HEAD_BYTES } from "./limits.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { completePart, INCOMPLETE, invalid, type PartResult, type ProtocolError } from "./parse-result.js";
 import { STATUS_CODE } from "./status.js";
 
@@ -8,7 +9,7 @@ const HEAD_TERMINATOR_BYTES = Buffer.from(HEAD_TERMINATOR);
 
 const HEAD_TOO_LARGE: ProtocolError = {
     status: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE,
-    message: `A cabeça da mensagem excede o limite de ${MAX_HEAD_BYTES} bytes`,
+    message: HTTP_MESSAGES.headTooLarge(MAX_HEAD_BYTES),
 };
 
 // Interpreta o texto da cabeça, já sem a linha vazia que a encerra.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LOG_LEVEL, LOG_STREAM, type LogEntry } from "../../src/shared/log-entry.js";
 import { findLogFormat, LOG_FORMAT_NAME, parseLogFormat } from "../../src/shared/log-formats.js";
+import { saying } from "../support/language.js";
 
 // No horário local, como o terminal mostra: 14:03:12.481 em qualquer fuso.
 const LOCAL_TIME = new Date(2026, 11, 9, 14, 3, 12, 481);
@@ -68,6 +69,6 @@ describe("parseLogFormat", () => {
   });
 
   it("recusa outro formato, dizendo quais existem", () => {
-    expect(parseLogFormat("xml")).toEqual({ ok: false, error: 'Formato de log desconhecido: "xml". Use text ou json' });
+    expect(parseLogFormat("xml")).toEqual({ ok: false, error: saying('Formato de log desconhecido: "xml". Use text ou json') });
   });
 });

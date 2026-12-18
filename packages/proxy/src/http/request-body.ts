@@ -3,6 +3,7 @@ import { decodeChunkedBody } from "./chunked.js";
 import { HEADER, HTTP_VERSION, TRANSFER_CODING } from "./constants.js";
 import { describeBodyTooLarge, MAX_BODY_BYTES } from "./limits.js";
 import { createFixedLengthReader, parseContentLength, parseTransferCodings, type BodyReader } from "./message-body.js";
+import { HTTP_MESSAGES } from "./messages.js";
 import { failWith, invalid, type PartResult, type ProtocolError } from "./parse-result.js";
 import type { RequestHead } from "./request-head.js";
 import { STATUS_CODE } from "./status.js";
@@ -29,12 +30,12 @@ function chooseBodyReader(head: RequestHead, maxBodyBytes: number): Result<BodyR
 function checkChunkedFraming(head: RequestHead, transferEncoding: string): Result<void, ProtocolError> {
     // RFC 9112 §6.1: o Transfer-Encoding não existia no HTTP/1.0; vindo de um cliente 1.0, o enquadramento é suspeito.
     if (head.version === HTTP_VERSION.V1_0) {
-        return failWith(STATUS_CODE.BAD_REQUEST, "Transfer-Encoding não é permitido em HTTP/1.0");
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.transferEncodingInHttp10);
     }
     // RFC 9112 §6.3: com os dois, cada intermediário pode escolher um deles e enxergar outra fronteira entre
     // as requisições (request smuggling). Recusar é mais seguro que ignorar o Content-Length.
     if (head.headers.has(HEADER.CONTENT_LENGTH)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, "Transfer-Encoding e Content-Length na mesma requisição");
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.bothFramingsInRequest);
     }
 
     return checkTransferCodings(parseTransferCodings(transferEncoding));
@@ -44,10 +45,10 @@ function checkChunkedFraming(head: RequestHead, transferEncoding: string): Resul
 // Antes dele pode vir outra codificação, como gzip, que este servidor não sabe desfazer (501).
 function checkTransferCodings(codings: string[]): Result<void, ProtocolError> {
     if (!isChunkedOnlyAtTheEnd(codings)) {
-        return failWith(STATUS_CODE.BAD_REQUEST, "Transfer-Encoding sem chunked como última codificação");
+        return failWith(STATUS_CODE.BAD_REQUEST, HTTP_MESSAGES.chunkedNotLast);
     }
     if (codings.length > 1) {
-        return failWith(STATUS_CODE.NOT_IMPLEMENTED, "Codificação de transferência antes do chunked não suportada");
+        return failWith(STATUS_CODE.NOT_IMPLEMENTED, HTTP_MESSAGES.codingBeforeChunked);
     }
 
     return succeed(undefined);

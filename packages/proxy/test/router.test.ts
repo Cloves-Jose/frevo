@@ -2,10 +2,12 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import type { HttpResponse } from "../src/http/response.js";
 import { STATUS_CODE } from "../src/http/status.js";
-import { route } from "../src/router.js";
+import { createApplicationRouter } from "../src/router.js";
 import { buildRequest } from "./support/http-request.js";
+import { TEST_LOCALE } from "./support/language.js";
 import { expectStreamedBody } from "./support/response-body.js";
 
+const route = createApplicationRouter(TEST_LOCALE);
 const PUBLIC_INDEX = new URL("../public/index.html", import.meta.url);
 
 describe("rotas da aplicação", () => {

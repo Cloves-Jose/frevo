@@ -1,4 +1,4 @@
-import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, SIMULATED_FAULT, type ExchangeError, type SimulatedFault } from "@frevo/events";
+import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, SIMULATED_FAULT, type ExchangeError, type Locale, type SimulatedFault } from "@frevo/events";
 import { HEADER, LF } from "../http/constants.js";
 import type { HttpRequest } from "../http/request.js";
 import { chooseWriteOptions } from "../http/response-writer.js";
@@ -18,13 +18,20 @@ import type { Wait } from "../shared/wait.js";
 import { sendsBody } from "../traffic/recorded-message.js";
 import type { FaultRates } from "./chaos-settings.js";
 import { cutBody } from "./cut-body.js";
+import { CHAOS_MESSAGES } from "./messages.js";
 
 // Uma resposta que o backend deu de verdade, com o relato do proxy.
 export type BackendAnswer = HttpResponse & { report: ResponseReport };
 
 const FULL_PERCENT = 100;
 const CORS_FIELD_PREFIX = "access-control-";
-const FAULT_INJECTORS: Readonly<Record<SimulatedFault, (answer: BackendAnswer, wait: Wait) => HttpResponse>> = {
+// O que as falhas usam além da resposta: a pausa antes do corte e o idioma da explicação.
+export interface FaultEnvironment {
+    wait: Wait;
+    locale: Locale;
+}
+
+const FAULT_INJECTORS: Readonly<Record<SimulatedFault, (answer: BackendAnswer, environment: FaultEnvironment) => HttpResponse>> = {
     [SIMULATED_FAULT.ERROR]: replaceWithError,
     [SIMULATED_FAULT.DROP]: replaceWithDroppedConnection,
     [SIMULATED_FAULT.CUT]: cutAnswer,
@@ -53,8 +60,8 @@ export function canSuffer(fault: SimulatedFault, answer: BackendAnswer, request:
     return fault !== SIMULATED_FAULT.CUT || hasBodyToCut(answer, request);
 }
 
-export function injectFault(fault: SimulatedFault, answer: BackendAnswer, wait: Wait): HttpResponse {
-    return FAULT_INJECTORS[fault](answer, wait);
+export function injectFault(fault: SimulatedFault, answer: BackendAnswer, environment: FaultEnvironment): HttpResponse {
+    return FAULT_INJECTORS[fault](answer, environment);
 }
 
 function hasBodyToCut(answer: BackendAnswer, request: HttpRequest): boolean {
@@ -62,18 +69,18 @@ function hasBodyToCut(answer: BackendAnswer, request: HttpRequest): boolean {
     return sendsBody(answer, chooseWriteOptions(request)) && !isInMemoryBody(body) && !(hasKnownLength(body) && body.length === 0);
 }
 
-function cutAnswer(answer: BackendAnswer, wait: Wait): HttpResponse {
+function cutAnswer(answer: BackendAnswer, { wait }: FaultEnvironment): HttpResponse {
     return isInMemoryBody(answer.body) ? answer : { ...answer, body: cutBody(answer.body, wait) };
 }
 
 // Da resposta verdadeira ficam o Proxy-Status, cujo received-status diz o que o backend respondeu, e os campos de CORS:
 // sem eles, o navegador esconderia o 500 atrás de um bloqueio que o backend não provocaria.
-function replaceWithError(answer: BackendAnswer): HttpResponse {
+function replaceWithError(answer: BackendAnswer, { locale }: FaultEnvironment): HttpResponse {
     discardResponse(answer);
     return {
         status: STATUS_CODE.INTERNAL_SERVER_ERROR,
         headers: new Map([...(answer.headers ?? [])].filter(([name]) => survivesError(name))),
-        body: "Erro 500 simulado pelo frevo (--chaos): o backend respondeu, e a resposta dele foi descartada" + LF,
+        body: CHAOS_MESSAGES.simulatedError[locale] + LF,
         report: { ...answer.report, origin: RESPONSE_ORIGIN.PROXY },
     };
 }
@@ -82,12 +89,12 @@ function survivesError(name: string): boolean {
     return name === HEADER.PROXY_STATUS || name.startsWith(CORS_FIELD_PREFIX);
 }
 
-function replaceWithDroppedConnection(answer: BackendAnswer): HttpResponse {
+function replaceWithDroppedConnection(answer: BackendAnswer, { locale }: FaultEnvironment): HttpResponse {
     discardResponse(answer);
     return {
         status: DROPPED_CONNECTION.status,
         headers: new Map([[HEADER.PROXY_STATUS, serializeGeneratedStatus({ error: PROXY_ERROR.CONNECTION_TERMINATED })]]),
-        body: "Queda do backend simulada pelo frevo (--chaos): o backend respondeu, e a resposta dele foi descartada" + LF,
+        body: CHAOS_MESSAGES.simulatedDrop[locale] + LF,
         report: { ...answer.report, origin: RESPONSE_ORIGIN.PROXY, error: DROPPED_CONNECTION },
     };
 }

@@ -5,6 +5,7 @@ import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunk, serializeChunkedBody } from "../support/chunked.js";
+import { TEST_LOCALE } from "../support/language.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
 const NEXT_REQUEST = "GET /health HTTP/1.1" + CRLF;
@@ -192,7 +193,7 @@ function decodeInPieces(pieces: string[], maxBodyBytes = MAX_BODY_BYTES): Decode
   for (const piece of pieces) {
     const result = decoder.decode(Buffer.from(piece));
     if (!result.ok) {
-      throw new Error(`Corpo recusado: ${result.error.message}`);
+      throw new Error(`Corpo recusado: ${result.error.message[TEST_LOCALE]}`);
     }
     decoded.data += result.value.data.toString();
     decoded.done = result.value.done;

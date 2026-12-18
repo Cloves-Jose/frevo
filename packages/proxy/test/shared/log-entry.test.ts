@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAtLeast, LOG_LEVEL, parseLogLevel } from "../../src/shared/log-entry.js";
+import { saying } from "../support/language.js";
 
 describe("isAtLeast", () => {
   it("compara os níveis pela gravidade", () => {
@@ -17,6 +18,6 @@ describe("parseLogLevel", () => {
   });
 
   it("recusa outro nível, dizendo quais existem", () => {
-    expect(parseLogLevel("trace")).toEqual({ ok: false, error: 'Nível de log desconhecido: "trace". Use debug, info, warn, error' });
+    expect(parseLogLevel("trace")).toEqual({ ok: false, error: saying('Nível de log desconhecido: "trace". Use debug, info, warn, error') });
   });
 });

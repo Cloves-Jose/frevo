@@ -1,3 +1,4 @@
+import { HTTP_MESSAGES } from "./messages.js";
 import type { ProtocolError } from "./parse-result.js";
 import { STATUS_CODE } from "./status.js";
 
@@ -8,5 +9,5 @@ export const MAX_HEAD_BYTES = 16 * 1024;
 export const MAX_BODY_BYTES = 1024 * 1024;
 
 export function describeBodyTooLarge(maxBodyBytes: number): ProtocolError {
-    return { status: STATUS_CODE.CONTENT_TOO_LARGE, message: `O corpo excede o limite de ${maxBodyBytes} bytes` };
+    return { status: STATUS_CODE.CONTENT_TOO_LARGE, message: HTTP_MESSAGES.bodyTooLarge(maxBodyBytes) };
 }

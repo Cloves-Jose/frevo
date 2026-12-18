@@ -1,7 +1,9 @@
 import { SIMULATED_FAULT, type SimulatedFault } from "@frevo/events";
 import { parseDuration } from "../shared/duration.js";
+import type { LocalizedText } from "../shared/localized-text.js";
 import { optionalField } from "../shared/optional-field.js";
 import { combineNamedResults, combineResults, fail, succeed, type Result } from "../shared/result.js";
+import { CHAOS_MESSAGES } from "./messages.js";
 import { parsePercentage } from "./percentage.js";
 
 // Cada requisição espera entre latencyMs - jitterMs e latencyMs + jitterMs.
@@ -42,7 +44,7 @@ type ParameterName = typeof LATENCY | typeof JITTER | SimulatedFault;
 type Parameter = readonly [name: ParameterName, value: number];
 type ParameterValues = ReadonlyMap<ParameterName, number>;
 
-const PARAMETER_PARSERS: Readonly<Record<ParameterName, (text: string) => Result<number, string>>> = {
+const PARAMETER_PARSERS: Readonly<Record<ParameterName, (text: string) => Result<number, LocalizedText>>> = {
     [LATENCY]: parseDuration,
     [JITTER]: parseDuration,
     [SIMULATED_FAULT.ERROR]: parsePercentage,
@@ -54,25 +56,23 @@ const PARAMETER_PATTERN = /^([a-z]+)=(.+)$/;
 // Folgado para testar qualquer timeout de um cliente, e longe do limite de um timer do Node mesmo com o jitter somado.
 const MAX_LATENCY_MS = 300_000;
 const MAX_TOTAL_PERCENT = 100;
-const CHAOS_HINT =
-    `Use um cenário pronto (${[...SCENARIOS.keys()].join(", ")}) ou os parâmetros ${Object.keys(PARAMETER_PARSERS).join(", ")}, ` +
-    "separados por vírgula, como latency=200ms,jitter=50ms,error=10%";
+const USAGE = CHAOS_MESSAGES.usage({ scenarios: [...SCENARIOS.keys()].join(", "), parameters: Object.keys(PARAMETER_PARSERS).join(", ") });
 
 // "unstable-backend" ou "latency=200ms,jitter=50ms,error=10%"
-export function parseChaos(text: string): Result<ChaosSettings, string> {
+export function parseChaos(text: string): Result<ChaosSettings, LocalizedText> {
     const scenario = SCENARIOS.get(text);
     return scenario === undefined ? parseParameters(text) : succeed(scenario);
 }
 
-function parseParameters(text: string): Result<ChaosSettings, string> {
+function parseParameters(text: string): Result<ChaosSettings, LocalizedText> {
     const parameters = combineResults(text.split(PARAMETER_SEPARATOR).map(parseParameter));
     return parameters.ok ? readSettings(parameters.value) : parameters;
 }
 
-function parseParameter(text: string): Result<Parameter, string> {
+function parseParameter(text: string): Result<Parameter, LocalizedText> {
     const [, name, value] = PARAMETER_PATTERN.exec(text.trim()) ?? [];
     if (value === undefined || !isParameterName(name)) {
-        return fail(`Parâmetro de chaos inválido: "${text}". ${CHAOS_HINT}`);
+        return fail(CHAOS_MESSAGES.invalidParameter(text, USAGE));
     }
 
     const parsed = PARAMETER_PARSERS[name](value);
@@ -83,10 +83,10 @@ function isParameterName(name: string | undefined): name is ParameterName {
     return name !== undefined && Object.hasOwn(PARAMETER_PARSERS, name);
 }
 
-function readSettings(parameters: readonly Parameter[]): Result<ChaosSettings, string> {
+function readSettings(parameters: readonly Parameter[]): Result<ChaosSettings, LocalizedText> {
     const values: ParameterValues = new Map(parameters);
     if (values.size < parameters.length) {
-        return fail(`Parâmetro de chaos repetido. ${CHAOS_HINT}`);
+        return fail(CHAOS_MESSAGES.repeatedParameter(USAGE));
     }
 
     const settings = combineNamedResults({ latency: readLatency(values), faults: readFaults(values) });
@@ -97,24 +97,24 @@ function readSettings(parameters: readonly Parameter[]): Result<ChaosSettings, s
 }
 
 // O jitter é a variação em torno da latência: maior que ela, pediria uma espera negativa. Sozinho, não varia nada.
-function readLatency(values: ParameterValues): Result<SimulatedLatency | undefined, string> {
+function readLatency(values: ParameterValues): Result<SimulatedLatency | undefined, LocalizedText> {
     const latencyMs = values.get(LATENCY) ?? 0;
     const jitterMs = values.get(JITTER) ?? 0;
     if (latencyMs > MAX_LATENCY_MS) {
-        return fail("Latência longa demais: o máximo é 5m");
+        return fail(CHAOS_MESSAGES.latencyTooLong);
     }
     if (jitterMs > latencyMs) {
-        return fail(`O jitter não pode ser maior que a latência. ${CHAOS_HINT}`);
+        return fail(CHAOS_MESSAGES.jitterAboveLatency(USAGE));
     }
 
     return succeed(latencyMs === 0 ? undefined : { latencyMs, jitterMs });
 }
 
-function readFaults(values: ParameterValues): Result<FaultRates | undefined, string> {
+function readFaults(values: ParameterValues): Result<FaultRates | undefined, LocalizedText> {
     const rates = FAULTS.flatMap((fault) => listRate(fault, values.get(fault)));
     const totalPercent = rates.reduce((total, [, percent]) => total + percent, 0);
     if (totalPercent > MAX_TOTAL_PERCENT) {
-        return fail(`As falhas somam ${totalPercent}%: cada resposta sofre no máximo uma, então a soma vai até 100%`);
+        return fail(CHAOS_MESSAGES.faultsAboveTotal(totalPercent));
     }
 
     return succeed(rates.length === 0 ? undefined : Object.fromEntries(rates));

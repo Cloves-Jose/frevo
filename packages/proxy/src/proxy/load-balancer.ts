@@ -1,14 +1,16 @@
+import type { LocalizedText } from "../shared/localized-text.js";
 import { isNonEmpty } from "../shared/non-empty-array.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress, BackendList } from "./backend-address.js";
 import type { BackendPool } from "./backend-health.js";
 import type { BackendLease, InFlightRequests } from "./in-flight-requests.js";
+import { PROXY_MESSAGES } from "./messages.js";
 
 // Escolhido uma vez, na partida: a cada requisição, o handler só pede um backend.
 export interface LoadBalancer {
     // Consome a vez: duas chamadas seguidas podem emprestar backends diferentes. Sem nenhum backend de pé, a
     // falha explica por que cada um está fora.
-    acquire(): Result<BackendLease, string>;
+    acquire(): Result<BackendLease, LocalizedText>;
 }
 
 // A escolha da estratégia acontece só aqui: quem pede um backend não sabe qual delas o emprestou.
@@ -22,8 +24,8 @@ export type BalancingStrategy = keyof typeof BALANCING_STRATEGIES;
 // O rodízio é o mais fácil de prever: olhando os logs, dá para saber qual backend recebeu cada requisição.
 export const DEFAULT_BALANCING_STRATEGY: BalancingStrategy = "round-robin";
 
-export function parseBalancingStrategy(name: string): Result<BalancingStrategy, string> {
-    return isBalancingStrategy(name) ? succeed(name) : fail(describeUnknownStrategy(name));
+export function parseBalancingStrategy(name: string): Result<BalancingStrategy, LocalizedText> {
+    return isBalancingStrategy(name) ? succeed(name) : fail(PROXY_MESSAGES.unknownStrategy(name, Object.keys(BALANCING_STRATEGIES)));
 }
 
 // O balanceador só empresta os backends do grupo que a saúde diz estarem de pé. A contagem vem de fora porque outra rota
@@ -34,10 +36,6 @@ export function createLoadBalancer(strategy: BalancingStrategy, pool: BackendPoo
 
 function isBalancingStrategy(name: string): name is BalancingStrategy {
     return Object.hasOwn(BALANCING_STRATEGIES, name);
-}
-
-function describeUnknownStrategy(name: string): string {
-    return `Estratégia de balanceamento desconhecida: "${name}". Use ${Object.keys(BALANCING_STRATEGIES).join(" ou ")}`;
 }
 
 // O que as estratégias têm em comum: emprestam um backend de pé, na ordem de vez, e contam os empréstimos em
@@ -52,7 +50,7 @@ abstract class LendingBalancer implements LoadBalancer {
         this.rotation = new Rotation(pool);
     }
 
-    acquire(): Result<BackendLease, string> {
+    acquire(): Result<BackendLease, LocalizedText> {
         const order = this.rotation.takeTurn();
         return order.ok ? succeed(this.inFlight.lend(this.choose(order.value))) : order;
     }
@@ -84,7 +82,7 @@ class Rotation {
 
     constructor(private readonly pool: BackendPool) {}
 
-    takeTurn(): Result<BackendList, string> {
+    takeTurn(): Result<BackendList, LocalizedText> {
         const available = this.pool.listAvailable();
         return isNonEmpty(available) ? succeed(this.rotateFromTurn(available)) : fail(this.pool.describeOutage());
     }

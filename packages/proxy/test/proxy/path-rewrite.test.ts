@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OutgoingRequest } from "../../src/http/outgoing-request.js";
 import { createPathReplacer, createPrefixStripper, KEEP_PATH } from "../../src/proxy/path-rewrite.js";
+import { saying } from "../support/language.js";
 import { stripperOf } from "../support/path-rewrite.js";
 
 describe("KEEP_PATH", () => {
@@ -68,7 +69,7 @@ describe("createPrefixStripper", () => {
     { scenario: "com barra dupla", text: "/api//v1" },
     { scenario: "com espaço", text: "/minha api" },
   ])("recusa um prefixo $scenario", ({ text }) => {
-    expect(createPrefixStripper(text)).toMatchObject({ ok: false, error: expect.stringContaining("Use um caminho como /api") });
+    expect(createPrefixStripper(text)).toMatchObject({ ok: false, error: saying("Use um caminho como /api") });
   });
 });
 

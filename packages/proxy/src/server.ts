@@ -1,8 +1,10 @@
+import { FALLBACK_LOCALE } from "@frevo/events";
 import net from "node:net";
 import { DEFAULT_TIMEOUTS, HttpConnection, type ConnectionSettings } from "./connection.js";
 import type { RequestHandler } from "./http/handler.js";
 import { MAX_BODY_BYTES } from "./http/limits.js";
-import { RESPOND_TO_REFUSAL } from "./http/refusal.js";
+import { respondToRefusalsIn } from "./http/refusal.js";
+import { FREVO_MESSAGES } from "./messages.js";
 import { MONOTONIC_CLOCK } from "./shared/clock.js";
 import { DEFAULT_LOGGER } from "./shared/logger.js";
 
@@ -43,7 +45,7 @@ export class HttpServer extends net.Server {
     }
 
     private attend(socket: net.Socket): void {
-        this.settings.logger.debug(`Nova conexão de ${socket.remoteAddress}`, { client: socket.remoteAddress });
+        this.settings.logger.debug(FREVO_MESSAGES.newConnection(String(socket.remoteAddress)), { client: socket.remoteAddress });
         const connection = new HttpConnection(socket, this.settings);
         this.openConnections.add(connection);
         socket.once("close", () => this.openConnections.delete(connection));
@@ -52,12 +54,14 @@ export class HttpServer extends net.Server {
 }
 
 export function createHttpServer(handle: RequestHandler, options: ServerOptions = {}): HttpServer {
+    const { locale = FALLBACK_LOCALE } = options;
     return new HttpServer({
-        refuse: RESPOND_TO_REFUSAL,
+        refuse: respondToRefusalsIn(locale),
         timeouts: DEFAULT_TIMEOUTS,
         maxBodyBytes: MAX_BODY_BYTES,
         clock: MONOTONIC_CLOCK,
         logger: DEFAULT_LOGGER,
+        locale,
         ...options,
         handle,
     });

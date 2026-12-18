@@ -8,6 +8,7 @@ import { LogBook } from "../support/log-book.js";
 import { ManualClock } from "../support/manual-clock.js";
 import { silenceServerLogs } from "../support/tcp-server.js";
 import { expectingHttpResponses } from "../support/handler-response.js";
+import { explainingTo, saying } from "../support/language.js";
 
 // Uma requisição de cada vez, reposta a cada 2 s: o segundo pedido seguido já passa do limite.
 const ONE_EVERY_TWO_SECONDS: RateLimit = { capacity: 1, refillPerSecond: 0.5 };
@@ -27,14 +28,14 @@ describe("limitRateTo", () => {
   });
 
   it("encaminha a requisição enquanto o cliente tem fichas", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, explainingTo(new LogBook())));
 
     expect((await handle(REQUEST, BROWSER)).status).toBe(STATUS_CODE.OK);
   });
 
   it("sem fichas, responde 429 com o Retry-After em segundos inteiros, arredondado para cima", async () => {
     const clock = new ManualClock();
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK, new LogBook()));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, clock.read)(ANSWER_OK, explainingTo(new LogBook())));
     await handle(REQUEST, BROWSER);
     clock.advance(800);
 
@@ -46,7 +47,7 @@ describe("limitRateTo", () => {
 
   it("loga a recusa com a explicação e o requestId da requisição", async () => {
     const logger = new LogBook();
-    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, logger);
+    const handle = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, explainingTo(logger));
     const request = buildRequest({ headers: { "x-request-id": "pedido-42" } });
     await handle(request, BROWSER);
 
@@ -60,14 +61,14 @@ describe("limitRateTo", () => {
   });
 
   it("conta no Proxy-Status que a recusa foi do frevo", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, explainingTo(new LogBook())));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, BROWSER)).headers?.get("proxy-status")).toBe("frevo; error=http_request_denied");
   });
 
   it("explica que a recusa veio do proxy, e quando tentar de novo", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, explainingTo(new LogBook())));
     await handle(REQUEST, BROWSER);
 
     expect(String((await handle(REQUEST, BROWSER)).body)).toBe(
@@ -77,7 +78,7 @@ describe("limitRateTo", () => {
 
   it("não encaminha a requisição recusada", async () => {
     const handle = vi.fn(ANSWER_OK);
-    const limited = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(handle, new LogBook());
+    const limited = limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(handle, explainingTo(new LogBook()));
     await limited(REQUEST, BROWSER);
     await limited(REQUEST, BROWSER);
 
@@ -85,7 +86,7 @@ describe("limitRateTo", () => {
   });
 
   it("dá a cada cliente o seu próprio balde", async () => {
-    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, new LogBook()));
+    const handle = expectingHttpResponses(limitRateTo(ONE_EVERY_TWO_SECONDS, new ManualClock().read)(ANSWER_OK, explainingTo(new LogBook())));
     await handle(REQUEST, BROWSER);
 
     expect((await handle(REQUEST, OTHER_BROWSER)).status).toBe(STATUS_CODE.OK);
@@ -98,7 +99,7 @@ describe("UNLIMITED", () => {
   });
 
   it("devolve o próprio handler, sem limite", () => {
-    expect(UNLIMITED(ANSWER_OK, new LogBook())).toBe(ANSWER_OK);
+    expect(UNLIMITED(ANSWER_OK, explainingTo(new LogBook()))).toBe(ANSWER_OK);
   });
 });
 
@@ -138,7 +139,7 @@ describe("parseRateLimit", () => {
   it.each(["10", "0/s", "010/s", "10/h", "-1/s", "1.5/s", "10/s ", "1000000/s"])("recusa %j", (text) => {
     expect(parseRateLimit(text)).toEqual({
       ok: false,
-      error: `Limite inválido: "${text}". Use requisições por segundo ou por minuto, como 10/s ou 600/m`,
+      error: saying(`Limite inválido: "${text}". Use requisições por segundo ou por minuto, como 10/s ou 600/m`),
     });
   });
 });

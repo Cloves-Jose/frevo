@@ -1,6 +1,7 @@
-import type { ExchangeEvent, ResponseOrigin } from "@frevo/events";
+import type { ExchangeEvent, Locale, ResponseOrigin } from "@frevo/events";
 import { MONOTONIC_CLOCK, SYSTEM_WALL_CLOCK, type Clock, type WallClock } from "../shared/clock.js";
 import { describeError, type Logger } from "../shared/logger.js";
+import { TRAFFIC_MESSAGES } from "./messages.js";
 
 // Quem recebe os eventos de tráfego. Precisa ser rápido: ele é chamado no caminho da requisição.
 export interface TrafficRecorder {
@@ -16,14 +17,16 @@ export function recordToAll(recorders: readonly TrafficRecorder[]): TrafficRecor
 export interface TrafficOutput {
     recorder: TrafficRecorder;
     logger: Logger;
+    // O da resposta a uma falha do handler.
+    locale: Locale;
 }
 
 // Registrar nunca falha a requisição: um receptor com defeito fica no log, e a troca segue.
-export function recordSafely({ recorder, logger }: TrafficOutput, event: ExchangeEvent): void {
+export function recordSafely({ recorder, logger }: Pick<TrafficOutput, "recorder" | "logger">, event: ExchangeEvent): void {
     try {
         recorder.record(event);
     } catch (error) {
-        logger.error("Falha ao registrar o tráfego", { requestId: event.requestId, ...describeError(error) });
+        logger.error(TRAFFIC_MESSAGES.recordingFailed, { requestId: event.requestId, ...describeError(error) });
     }
 }
 

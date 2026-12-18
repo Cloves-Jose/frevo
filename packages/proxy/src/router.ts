@@ -1,8 +1,9 @@
+import type { Locale } from "@frevo/events";
 import { fileURLToPath } from "node:url";
 import { HEADER, LF, METHOD } from "./http/constants.js";
 import type { HttpRequest } from "./http/request.js";
 import type { HttpResponse, ResponseBody } from "./http/response.js";
-import { createRouter, type RouteParams } from "./http/routing.js";
+import { createRouter, type RouteParams, type Router } from "./http/routing.js";
 import { STATUS_CODE } from "./http/status.js";
 import { serveStaticFiles } from "./static/static-files.js";
 
@@ -30,17 +31,18 @@ const ROUTE_PATH = {
 const WELCOME_MESSAGE = "Olá, frevo" + LF;
 const HEALTHY_MESSAGE = "ok" + LF;
 
-export const route = createRouter([
-    { method: METHOD.GET, path: ROUTE_PATH.ROOT, handle: () => buildOkResponse(WELCOME_MESSAGE) },
-    { method: METHOD.GET, path: ROUTE_PATH.HEALTH, handle: () => buildOkResponse(HEALTHY_MESSAGE) },
-    { method: METHOD.GET, path: ROUTE_PATH.GREET, handle: greet },
-    { method: METHOD.POST, path: ROUTE_PATH.ECHO, handle: echo },
-    {
-        method: METHOD.GET,
-        path: ROUTE_PATH.STATIC,
-        handle: serveStaticFiles({ rootDirectory: PUBLIC_DIRECTORY, mountPath: STATIC_MOUNT_PATH }),
-    },
-]);
+// O idioma é o dos erros (404 e 405); a saudação faz parte do exemplo e tem o próprio parâmetro.
+export function createApplicationRouter(locale: Locale): Router {
+    const serveStatic = serveStaticFiles({ rootDirectory: PUBLIC_DIRECTORY, mountPath: STATIC_MOUNT_PATH, locale });
+    const routes = [
+        { method: METHOD.GET, path: ROUTE_PATH.ROOT, handle: () => buildOkResponse(WELCOME_MESSAGE) },
+        { method: METHOD.GET, path: ROUTE_PATH.HEALTH, handle: () => buildOkResponse(HEALTHY_MESSAGE) },
+        { method: METHOD.GET, path: ROUTE_PATH.GREET, handle: greet },
+        { method: METHOD.POST, path: ROUTE_PATH.ECHO, handle: echo },
+        { method: METHOD.GET, path: ROUTE_PATH.STATIC, handle: serveStatic },
+    ];
+    return createRouter(routes, locale);
+}
 
 function buildOkResponse(body: ResponseBody): HttpResponse {
     return { status: STATUS_CODE.OK, body };

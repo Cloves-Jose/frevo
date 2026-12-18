@@ -1,3 +1,5 @@
+import type { LocalizedText } from "./localized-text.js";
+import { SHARED_MESSAGES } from "./messages.js";
 import { fail, succeed, type Result } from "./result.js";
 
 // Um número positivo, sem zeros à esquerda, seguido da unidade: "500ms", "30s", "5m".
@@ -10,14 +12,14 @@ const MAX_TIMER_MS = 2 ** 31 - 1;
 type DurationUnit = keyof typeof MS_PER_UNIT;
 
 // Uma duração escrita por uma pessoa, em milissegundos, pronta para um timer.
-export function parseDuration(text: string): Result<number, string> {
+export function parseDuration(text: string): Result<number, LocalizedText> {
     const [, amount, unit] = DURATION_PATTERN.exec(text) ?? [];
     if (amount === undefined || !isDurationUnit(unit)) {
-        return fail(`Duração inválida: "${text}". Use um número com ms, s ou m, como 500ms, 30s ou 5m`);
+        return fail(SHARED_MESSAGES.invalidDuration(text));
     }
 
     const ms = Number(amount) * MS_PER_UNIT[unit];
-    return ms <= MAX_TIMER_MS ? succeed(ms) : fail(`Duração longa demais: "${text}". O máximo é ${MAX_TIMER_MS} ms, cerca de 24 dias`);
+    return ms <= MAX_TIMER_MS ? succeed(ms) : fail(SHARED_MESSAGES.durationTooLong(text, MAX_TIMER_MS));
 }
 
 function isDurationUnit(unit: string | undefined): unit is DurationUnit {

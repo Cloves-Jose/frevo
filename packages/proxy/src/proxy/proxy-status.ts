@@ -62,7 +62,7 @@ function serializeNextHop(nextHop: BackendAddress | undefined): string[] {
 }
 
 // RFC 8941 §3.3.3: uma string dos Structured Fields vai entre aspas, com a barra invertida e as aspas escapadas.
-// Só aceita ASCII imprimível: por isso a explicação em português, com acentos, fica no corpo, e não aqui.
+// Só aceita ASCII imprimível: por isso a explicação, que pode ter acentos, fica no corpo, e não aqui.
 function quoteString(text: string): string {
     const escaped = text.replaceAll(ESCAPE, ESCAPE + ESCAPE).replaceAll(STRING_DELIMITER, ESCAPE + STRING_DELIMITER);
     return STRING_DELIMITER + escaped + STRING_DELIMITER;

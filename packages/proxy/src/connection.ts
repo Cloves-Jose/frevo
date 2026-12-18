@@ -1,14 +1,18 @@
+import type { Locale } from "@frevo/events";
 import type net from "node:net";
 import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
+import { HTTP_MESSAGES } from "./http/messages.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
 import type { HttpRequest, ParseResult } from "./http/request.js";
 import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
-import { discardResponse, INTERNAL_ERROR_RESPONSE, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
+import { buildInternalErrorResponse, discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
 import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
+import { FREVO_MESSAGES } from "./messages.js";
 import type { Clock } from "./shared/clock.js";
+import type { LocalizedText } from "./shared/localized-text.js";
 import { describeError, type Logger } from "./shared/logger.js";
 import { optionalField } from "./shared/optional-field.js";
 
@@ -33,6 +37,8 @@ export interface ConnectionSettings {
     maxBodyBytes: number;
     clock: Clock;
     logger: Logger;
+    // O da resposta a uma falha do handler.
+    locale: Locale;
 }
 
 // Para o setTimeout de um socket, zero desliga o temporizador de ociosidade.
@@ -42,7 +48,7 @@ const UNKNOWN_REMOTE_ADDRESS = "unknown";
 
 const REQUEST_TIMEOUT: ProtocolError = {
     status: STATUS_CODE.REQUEST_TIMEOUT,
-    message: "A requisição não chegou completa dentro do prazo",
+    message: HTTP_MESSAGES.requestTimeout,
 };
 
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
@@ -77,8 +83,8 @@ export class HttpConnection {
         this.socket.on("timeout", () => this.closeIdleConnection());
         this.socket.on("close", () => this.deadline.stop());
         // Um cliente que vai embora no meio da conversa é comum: só no detalhe do debug.
-        this.socket.on("error", (error) => this.logDetail(`Erro no socket do cliente ${this.clientAddress()}: ${error.message}`));
-        this.socket.on("end", () => this.logDetail(`O cliente ${this.clientAddress()} encerrou a conexão`));
+        this.socket.on("error", (error) => this.logDetail(FREVO_MESSAGES.clientSocketError(this.clientAddress(), error.message)));
+        this.socket.on("end", () => this.logDetail(FREVO_MESSAGES.clientClosed(this.clientAddress())));
     }
 
     // RFC 9112 §9.6: fechar no meio de uma resposta a perderia. Sem nada em andamento, a conexão fecha já; com uma
@@ -176,8 +182,8 @@ export class HttpConnection {
     }
 
     private logAndBuildInternalError(error: unknown): HttpResponse {
-        this.settings.logger.error(`Falha ao atender a requisição de ${this.clientAddress()}`, describeError(error));
-        return INTERNAL_ERROR_RESPONSE;
+        this.settings.logger.error(FREVO_MESSAGES.requestFailed(this.clientAddress()), describeError(error));
+        return buildInternalErrorResponse(this.settings.locale);
     }
 
     private async switchProtocol(response: ProtocolSwitch): Promise<void> {
@@ -210,7 +216,7 @@ export class HttpConnection {
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida
     // ou o corpo não foi lido), então a conexão é encerrada.
     private rejectAndClose(error: ProtocolError): void {
-        this.logDetail(`Requisição de ${this.clientAddress()} recusada com ${error.status}: ${error.message}`);
+        this.logDetail(FREVO_MESSAGES.requestRefused(this.clientAddress(), error));
         const response = this.settings.refuse(this.describeRefusal(error));
         this.deadline.stop();
         this.responseWriter.writeResponse(response, CLOSE_AFTER_RESPONSE).catch((cause: unknown) => this.abort(cause));
@@ -225,7 +231,7 @@ export class HttpConnection {
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
     // a conexão, e o cliente percebe pelo Content-Length que a resposta veio incompleta.
     private abort(error: unknown): void {
-        this.settings.logger.warn(`Conexão com ${this.clientAddress()} abortada no meio da resposta`, describeError(error));
+        this.settings.logger.warn(FREVO_MESSAGES.responseAborted(this.clientAddress()), describeError(error));
         this.socket.destroy();
     }
 
@@ -264,7 +270,7 @@ export class HttpConnection {
         }
     }
 
-    private logDetail(message: string): void {
+    private logDetail(message: LocalizedText): void {
         this.settings.logger.debug(message, { client: this.clientAddress() });
     }
 

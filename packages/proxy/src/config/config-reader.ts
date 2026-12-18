@@ -1,5 +1,7 @@
+import { labelText, type LocalizedText } from "../shared/localized-text.js";
 import { combineNamedResults, combineResults, fail, succeed, type Result } from "../shared/result.js";
 import { isFields, readFields, readText, readTextList, type Fields } from "./content-shapes.js";
+import { CONFIG_MESSAGES } from "./messages.js";
 import { OPTION_NAMES, parseOptions, ROUTES, TARGETS, type OptionTexts, type ParsedOptions } from "./options.js";
 import { readRoutes } from "./route-options.js";
 
@@ -18,9 +20,9 @@ export interface ConfigContent {
 
 // Os tipos não garantem o conteúdo: quem o escreveu pode ter ignorado o editor. Todos os perfis são conferidos, e não
 // só o escolhido, para um erro não esperar o dia em que o perfil for usado.
-export function readConfig(content: unknown): Result<ConfigContent, string> {
+export function readConfig(content: unknown): Result<ConfigContent, LocalizedText> {
     if (!isFields(content)) {
-        return fail("O export default precisa ser um objeto com as opções");
+        return fail(CONFIG_MESSAGES.exportIsNotObject);
     }
 
     const { [PROFILES]: profiles = NO_PROFILES, ...general } = content;
@@ -28,7 +30,7 @@ export function readConfig(content: unknown): Result<ConfigContent, string> {
 }
 
 // As opções que valem, da mais fraca para a mais forte: as gerais e, com --profile, as do perfil.
-export function selectOptions({ general, profiles }: ConfigContent, profile: string | undefined): Result<ParsedOptions[], string> {
+export function selectOptions({ general, profiles }: ConfigContent, profile: string | undefined): Result<ParsedOptions[], LocalizedText> {
     if (profile === undefined) {
         return succeed([general]);
     }
@@ -37,26 +39,25 @@ export function selectOptions({ general, profiles }: ConfigContent, profile: str
     return chosen === undefined ? fail(describeUnknownProfile(profile, [...profiles.keys()])) : succeed([general, chosen]);
 }
 
-function describeUnknownProfile(profile: string, names: readonly string[]): string {
-    const available = names.length === 0 ? "O arquivo não declara nenhum, em profiles" : `Os declarados são: ${names.join(", ")}`;
-    return `Perfil desconhecido: "${profile}". ${available}`;
+function describeUnknownProfile(profile: string, names: readonly string[]): LocalizedText {
+    return names.length === 0 ? CONFIG_MESSAGES.noProfiles(profile) : CONFIG_MESSAGES.unknownProfile(profile, names.join(", "));
 }
 
-function readProfiles(profiles: unknown): Result<Profiles, string> {
+function readProfiles(profiles: unknown): Result<Profiles, LocalizedText> {
     if (!isFields(profiles)) {
-        return fail(`${PROFILES}: precisa ser um objeto, com um perfil em cada nome`);
+        return fail(labelText(PROFILES, CONFIG_MESSAGES.profilesAreNotObject));
     }
 
     const entries = combineResults(Object.entries(profiles).map(([name, options]) => readProfile(name, options)));
     return entries.ok ? succeed(new Map(entries.value)) : entries;
 }
 
-function readProfile(name: string, content: unknown): Result<[string, ParsedOptions], string> {
-    const options = isFields(content) ? readOptions(content) : fail("precisa ser um objeto com as opções");
-    return options.ok ? succeed([name, options.value]) : fail(`perfil "${name}": ${options.error}`);
+function readProfile(name: string, content: unknown): Result<[string, ParsedOptions], LocalizedText> {
+    const options = isFields(content) ? readOptions(content) : fail(CONFIG_MESSAGES.profileIsNotObject);
+    return options.ok ? succeed([name, options.value]) : fail(CONFIG_MESSAGES.inProfile(name, options.error));
 }
 
-function readOptions(fields: Fields): Result<ParsedOptions, string> {
+function readOptions(fields: Fields): Result<ParsedOptions, LocalizedText> {
     const texts = readFields(fields, OPTION_READERS);
     return texts.ok ? parseOptions(texts.value as OptionTexts, (name) => name) : texts;
 }
