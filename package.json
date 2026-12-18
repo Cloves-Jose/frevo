@@ -14,7 +14,7 @@
     "dev:dashboard": "npm run dev --workspace @frevo/dashboard",
     "build": "npm run build --workspace @frevo/events && npm run build --workspace @frevo/dashboard -- --outDir ../proxy/dashboard-ui --emptyOutDir && npm run build --workspace frevo-proxy",
     "start": "npm run start --workspace frevo-proxy --",
-    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p benchmarks",
+    "typecheck": "npm run typecheck --workspaces --if-present && tsc -p benchmarks && tsc -p docs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:package": "npm run build && npm run test:package --workspace frevo-proxy",

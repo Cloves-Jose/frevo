@@ -1,4 +1,4 @@
-English · [Português](guia.md)
+English · [Português](guia.md) · [Español](guia.es.md)
 
 # The frevo guide
 

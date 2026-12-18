@@ -99,10 +99,10 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - [x] **1.0.1:** no npm, na imagem Docker `ghcr.io/cloves-jose/frevo` (pública, amd64 e arm64) e na *release* `v1.0.1` do GitHub. Baixados dos registros e testados: o `npx`, a instalação do README, o `docker run` do guia e o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância. A imagem arm64 ainda não foi executada, só construída.
     - [ ] **Artigo:** falta o autor publicar o `docs/artigo.md`, depois da leitura final.
 
-- [ ] **Etapa 12, idiomas** (ver "Decisões dos idiomas"):
+- [x] **Etapa 12, idiomas** (ver "Decisões dos idiomas"):
   - [x] **12.1, o painel:** português, inglês e espanhol, sem biblioteca: `shared/i18n` com os idiomas (`LOCALE`), o tipo `Localized<T>` (um valor por idioma: o que faltar não compila) e os textos lidos por `useMessages`; cada fatia com os seus dicionários no segmento `i18n/`, atrás de uma interface, e o `config/` só com o que não muda com o idioma; nas funções puras, o idioma é o último parâmetro; abre no idioma do navegador (`chooseLocale`, sem olhar a região, com o inglês para o resto) e troca pelo seletor ao lado do tema (`features/language-switch`, um `<select>` nativo sob o ícone, com cada idioma escrito nele mesmo), guardado no `localStorage` (`frevo-locale`) e repassado ao `lang` do `<html>`; números, horários e plural pelo idioma (relógio de 24 horas em todos); o MDN de cada idioma, e o inglês nas páginas que o espanhol não tem (429, 431 e 501); testes conferem que nenhum texto ficou por traduzir. O aviso de tamanho do Vite passou para 650 kB: os três idiomas vão no mesmo arquivo (de 491 para 533 kB), servido pela própria máquina. O GIF dos READMEs foi regravado em inglês, com a troca de idioma no fim, num arquivo novo.
   - [x] **12.2, o proxy:** o `--help`, o log, os erros de configuração e as respostas de erro nos três idiomas. Os idiomas (`LOCALE`, `Localized`, `chooseLocale`) passaram para o `@frevo/events`, porque o painel e o proxy falam os mesmos. Uma mensagem é um dado com todas as traduções (`LocalizedText`), num `messages.ts` por pasta, e o idioma só é escolhido na saída: o logger, o terminal e o corpo de uma resposta. Assim, quem encontra um erro não sabe o idioma, e ele não é global: vai nas configurações de cada módulo (`locale`). Um erro lançado que pode acabar no log leva as traduções (`LocalizedError`), inclusive para o *stack trace*. O idioma do sistema vem do `Intl` (no Linux, do `LANG`), e é a fonte mais fraca: o arquivo, o perfil e o `--lang` valem sobre ele. Um erro na linha de comando já sai no idioma do `--lang`, mesmo que o erro esteja em outra opção (`findRequestedLocale`), e um erro no conjunto das opções, no idioma do arquivo. `messages.test.ts` confere o catálogo inteiro: tudo traduzido, sem português nas traduções e com os mesmos dados em cada idioma. O painel continua seguindo o navegador, e as respostas das rotas de exemplo (`/`, `/greet`) continuam como eram.
-  - [ ] **12.3, documentação:** o README, o guia, a comparação com o proxy do Vite, o `CONTRIBUTING.md` e o `SECURITY.md` também em espanhol, e o changelog com as novidades. Depois, a versão 1.1.0.
+  - [x] **12.3, documentação:** o README, o guia e a comparação com o proxy do Vite em espanhol (`README.es.md`, `docs/guia.es.md` e `docs/proxy-de-vite.md`), e o `CONTRIBUTING.md` e o `SECURITY.md` com uma terceira seção; issues e relatos de vulnerabilidade aceitos também em espanhol. `docs/documentation.test.ts` (no `npm test`) confere que as versões de um documento têm as mesmas partes (títulos, blocos de código, linhas de tabela, itens e opções da linha de comando), que os links para o repositório levam a algum lugar, inclusive às seções, e que o `README.md`, que vai no npm, só tem links absolutos. Com isso, a Etapa 12 está completa, e falta publicar a 1.1.0.
 
 ## Escopo da v1
 
@@ -131,11 +131,11 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
-12. Idiomas (Etapa 12): o painel e o proxy (feitos) e a documentação, para a 1.1.0.
+12. Idiomas (Etapa 12): o painel, o proxy e a documentação (feitos), para a 1.1.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
-Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado. O que muda para quem usa o frevo vai nos dois idiomas do README e do guia (`docs/`) e no `CHANGELOG.md`.
+Mantenha esta seção, o Progresso, o mapa de arquitetura e o README sempre atualizados: cada conjunto de mudanças de código vem acompanhado de um commit `docs:` que reflete o novo estado. O que muda para quem usa o frevo vai nos três idiomas do README e do guia (`docs/`) e no `CHANGELOG.md`.
 
 ## Ideias futuras (fora do escopo da v1)
 
@@ -304,9 +304,9 @@ frevo/
 ├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml: a publicação da imagem, só com uma tag de versão
 ├── Dockerfile           a imagem do frevo: o pacote do npm extraído sobre o node:26-alpine
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
-├── README.md, README.pt-BR.md   a apresentação, em inglês (a que vai no npm, com links absolutos) e em português
+├── README.md, README.pt-BR.md, README.es.md   a apresentação, em inglês (a que vai no npm, com links absolutos), português e espanhol
 ├── CONTRIBUTING.md, SECURITY.md, CHANGELOG.md   como contribuir, como relatar uma vulnerabilidade e o que mudou em cada versão
-├── docs/                o guia de uso (guide.md, guia.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md), o artigo técnico (artigo.md) e os GIFs do painel (images/): o dashboard-languages.gif, dos READMEs, e o dashboard.gif, que a página da 1.0.1 no npm e o artigo mostram direto da main
+├── docs/                o guia de uso (guide.md, guia.md, guia.es.md), a comparação com o proxy do Vite (vite-proxy.md, proxy-do-vite.md, proxy-de-vite.md), o teste que compara os idiomas e confere os links (documentation.test.ts, com a leitura em markdown.ts), o artigo técnico (artigo.md) e os GIFs do painel (images/): o dashboard-languages.gif, dos READMEs, e o dashboard.gif, que a página da 1.0.1 no npm e o artigo mostram direto da main
 ├── examples/            docker-compose.yml: o frevo na frente de duas instâncias de uma API
 ├── package.json         raiz privada: workspaces e scripts que delegam aos pacotes
 ├── tsconfig.base.json   regras de compilação comuns a todos os pacotes
@@ -811,7 +811,7 @@ npm run dev -- --target localhost:3000 --chaos latency=200ms,jitter=50ms  # cada
 npm run dev -- --target localhost:3000 --chaos unstable-backend  # um backend lento, que às vezes falha
 npm run dev -- --profile instavel --port 9000  # um perfil do packages/proxy/frevo.config.ts, noutra porta
 npm run dev:dashboard  # Vite do painel em localhost:5173, com /api repassado à 8081 (rode junto com o npm run dev)
-npm test           # Vitest, os testes de todos os pacotes
+npm test           # Vitest, os testes de todos os pacotes, dos benchmarks e da documentação
 npm run test:package  # compila, empacota, instala numa pasta vazia e testa o frevo instalado
 npm run test:image  # constrói a imagem Docker e a testa (precisa do Docker rodando)
 npm run benchmark  # mede o frevo e o Nginx em contêineres (uns 11 minutos)

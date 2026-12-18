@@ -1,10 +1,10 @@
 # Security policy
 
-English · [Português](#português)
+English · [Português](#português) · [Español](#español)
 
 ## Reporting a vulnerability
 
-Please do not open a public issue. Use the private form: **[Report a vulnerability](https://github.com/Cloves-Jose/frevo/security/advisories/new)**, in English or Portuguese.
+Please do not open a public issue. Use the private form: **[Report a vulnerability](https://github.com/Cloves-Jose/frevo/security/advisories/new)**, in English, Portuguese or Spanish.
 
 Tell us the version, the command or configuration you used and the steps to reproduce it. Remove real credentials from what you send.
 
@@ -38,7 +38,7 @@ These are not:
 
 ### Como relatar uma vulnerabilidade
 
-Por favor, não abra uma issue pública. Use o formulário privado: **[Report a vulnerability](https://github.com/Cloves-Jose/frevo/security/advisories/new)**, em português ou em inglês.
+Por favor, não abra uma issue pública. Use o formulário privado: **[Report a vulnerability](https://github.com/Cloves-Jose/frevo/security/advisories/new)**, em português, inglês ou espanhol.
 
 Diga a versão, o comando ou a configuração usada e os passos para reproduzir. Tire as credenciais reais do que enviar.
 
@@ -65,3 +65,37 @@ Não são:
 - o `frevo.config.ts` executar código: ele é um programa que você escreveu, como o `vite.config.ts`;
 - as credenciais presentes na API do painel e no arquivo exportado, o que está documentado;
 - as falhas provocadas pelo `--chaos`.
+
+---
+
+## Español
+
+### Cómo informar de una vulnerabilidad
+
+Por favor, no abras una issue pública. Usa el formulario privado: **[Report a vulnerability](https://github.com/Cloves-Jose/frevo/security/advisories/new)**, en español, inglés o portugués.
+
+Indica la versión, el comando o la configuración que usaste y los pasos para reproducirla. Quita las credenciales reales de lo que envíes.
+
+A frevo lo mantiene una sola persona. Espera una primera respuesta en un plazo de 7 días. La corrección se publica antes que los detalles, con el crédito para quien informó, salvo que prefiera lo contrario.
+
+### Versiones con soporte
+
+Solo la versión más reciente recibe correcciones de seguridad.
+
+### Qué cuenta
+
+frevo es una herramienta de desarrollo que se ejecuta en tu máquina y ve credenciales reales. Son vulnerabilidades:
+
+- que otro sitio u otra máquina pueda leer el panel o su API con las opciones por defecto (incluso por DNS rebinding);
+- que el cliente y el backend no coincidan en dónde termina una petición (request smuggling);
+- la lectura de archivos fuera de la carpeta pública;
+- credenciales escritas en el log, o mostradas en el panel sin que nadie lo pida;
+- una petición que hace caer a frevo o le hace usar memoria sin límite.
+
+No lo son:
+
+- exponer frevo a Internet o usarlo en producción, para lo que no está hecho;
+- abrir el panel a la red con `--dashboard-host` o con `-p 8081:8081` de Docker, sobre lo que frevo avisa;
+- que `frevo.config.ts` ejecute código: es un programa que escribiste tú, como `vite.config.ts`;
+- las credenciales presentes en la API del panel y en el archivo exportado, algo que está documentado;
+- los fallos provocados por `--chaos`.

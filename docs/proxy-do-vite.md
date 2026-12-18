@@ -1,4 +1,4 @@
-[English](vite-proxy.md) · Português
+[English](vite-proxy.md) · Português · [Español](proxy-de-vite.md)
 
 # Por que não usar só o proxy do Vite?
 

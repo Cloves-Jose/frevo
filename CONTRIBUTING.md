@@ -1,8 +1,8 @@
 # Contributing to frevo
 
-English · [Português](#português)
+English · [Português](#português) · [Español](#español)
 
-frevo is maintained by one person, in their spare time. Issues and pull requests are usually answered within two weeks. Issues and pull requests are welcome in English or Portuguese.
+frevo is maintained by one person, in their spare time. Issues and pull requests are usually answered within two weeks. Issues and pull requests are welcome in English, Portuguese or Spanish.
 
 Found a vulnerability? Do not open an issue: see [SECURITY.md](SECURITY.md).
 
@@ -52,7 +52,7 @@ Run the first two before opening a pull request. CI runs all but the benchmark, 
 | `packages/events` | the format of the traffic events, shared by the proxy and the dashboard |
 | `packages/dashboard` | the dashboard, in React |
 | `benchmarks` | frevo against Nginx |
-| `docs` | the guide and the Vite comparison, in both languages |
+| `docs` | the guide and the Vite comparison, in the three languages, and the test that compares them |
 
 [CLAUDE.md](CLAUDE.md) (in Portuguese) has the full map, the design decisions and the code standards.
 
@@ -60,13 +60,13 @@ Run the first two before opening a pull request. CI runs all but the benchmark, 
 
 - Code comments, test names and commit messages are in Portuguese, following [Conventional Commits](https://www.conventionalcommits.org) (`fix: ...`, `feat: ...`). If you do not write Portuguese, use English, and it will be translated.
 - Small functions, descriptive names, and comments only for what the code cannot say.
-- When a change affects who uses frevo, update both languages of the README and the guide, and the [CHANGELOG](CHANGELOG.md).
+- When a change affects who uses frevo, update the README and the guide in the three languages, and the [CHANGELOG](CHANGELOG.md). Not fluent in one of them? Write the ones you know and say so in the pull request.
 
 ---
 
 ## Português
 
-O frevo é mantido por uma pessoa só, no tempo livre. Issues e pull requests costumam ter resposta em até duas semanas, e podem ser escritos em português ou em inglês.
+O frevo é mantido por uma pessoa só, no tempo livre. Issues e pull requests costumam ter resposta em até duas semanas, e podem ser escritos em português, inglês ou espanhol.
 
 Encontrou uma vulnerabilidade? Não abra uma issue: veja o [SECURITY.md](SECURITY.md#português).
 
@@ -116,7 +116,7 @@ Rode os dois primeiros antes de abrir um pull request. O CI roda todos, menos o 
 | `packages/events` | o formato dos eventos de tráfego, comum ao proxy e ao painel |
 | `packages/dashboard` | o painel, em React |
 | `benchmarks` | o frevo contra o Nginx |
-| `docs` | o guia e a comparação com o Vite, nos dois idiomas |
+| `docs` | o guia e a comparação com o Vite, nos três idiomas, e o teste que os compara |
 
 O [CLAUDE.md](CLAUDE.md) tem o mapa completo, as decisões de projeto e os padrões de código.
 
@@ -124,4 +124,68 @@ O [CLAUDE.md](CLAUDE.md) tem o mapa completo, as decisões de projeto e os padr�
 
 - Comentários, nomes de testes e mensagens de commit em português, no formato [Conventional Commits](https://www.conventionalcommits.org/pt-br) (`fix: ...`, `feat: ...`).
 - Funções pequenas, nomes descritivos e comentários só para o que o código não consegue dizer.
-- Quando a mudança afeta quem usa o frevo, atualize os dois idiomas do README e do guia, e o [CHANGELOG](CHANGELOG.md).
+- Quando a mudança afeta quem usa o frevo, atualize o README e o guia nos três idiomas, e o [CHANGELOG](CHANGELOG.md). Não domina um deles? Escreva os que souber e avise no pull request.
+
+---
+
+## Español
+
+A frevo lo mantiene una sola persona, en su tiempo libre. Las issues y los pull requests suelen tener respuesta en un plazo de dos semanas, y pueden escribirse en español, inglés o portugués.
+
+¿Encontraste una vulnerabilidad? No abras una issue: mira [SECURITY.md](SECURITY.md#español).
+
+### Qué es bienvenido
+
+- **Informes de bugs** con el comando o el `frevo.config.ts` que usaste, qué esperabas y qué pasó. La cabecera `Proxy-Status` y la salida de `--log-level debug` ayudan mucho. Quita las credenciales antes de pegar nada.
+- **Correcciones de bugs** con un test que falla sin ellas.
+- **Documentación** corregida y mensajes de error más claros.
+- **Funciones nuevas:** abre antes una issue. frevo es un reverse proxy para desarrollo local, y lo que no sirve a ese propósito queda fuera, aunque sea una buena idea.
+
+### Qué no se acepta
+
+- Dependencias de runtime en `packages/proxy` o `packages/events`, o el uso de `node:http`. Implementar el protocolo desde cero es la razón de ser del proyecto.
+- TLS, HTTP/2 y caché, por ahora: están fuera del alcance de la versión 1.
+- Gestión de procesos, límites de ancho de banda y simulación de pérdida de paquetes: Docker Compose, DevTools y Toxiproxy ya lo hacen bien.
+
+### Cómo ejecutarlo
+
+Necesitas Node.js 22.18 o más reciente.
+
+```bash
+npm install
+npm run build && npm start -- --target localhost:3000   # el frevo compilado, con el panel en el 8081
+npm run dev -- --target localhost:3000                  # el proxy, reiniciado con cada cambio
+npm run dev:dashboard                                   # el panel en el 5173, junto con el comando anterior
+```
+
+El panel del 8081 es el del último build; para trabajar en él, usa el 5173. Desde el repositorio, `frevo.config.ts` se lee de la carpeta `packages/proxy`.
+
+### Cómo revisar un cambio
+
+```bash
+npm run typecheck      # los tipos de todos los paquetes y la arquitectura del panel
+npm test               # todos los tests
+npm run test:package   # empaqueta, instala en una carpeta vacía y prueba
+npm run test:image     # construye y prueba la imagen Docker (necesita Docker)
+npm run benchmark      # unos 11 minutos, necesita Docker y 8 CPU
+```
+
+Ejecuta los dos primeros antes de abrir un pull request. El CI los ejecuta todos, menos el benchmark, en Linux, macOS y Windows (la imagen, solo en Linux).
+
+### Dónde está cada cosa
+
+| Carpeta | Qué tiene |
+|---|---|
+| `packages/proxy` | el servidor y el proxy, publicado como `frevo-proxy` |
+| `packages/events` | el formato de los eventos de tráfico, común al proxy y al panel |
+| `packages/dashboard` | el panel, en React |
+| `benchmarks` | frevo contra Nginx |
+| `docs` | la guía y la comparación con Vite, en los tres idiomas, y el test que los compara |
+
+[CLAUDE.md](CLAUDE.md) (en portugués) tiene el mapa completo, las decisiones de diseño y las normas del código.
+
+### Convenciones
+
+- Los comentarios, los nombres de los tests y los mensajes de commit están en portugués, en el formato [Conventional Commits](https://www.conventionalcommits.org/es) (`fix: ...`, `feat: ...`). Si no escribes portugués, usa el inglés, y se traducirán.
+- Funciones pequeñas, nombres descriptivos y comentarios solo para lo que el código no puede decir.
+- Cuando un cambio afecta a quien usa frevo, actualiza el README y la guía en los tres idiomas, y el [CHANGELOG](CHANGELOG.md). ¿No dominas alguno? Escribe los que sepas y dilo en el pull request.
