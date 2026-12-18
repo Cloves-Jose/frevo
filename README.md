@@ -6,7 +6,7 @@ English · [Português](https://github.com/Cloves-Jose/frevo/blob/main/README.pt
 
 In development, your front end talks straight to your API. In production, there is always something in between: a proxy that enforces timeouts and size limits, balances load and returns errors your code never generated. frevo puts that something on your machine, so those bugs show up before the deploy.
 
-![The frevo dashboard: live traffic, a 504 and the explanation of where the request failed](https://raw.githubusercontent.com/Cloves-Jose/frevo/main/docs/images/dashboard.gif)
+![The frevo dashboard: live traffic, a 504, the explanation of where the request failed, and the same screen in Spanish and Portuguese](https://raw.githubusercontent.com/Cloves-Jose/frevo/main/docs/images/dashboard-languages.gif)
 
 ## Quick start
 
