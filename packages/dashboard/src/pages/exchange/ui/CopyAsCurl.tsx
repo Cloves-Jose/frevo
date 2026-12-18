@@ -18,7 +18,7 @@ const BUTTON_CLASSES =
     "inline-flex cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-body-sm font-medium text-ink hover:bg-surface-raised";
 
 // O comando sai com o que está na tela: um valor mascarado vai mascarado, e o aviso diz o que falta para ele repetir a
-// requisição original. O canto direito fica livre para o idioma e a troca de tema.
+// requisição original.
 export function CopyAsCurl({ request, visibility }: Readonly<CopyAsCurlProps>) {
     const messages = useMessages(EXCHANGE_MESSAGES).curl;
     const copiedNote = useCopiedNote({ request, visibility });
@@ -28,7 +28,7 @@ export function CopyAsCurl({ request, visibility }: Readonly<CopyAsCurlProps>) {
         setFeedback((await copyToClipboard(command)) ? copiedNote : messages.failed);
     };
     return (
-        <div className="mr-22 flex max-w-72 shrink-0 flex-col items-end gap-1">
+        <div className="flex max-w-72 shrink-0 flex-col items-end gap-1">
             <button type="button" onClick={copy} className={BUTTON_CLASSES}>
                 <Copy aria-hidden="true" className="size-4" />
                 {messages.button}

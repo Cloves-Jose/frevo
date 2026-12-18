@@ -12,12 +12,11 @@ const SECONDARY_BUTTON_CLASSES = joinClasses(BUTTON_CLASSES, "border border-bord
 const PRIMARY_BUTTON_CLASSES = joinClasses(BUTTON_CLASSES, "bg-accent text-on-accent");
 const ICON_CLASSES = "size-4";
 
-// Exportar baixa o que o servidor guarda (JSON Lines); limpar e pausar mexem só na lista desta tela. O canto direito
-// fica livre para o idioma e a troca de tema, fixos por cima da moldura.
+// Exportar baixa o que o servidor guarda (JSON Lines); limpar e pausar mexem só na lista desta tela.
 export function TrafficActions({ list }: Readonly<{ list: LiveList }>) {
     const { actions } = useMessages(TRAFFIC_PAGE_MESSAGES);
     return (
-        <div className="mr-22 flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
             <a href={DASHBOARD_PATH.TRAFFIC_EXPORT} download className={SECONDARY_BUTTON_CLASSES}>
                 <Download aria-hidden="true" className={ICON_CLASSES} />
                 {actions.export}
