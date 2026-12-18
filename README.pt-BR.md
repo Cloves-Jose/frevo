@@ -92,7 +92,7 @@ O frevo é uma ferramenta de desenvolvimento. Ele não tem TLS, e o Nginx é de 
 
 Não há Express aqui, nem o `node:http`: o frevo lê e escreve HTTP/1.1 sobre sockets TCP crus (`node:net`), seguindo a [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112). O parser, o keep-alive, o chunked, o backpressure, o balanceamento e o túnel de WebSocket estão todos neste repositório, e o pacote não tem dependências de runtime. O projeto nasceu para entender o que acontece entre os bytes que chegam a um socket e a resposta que sai dele.
 
-Foi desenvolvido com a ajuda do Claude Code, com as decisões e a revisão do autor.
+Foi desenvolvido com a ajuda do Claude Code, com as decisões finais e a aprovação do autor.
 
 O nome vem do [frevo](https://pt.wikipedia.org/wiki/Frevo), o ritmo de Recife conhecido pela velocidade e pelo movimento constante.
 
