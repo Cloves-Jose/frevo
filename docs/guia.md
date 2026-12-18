@@ -1,4 +1,4 @@
-[English](guide.md) · Português
+[English](guide.md) · Português · [Español](guia.es.md)
 
 # Guia do frevo
 
@@ -119,9 +119,9 @@ Abra http://localhost:8081.
 
 - **Visão geral:** o último minuto (requisições por segundo, tempo até o primeiro byte, erros por quem os gerou), o estado de cada backend e a última falha, com a explicação.
 - **Tráfego ao vivo:** cada requisição no momento em que passa, com filtros que ficam na URL. Dá para pausar, limpar e exportar. Uma resposta que o navegador bloqueia por CORS aparece marcada.
-- **Detalhe de uma troca:** clique num caminho. Mostra o que aconteceu e o que fazer, quanto cada passo levou, o que mudou em cada cabeçalho e por quê, e a resposta do backend ao lado da que o cliente recebeu. "Copiar como curl" repete a requisição no terminal.
+- **Detalhe de uma troca:** clique num caminho. Mostra o que aconteceu e o que fazer, quanto cada passo levou, o que mudou em cada cabeçalho e por quê, e a resposta do backend ao lado da que o cliente recebeu. "Copiar como curl" copia a requisição como um comando curl.
 
-Ele abre no idioma do navegador (português, inglês ou espanhol) ou, se não fala o seu, em inglês. O botão ao lado da troca de tema muda o idioma, e a escolha fica guardada naquele navegador.
+Ele abre no idioma do navegador ou, se não fala o seu, em inglês. O botão ao lado da troca de tema muda o idioma, e a escolha fica guardada naquele navegador.
 
 O painel mostra cabeçalhos reais. Por isso, ele só escuta na própria máquina (`127.0.0.1`), e os que levam credenciais (`Authorization`, `Proxy-Authorization`, `Cookie` e `Set-Cookie`) ficam mascarados até você pedir para ver. Os corpos não são gravados, só o tamanho deles. Tudo fica na memória, nas últimas 500 trocas, e some quando o frevo encerra.
 

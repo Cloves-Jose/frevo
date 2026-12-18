@@ -1,6 +1,6 @@
 # frevo
 
-[English](README.md) · Português
+[English](README.md) · Português · [Español](README.es.md)
 
 **Um reverse proxy para desenvolvimento local que se comporta como o de produção e mostra o que aconteceu com cada requisição.**
 

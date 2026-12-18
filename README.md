@@ -1,6 +1,6 @@
 # frevo
 
-English · [Português](https://github.com/Cloves-Jose/frevo/blob/main/README.pt-BR.md)
+English · [Português](https://github.com/Cloves-Jose/frevo/blob/main/README.pt-BR.md) · [Español](https://github.com/Cloves-Jose/frevo/blob/main/README.es.md)
 
 **A reverse proxy for local development that behaves like the one in production, and shows you what happened to every request.**
 
@@ -21,7 +21,7 @@ npx frevo-proxy --target localhost:3000
 
 No configuration file, no dependencies. `--help` explains every option.
 
-frevo speaks English, Spanish and Brazilian Portuguese: the dashboard follows your browser, and the terminal and the error responses follow your system. `--lang en` picks another language for the last two.
+frevo speaks English, Spanish and Brazilian Portuguese: the dashboard follows your browser, and the terminal and the error responses follow your system. `--lang es` picks another language for the last two.
 
 ## Install
 
