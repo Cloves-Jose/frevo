@@ -118,7 +118,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **Rodada 3, resistência:** 440 mil mensagens aleatórias no parser, inteiras e partidas, sem exceção; memória estável sob requisições comuns (66 mil em 4 min, com o heap entre 11,4 e 12 MB), clientes que abandonam, WebSockets e lixo na porta, sem sobrar conexão, túnel nem requisição em andamento; e backends que caem e voltam, em ordem e na marra, sem requisição presa. Dois defeitos:
     - **CR, LF ou NUL soltos na cabeça** eram repassados (*request smuggling*, RFC 9110 §5.5): agora a mensagem é recusada em `message-head.ts`, nos dois sentidos. Outros caracteres de controle num valor continuam passando, o que a RFC permite.
     - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (ver "Ideias futuras").
-  - [ ] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Versão preparada; falta publicar pela tag.
+  - [x] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e as correções, comparadas com a 1.1.0.
   - [ ] **Rodada 4, ambientes:** a imagem arm64 em execução e o pacote publicado no macOS e no Linux.
 
 ## Escopo da v1
@@ -143,8 +143,8 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo, prazo de conexão, rotas e reescrita de caminho por rota, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta (feitos; na CLI fica só o `--strip-prefix`, e o caminho no `--target` é recusado).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx (feitos, 11.3) e artigo técnico (escrito, falta publicar);
-    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): publicado (1.1.0);
-    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: publicada (1.1.0);
+    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): publicado (1.1.1);
+    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: publicada (1.1.1);
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
