@@ -9,16 +9,15 @@ import { optionalField } from "../shared/optional-field.js";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { BackendBodyStream } from "./backend-body.js";
-import { connectToBackend } from "./backend-connection.js";
 import {
-    describeConnectionError,
     describeConnectTimeout,
     describeResponseTimeout,
     describeTruncatedResponse,
-    describeUnexpectedClose,
     describeUnreadableResponse,
     type BackendFailure,
 } from "./backend-failure.js";
+import type { ConnectionPool } from "./connection-pool.js";
+import type { ConnectionListener, PersistentConnection } from "./persistent-connection.js";
 
 // Dois prazos, porque são duas esperas diferentes: a conexão que não abre é um backend inalcançável, e a requisição
 // pode ir para outro; a resposta que não chega é um backend lento, que talvez já esteja processando a requisição.
@@ -34,10 +33,11 @@ export interface BackendTimeouts {
 // recompilando, e curto o bastante para o cliente não ficar preso a um backend travado.
 export const DEFAULT_BACKEND_TIMEOUTS: BackendTimeouts = { connectMs: 5_000, responseMs: 30_000 };
 
-// O que a troca com o backend precisa saber: a quem se conectar, quanto esperar e a quem entregar as respostas provisórias
-// (1xx) que vierem antes da final.
+// O que a troca com o backend precisa saber: a quem se conectar, de onde tirar uma conexão já aberta, quanto esperar e
+// a quem entregar as respostas provisórias (1xx) que vierem antes da final.
 export interface ExchangeSettings {
     backend: BackendAddress;
+    connections: ConnectionPool;
     timeouts: BackendTimeouts;
     relayInterim: (head: ResponseHead) => void;
 }
@@ -56,7 +56,8 @@ export const RESPONSE_KIND = {
 } as const;
 
 // Desde o início da tentativa: quanto a conexão levou para abrir e até quando a requisição terminou de sair (entregue
-// ao kernel, e não lida pelo backend). Ausentes enquanto não aconteceram.
+// ao kernel, e não lida pelo backend). Ausentes enquanto não aconteceram; numa conexão reaproveitada, que já estava
+// aberta, connectMs é zero.
 export interface AttemptTimings {
     connectMs?: number;
     sentMs?: number;
@@ -90,56 +91,53 @@ export type IncomingResponse = ResponseWithBody | SwitchedConnection;
 // em outro backend é seguro.
 export interface ExchangeFailure extends BackendFailure {
     connected: boolean;
+    // Uma conexão reaproveitada que fechou sem nenhum byte de resposta: o mais provável é que o backend já a estivesse
+    // fechando, por ociosidade, e nem tenha lido a requisição.
+    stale: boolean;
     timings: AttemptTimings;
 }
 
 export type ExchangeResult = Result<IncomingResponse, ExchangeFailure>;
 
-// Quem recebe os eventos da conexão muda quando a cabeça da resposta chega: antes, a própria troca, que decide o
-// desfecho; depois, o stream do corpo.
-interface ConnectionListener {
-    receive(received: Buffer): void;
-    receiveEnd(): void;
-    receiveFailure(failure: BackendFailure): void;
+const ALREADY_OPEN_MS = 0;
+
+// Uma requisição e a conexão por onde ela vai: nova, ou reaproveitada do pool.
+export interface BackendCall {
+    request: BackendRequest;
+    connection: PersistentConnection;
 }
 
-// Para o setTimeout de um socket, zero desliga o prazo.
-const NO_TIMEOUT = 0;
-// Depois de entregue, a conexão é de quem a recebeu: a troca não reage mais aos eventos dela.
-const DETACHED: ConnectionListener = {
-    receive: () => undefined,
-    receiveEnd: () => undefined,
-    receiveFailure: () => undefined,
-};
-
-// Uma conexão nova por requisição, encerrada quando o corpo da resposta termina (o reuso de conexões fica para depois).
-export function exchangeWithBackend(settings: ExchangeSettings, request: BackendRequest): Promise<ExchangeResult> {
-    return new BackendExchange(settings, request).outcome.promise;
+export function exchangeOver(call: BackendCall, settings: ExchangeSettings): Promise<ExchangeResult> {
+    return new BackendExchange(call, settings).outcome.promise;
 }
 
 class BackendExchange implements ConnectionListener {
     readonly outcome = Promise.withResolvers<ExchangeResult>();
-    private readonly socket: net.Socket;
+    private readonly request: BackendRequest;
+    private readonly connection: PersistentConnection;
+    private readonly reused: boolean;
     private readonly startedMs = MONOTONIC_CLOCK();
     private received = Buffer.alloc(0);
-    private connected = false;
+    private answered = false;
     private connectMs: number | undefined;
     private sentMs: number | undefined;
-    private listener: ConnectionListener = this;
 
     // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre. O
     // callback do write só vem depois que eles saíram, ou com o erro que os impediu (e aí o evento "error" decide).
     constructor(
+        { request, connection }: BackendCall,
         private readonly settings: ExchangeSettings,
-        private readonly request: BackendRequest,
     ) {
-        this.socket = connectToBackend(settings.backend).once("connect", () => this.startWaitingForResponse());
-        this.socket.setTimeout(settings.timeouts.connectMs);
-        this.forwardConnectionEvents();
-        this.socket.write(request.bytes, (error) => this.markSentUnless(error));
+        this.request = request;
+        this.connection = connection;
+        this.reused = connection.isOpen;
+        connection.deliverTo(this);
+        this.startWaiting();
+        connection.socket.write(request.bytes, (error) => this.markSentUnless(error));
     }
 
     receive(received: Buffer): void {
+        this.answered = true;
         this.received = Buffer.concat([this.received, received]);
         this.continueWith(this.readFinalHead());
     }
@@ -163,8 +161,30 @@ class BackendExchange implements ConnectionListener {
     // Uma promessa só se resolve uma vez: os eventos que o socket ainda emitir depois do desfecho
     // (o "close" provocado pelo destroy, por exemplo) não mudam o resultado.
     receiveFailure(failure: BackendFailure): void {
-        this.outcome.resolve(fail({ ...failure, connected: this.connected, timings: this.describeTimings() }));
-        this.socket.destroy();
+        this.failWith(failure, { stale: this.reused && !this.answered });
+    }
+
+    // Um prazo vencido não é uma conexão que já não servia: o backend pode estar processando a requisição.
+    private receiveTimeout(failure: BackendFailure): void {
+        this.failWith(failure, { stale: false });
+    }
+
+    private failWith(failure: BackendFailure, { stale }: Pick<ExchangeFailure, "stale">): void {
+        this.outcome.resolve(fail({ ...failure, stale, connected: this.connection.isOpen, timings: this.describeTimings() }));
+        this.connection.close();
+    }
+
+    private startWaiting(): void {
+        if (this.reused) {
+            return this.startWaitingForResponse(ALREADY_OPEN_MS);
+        }
+        this.startWaitingForConnection();
+    }
+
+    private startWaitingForConnection(): void {
+        const { backend, timeouts } = this.settings;
+        this.connection.expireAfter(timeouts.connectMs, () => this.receiveTimeout(describeConnectTimeout(backend, timeouts.connectMs)));
+        this.connection.socket.once("connect", () => this.startWaitingForResponse(this.elapsedMs()));
     }
 
     private markSentUnless(error: Error | null | undefined): void {
@@ -182,22 +202,11 @@ class BackendExchange implements ConnectionListener {
         return MONOTONIC_CLOCK() - this.startedMs;
     }
 
-    // Registrados junto com a conexão: desde o connect, toda troca tem um desfecho garantido, e um erro de conexão
-    // nunca fica sem ouvinte (o que derrubaria o processo).
-    private forwardConnectionEvents(): void {
-        const { backend } = this.settings;
-        this.socket.on("data", (chunk: Buffer) => this.listener.receive(chunk));
-        this.socket.on("end", () => this.listener.receiveEnd());
-        this.socket.on("timeout", () => this.listener.receiveFailure(this.describeTimeout()));
-        this.socket.on("error", (error) => this.listener.receiveFailure(describeConnectionError(error, backend)));
-        this.socket.on("close", () => this.listener.receiveFailure(describeUnexpectedClose(backend)));
-    }
-
     // Com a conexão aberta, o prazo do socket deixa de ser o do handshake e passa a ser o da resposta.
-    private startWaitingForResponse(): void {
-        this.connected = true;
-        this.connectMs = this.elapsedMs();
-        this.socket.setTimeout(this.settings.timeouts.responseMs);
+    private startWaitingForResponse(connectMs: number): void {
+        const { backend, timeouts } = this.settings;
+        this.connectMs = connectMs;
+        this.connection.expireAfter(timeouts.responseMs, () => this.receiveTimeout(describeResponseTimeout(backend, timeouts.responseMs)));
     }
 
     private continueWith(head: PartResult<ResponseHead>): void {
@@ -225,12 +234,13 @@ class BackendExchange implements ConnectionListener {
     // Sem prazo, porque um WebSocket pode passar horas quieto, e pausada até o túnel abrir: os frames que chegarem
     // antes esperam no socket, em vez de se perderem.
     private handOverConnection(head: CompletePart<ResponseHead>): void {
-        this.socket.setTimeout(NO_TIMEOUT);
-        this.socket.pause();
-        this.listener = DETACHED;
+        const { socket } = this.connection;
+        this.connection.neverExpire();
+        this.connection.detach();
+        socket.pause();
         const received = this.received.subarray(head.size);
-        const switched = { kind: RESPONSE_KIND.SWITCHED, head: head.value, socket: this.socket, received };
-        this.outcome.resolve(succeed({ ...switched, finished: closeOf(this.socket), timings: this.describeTimings() }));
+        const switched = { kind: RESPONSE_KIND.SWITCHED, head: head.value, socket, received };
+        this.outcome.resolve(succeed({ ...switched, finished: closeOf(socket), timings: this.describeTimings() }));
     }
 
     // A partir daqui, o backend não tem mais prazo, e os bytes que chegarem são do corpo, inclusive os que vieram
@@ -241,17 +251,20 @@ class BackendExchange implements ConnectionListener {
             return this.receiveFailure(describeUnreadableResponse(this.settings.backend, decoder.error));
         }
 
-        this.socket.setTimeout(NO_TIMEOUT);
-        const body = new BackendBodyStream({ socket: this.socket, backend: this.settings.backend }, decoder.value);
-        this.listener = body;
+        this.connection.neverExpire();
+        const body = new BackendBodyStream({ connection: this.connection, recycle: () => this.recycleAfter(head.value) }, decoder.value);
+        this.connection.deliverTo(body);
         this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), timings: this.describeTimings() }));
         body.receive(this.received.subarray(head.size));
     }
 
-    // O mesmo evento "timeout" serve aos dois prazos: o que já aconteceu com a conexão diz qual deles acabou.
-    private describeTimeout(): BackendFailure {
-        const { backend, timeouts } = this.settings;
-        return this.connected ? describeResponseTimeout(backend, timeouts.responseMs) : describeConnectTimeout(backend, timeouts.connectMs);
+    // Um backend pode responder antes de receber a requisição inteira (um 413, por exemplo). Com o resto dela ainda na fila,
+    // a próxima teria de esperar que um backend que talvez não leia mais nada o lesse.
+    private recycleAfter(head: ResponseHead): void {
+        if (this.sentMs === undefined || this.request.upgradesToWebSocket) {
+            return this.connection.close();
+        }
+        this.settings.connections.keepAfter(head, this.connection);
     }
 }
 

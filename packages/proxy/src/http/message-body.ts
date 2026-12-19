@@ -6,6 +6,7 @@ import { decodeForMessage } from "./received-text.js";
 import { STATUS_CODE } from "./status.js";
 
 const NO_BODY_LENGTH = 0;
+const NO_SURPLUS = 0;
 const DIGITS_PATTERN = /^\d+$/;
 const TRANSFER_CODING_SEPARATOR = ",";
 
@@ -25,11 +26,14 @@ export interface BodyDecoder {
     decode(received: Buffer): Result<DecodedPiece, ProtocolError>;
     // Quando a conexão fecha antes do fim: só o corpo sem tamanho nem chunked termina assim; os outros foram cortados.
     readonly endsAtClose: boolean;
+    // Quantos bytes já vieram depois do fim do corpo: ninguém os pediu, e a conexão que os trouxe não serve a outra troca.
+    readonly surplusBytes: number;
 }
 
 // RFC 9112 §6.3: sem Transfer-Encoding nem Content-Length, todo byte até o fechamento da conexão é do corpo.
 export const UNTIL_CLOSE_DECODER: BodyDecoder = {
     endsAtClose: true,
+    surplusBytes: NO_SURPLUS,
     decode: (received) => succeed({ data: received, done: false }),
 };
 
@@ -40,11 +44,16 @@ export function createFixedLengthReader(length: number): BodyReader {
 // Os bytes além do tamanho anunciado não são do corpo e ficam de fora.
 export function createFixedLengthDecoder(length: number): BodyDecoder {
     let remaining = length;
+    let surplusBytes = NO_SURPLUS;
     return {
         endsAtClose: false,
+        get surplusBytes() {
+            return surplusBytes;
+        },
         decode: (received) => {
             const data = received.subarray(0, remaining);
             remaining -= data.length;
+            surplusBytes += received.length - data.length;
             return succeed({ data, done: remaining === 0 });
         },
     };

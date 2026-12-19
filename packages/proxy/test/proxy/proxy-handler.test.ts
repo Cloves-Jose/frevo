@@ -8,6 +8,7 @@ import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { InFlightRequests } from "../../src/proxy/in-flight-requests.js";
+import { createConnectionPool } from "../../src/proxy/connection-pool.js";
 import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
@@ -122,7 +123,6 @@ describe("createProxyHandler", () => {
 
       expect([...receivedByBackend().headers.keys()].sort()).toEqual([
         "accept",
-        "connection",
         "host",
         "x-forwarded-for",
         "x-forwarded-host",
@@ -268,7 +268,7 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, connections: createConnectionPool(health), timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(availableIn(health)).toEqual([]);
@@ -278,7 +278,7 @@ describe("createProxyHandler e os prazos", () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, connections: createConnectionPool(health), timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);

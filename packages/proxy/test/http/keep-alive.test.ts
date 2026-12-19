@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { shouldKeepAlive } from "../../src/http/keep-alive.js";
+import { findKeepAliveTimeoutMs, shouldKeepAlive } from "../../src/http/keep-alive.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import { buildRequest } from "../support/http-request.js";
 
@@ -37,3 +37,18 @@ describe("shouldKeepAlive", () => {
 function requestWith(version: string, connection: string | undefined): HttpRequest {
   return buildRequest({ version, headers: connection === undefined ? {} : { connection } });
 }
+
+describe("findKeepAliveTimeoutMs", () => {
+  it.each([
+    { keepAlive: "timeout=5", expected: 5_000 },
+    { keepAlive: "max=100, Timeout=20", expected: 20_000 },
+    { keepAlive: "max=100", expected: undefined },
+    { keepAlive: "timeout=logo", expected: undefined },
+  ])("Keep-Alive: $keepAlive → $expected", ({ keepAlive, expected }) => {
+    expect(findKeepAliveTimeoutMs(new Map([["keep-alive", keepAlive]]))).toBe(expected);
+  });
+
+  it("é ausente sem o cabeçalho", () => {
+    expect(findKeepAliveTimeoutMs(new Map())).toBeUndefined();
+  });
+});

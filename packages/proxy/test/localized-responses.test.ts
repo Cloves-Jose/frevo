@@ -2,6 +2,7 @@ import { LOCALE, type Locale } from "@frevo/events";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { RequestHandler } from "../src/http/handler.js";
 import { BackendHealth } from "../src/proxy/backend-health.js";
+import { createConnectionPool } from "../src/proxy/connection-pool.js";
 import { InFlightRequests } from "../src/proxy/in-flight-requests.js";
 import { KEEP_PATH } from "../src/proxy/path-rewrite.js";
 import { limitRateTo } from "../src/proxy/rate-limiter.js";
@@ -40,7 +41,7 @@ async function answerOf(handle: RequestHandler, { locale, raw }: { locale: Local
 async function proxyIn(locale: Locale): Promise<RequestHandler> {
   const routes: RouteList = [{ prefix: "/api", backends: [{ host: LOCALHOST, port: await findUnusedPort() }], strategy: "round-robin" }];
   const health = new BackendHealth(listBackends(routes));
-  return createRoutedProxy(routes, { health, inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger: new LogBook(), locale });
+  return createRoutedProxy(routes, { health, connections: createConnectionPool(health), inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger: new LogBook(), locale });
 }
 
 function refuseAll(locale: Locale): RequestHandler {

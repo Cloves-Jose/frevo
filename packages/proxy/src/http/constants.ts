@@ -68,6 +68,9 @@ export const METHOD = {
 // Os métodos que o frevo atende; os outros recebem 501.
 export const SUPPORTED_METHODS: readonly string[] = Object.values(METHOD);
 
+// RFC 9110 §9.2.2: repetir a requisição tem o mesmo efeito que enviá-la uma vez.
+export const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set([METHOD.GET, METHOD.HEAD, METHOD.PUT, METHOD.DELETE, METHOD.OPTIONS]);
+
 export const TRANSFER_CODING = {
     CHUNKED: "chunked",
 } as const;
