@@ -106,7 +106,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **12.3, documentação:** o README, o guia e a comparação com o proxy do Vite em espanhol (`README.es.md`, `docs/guia.es.md` e `docs/proxy-de-vite.md`), e o `CONTRIBUTING.md` e o `SECURITY.md` com uma terceira seção; issues e relatos de vulnerabilidade aceitos também em espanhol. `docs/documentation.test.ts` (no `npm test`) confere que as versões de um documento têm as mesmas partes (títulos, blocos de código, linhas de tabela, itens e opções da linha de comando), que os links para o repositório levam a algum lugar, inclusive às seções, e que o `README.md`, que vai no npm, só tem links absolutos. Com isso, a Etapa 12 está completa.
   - [x] **1.1.0:** a primeira versão publicada pela tag, no npm (com a *provenance*) e na imagem Docker. Baixados dos registros e testados: o `npx`, o pacote numa pasta vazia, os três idiomas e o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância. A imagem arm64 ainda não foi executada, só construída.
 
-- [ ] **Estabilização, antes de novas evoluções:**
+- [x] **Estabilização, antes de novas evoluções:**
   - [x] **Rodada 1, protocolo:** três defeitos, cada um reproduzido primeiro num teste.
     - **Respostas provisórias (1xx) do backend:** davam 502. A troca com o backend as lê em laço até a resposta final (`isInterim`) e as repassa ao cliente (`sendInterim`, no `ConnectionInfo`), só com os campos de ponta a ponta. O 100 não é repassado, porque o `Expect` não chega ao backend; um cliente HTTP/1.0 não recebe nenhuma, e a um que não está lendo elas são dispensadas. Um 101 que ninguém pediu continua 502. Elas não aparecem no painel.
     - **`Expect: 100-continue`:** a conexão responde `100 Continue` quando a cabeça foi aceita, nenhum byte do corpo chegou e é a vez da requisição (`expectation.ts`). Um corpo acima do limite recebe o 413 sem ser pedido. Outras expectativas são ignoradas.
@@ -119,7 +119,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **CR, LF ou NUL soltos na cabeça** eram repassados (*request smuggling*, RFC 9110 §5.5): agora a mensagem é recusada em `message-head.ts`, nos dois sentidos. Outros caracteres de controle num valor continuam passando, o que a RFC permite.
     - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (ver "Ideias futuras").
   - [x] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e as correções, comparadas com a 1.1.0.
-  - [ ] **Rodada 4, ambientes:** a imagem arm64 em execução e o pacote publicado no macOS e no Linux.
+  - [x] **Rodada 4, ambientes:** a 1.1.1 como publicada, sem nenhum defeito. A imagem arm64 passou em todos os testes da imagem, emulada. O pacote do npm foi testado em Linux com glibc (Node 22.18, 24 e 26) e com musl, em x64 e em arm64: idiomas, `frevo.config.ts`, rodízio, queda e volta de um backend, painel e encerramento. O macOS, o arm64 sem emulação e o Windows ficam com o `published.yml`, que roda as suítes do pacote e da imagem sobre o que está publicado (`FREVO_PACKAGE` e `FREVO_IMAGE`); a do pacote ganhou o encerramento pelo `SIGTERM`.
 
 ## Escopo da v1
 
@@ -319,7 +319,7 @@ Português do Brasil, frases curtas, voz ativa. Erros dizem o que aconteceu, de 
 
 ```
 frevo/
-├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml e release-npm.yml: a publicação da imagem e do pacote, só com uma tag de versão
+├── .github/workflows/   ci.yml: a verificação de tipos e todos os testes, inclusive os da imagem, em cada push na main e em cada PR; release-image.yml e release-npm.yml: a publicação da imagem e do pacote, só com uma tag de versão; published.yml: os testes do que foi publicado, iniciados à mão
 ├── Dockerfile           a imagem do frevo: o pacote do npm extraído sobre o node:26-alpine
 ├── benchmarks/          o frevo contra o Nginx, em contêineres (npm run benchmark): run.ts (as rodadas), targets.ts (quem é medido e em quais CPUs), load.ts (as cargas e a leitura do oha), report.ts (a mediana e a tabela), node-proxy.cjs (o proxy mínimo), nginx/ (as configurações) e README.md (os resultados e o método)
 ├── README.md, README.pt-BR.md, README.es.md   a apresentação, em inglês (a que vai no npm, com links absolutos), português e espanhol
@@ -530,7 +530,7 @@ scripts/                 rodam direto no Node, no build e ao empacotar
 └── prepare-package.ts   o prepack: recusa um build incompleto e copia o README e a LICENSE da raiz
 
 test-package/            o pacote instalado numa pasta vazia, como alguém o recebe (npm run test:package, com vitest.package.config.ts)
-├── installed-package.ts  InstalledPackage: empacota, instala, roda o comando, inicia o frevo e verifica os tipos de um frevo.config.ts
+├── installed-package.ts  InstalledPackage: empacota (ou usa o publicado, com o FREVO_PACKAGE), instala, roda o comando, inicia o frevo e verifica os tipos de um frevo.config.ts
 └── installed-package.test.ts
 
 test-image/              a imagem Docker rodando, com backends numa rede própria (npm run test:image, com vitest.image.config.ts)
@@ -864,7 +864,7 @@ Se o workflow do npm continuar falhando, dá para publicar à mão, com o 2FA da
 
 Uma versão publicada não pode ser trocada, só sucedida por outra, e a tag dela não pode ser movida nem apagada (regra do repositório). O npm leva alguns minutos para processar uma versão nova. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra.
 
-Por último, crie a *release* da tag no GitHub, com o texto do `CHANGELOG.md`.
+Depois, teste o que foi publicado em macOS, Linux e Windows, x64 e arm64: no GitHub, Actions → "Publicados" → "Run workflow" (ele usa a versão do `package.json` da `main`). Por último, crie a *release* da tag, com o texto do `CHANGELOG.md`.
 
 No Windows, rode o Vitest a partir de `D:\Projetos\frevo` (drive em maiúsculo): com `d:\` o Node carrega duas cópias do Vitest e todos os testes falham com "failed to find the runner".
 
