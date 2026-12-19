@@ -8,6 +8,7 @@ import { STATUS_CODE } from "../../src/http/status.js";
 import type { BackendAddress } from "../../src/proxy/backend-address.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { InFlightRequests } from "../../src/proxy/in-flight-requests.js";
+import { createConnectionPool } from "../../src/proxy/connection-pool.js";
 import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
@@ -21,6 +22,7 @@ import {
   neverReply,
   replyInPieces,
   replyWith,
+  replyWithoutClosing,
   resetConnection,
   SECOND_EVENT,
   startFakeBackend,
@@ -122,7 +124,6 @@ describe("createProxyHandler", () => {
 
       expect([...receivedByBackend().headers.keys()].sort()).toEqual([
         "accept",
-        "connection",
         "host",
         "x-forwarded-for",
         "x-forwarded-host",
@@ -268,7 +269,7 @@ describe("createProxyHandler e os prazos", () => {
   it("não espera o prazo de resposta por uma conexão que não abre", async () => {
     const health = new BackendHealth([UNROUTABLE_BACKEND]);
     const timeouts = { connectMs: 100, responseMs: 60_000 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, connections: createConnectionPool(health), timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.SERVICE_UNAVAILABLE);
     expect(availableIn(health)).toEqual([]);
@@ -278,7 +279,7 @@ describe("createProxyHandler e os prazos", () => {
     backend = await startFakeBackend(neverReply);
     const health = new BackendHealth([{ host: LOCALHOST, port: backend.port }]);
     const timeouts = { connectMs: 20, responseMs: 300 };
-    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
+    const handle = proxyHandler({ balancer: createLoadBalancer("round-robin", wholePoolOf(health), new InFlightRequests()), health, connections: createConnectionPool(health), timeouts, rewritePath: KEEP_PATH, logger: new LogBook(), locale: TEST_LOCALE });
     const startedAt = performance.now();
 
     expect((await handle(GET_FROM_BROWSER, BROWSER)).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
@@ -359,7 +360,7 @@ describe("createProxyHandler e o balanceador", () => {
 
   it("com least-connections, desvia do backend que ainda não respondeu", async () => {
     backend = await startFakeBackend(neverReply);
-    secondBackend = await startFakeBackend(replyWith(CREATED));
+    secondBackend = await startFakeBackend(replyWithoutClosing(CREATED));
     const handle = proxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
 
     const stuck = handle(GET_FROM_BROWSER, BROWSER);
@@ -462,8 +463,8 @@ describe("frevo como reverse proxy", () => {
   });
 
   it("distribui as requisições entre os backends em rodízio", async () => {
-    backend = await startFakeBackend(replyWith(CREATED));
-    secondBackend = await startFakeBackend(replyWith(CREATED));
+    backend = await startFakeBackend(replyWithoutClosing(CREATED));
+    secondBackend = await startFakeBackend(replyWithoutClosing(CREATED));
     const proxy = createHttpServer(proxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port])));
 
     await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));

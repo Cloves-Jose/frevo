@@ -40,9 +40,9 @@ function describeNextHop(request: HttpRequest, hops: Hops): Map<string, string> 
     ]);
 }
 
-// Uma conexão por requisição, por enquanto: o backend fecha depois de responder. O pedido de WebSocket é a exceção:
-// os campos de upgrade são deste salto, e o proxy os refaz para que o backend aceite ou recuse a troca. Os pedidos
-// de upgrade para outros protocolos seguem como requisições comuns.
+// RFC 9112 §9.3: sem o Connection, uma conexão HTTP/1.1 continua aberta, e o pool a reaproveita. No pedido de WebSocket,
+// os campos de upgrade são deste salto, e o proxy os refaz para que o backend aceite ou recuse a troca. Os pedidos de
+// upgrade para outros protocolos seguem como requisições comuns.
 function describeConnection(request: HttpRequest): [string, string][] {
     if (requestsWebSocket(request)) {
         return [
@@ -50,5 +50,5 @@ function describeConnection(request: HttpRequest): [string, string][] {
             [HEADER.UPGRADE, WEBSOCKET_PROTOCOL],
         ];
     }
-    return [[HEADER.CONNECTION, CONNECTION_OPTION.CLOSE]];
+    return [];
 }

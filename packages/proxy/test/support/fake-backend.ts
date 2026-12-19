@@ -1,8 +1,8 @@
 import net from "node:net";
 import { isComplete } from "../../src/http/parse-result.js";
-import type { HttpRequest, ParseResult } from "../../src/http/request.js";
+import { RequestStream } from "../../src/http/request-stream.js";
+import type { HttpRequest } from "../../src/http/request.js";
 import { rawResponse } from "./http-response.js";
-import { parseRequest } from "./parse-result.js";
 import { closeServer, listenOnFreePort } from "./tcp-server.js";
 
 // Um backend de eventos (SSE): a cabeça e o primeiro evento juntos, e o segundo depois de uma pausa.
@@ -18,6 +18,8 @@ export type BackendBehavior = (socket: net.Socket) => void;
 export interface FakeBackend {
   port: number;
   received: HttpRequest[];
+  // Todas as conexões que o backend aceitou até agora, inclusive as que já fecharam.
+  countConnections: () => number;
   close: () => Promise<void>;
 }
 
@@ -25,13 +27,22 @@ export interface FakeBackend {
 // confirma que o proxy envia HTTP válido, e responde como o comportamento mandar.
 export async function startFakeBackend(behave: BackendBehavior): Promise<FakeBackend> {
   const received: HttpRequest[] = [];
-  const server = net.createServer((socket) => receiveRequest(socket, (request) => {
-    received.push(request);
-    behave(socket);
-  }));
+  const sockets: net.Socket[] = [];
+  const server = net.createServer((socket) => {
+    sockets.push(socket);
+    receiveRequests(socket, (request) => {
+      received.push(request);
+      behave(socket);
+    });
+  });
   const port = await listenOnFreePort(server);
+  // O frevo mantém as conexões abertas depois da resposta, e o servidor só termina de fechar sem nenhuma.
+  const close = (): Promise<void> => {
+    sockets.forEach((socket) => socket.destroy());
+    return closeServer(server);
+  };
 
-  return { port, received, close: () => closeServer(server) };
+  return { port, received, countConnections: () => sockets.length, close };
 }
 
 export function replyWith(raw: Buffer): BackendBehavior {
@@ -90,24 +101,22 @@ export async function findUnusedPort(): Promise<number> {
   return port;
 }
 
-// Uma requisição por conexão, como o proxy envia: depois dela, os bytes são do comportamento, que os lê se quiser (os
-// frames de um WebSocket, por exemplo).
-function receiveRequest(socket: net.Socket, onRequest: (request: HttpRequest) => void): void {
-  let buffer = Buffer.alloc(0);
-  const receiveChunk = (chunk: Buffer): void => {
-    buffer = Buffer.concat([buffer, chunk]);
-    deliverIfComplete(parseRequest(buffer), (request) => {
-      socket.off("data", receiveChunk);
-      onRequest(request);
-    });
-  };
-  socket.on("data", receiveChunk);
+// Uma requisição depois da outra, na mesma conexão. Depois de um 101, os bytes não formam mais requisições: são do
+// comportamento, que os lê se quiser (os frames de um WebSocket, por exemplo).
+function receiveRequests(socket: net.Socket, onRequest: (request: HttpRequest) => void): void {
+  const stream = new RequestStream();
+  socket.on("data", (chunk: Buffer) => {
+    stream.append(chunk);
+    deliverComplete(stream, onRequest);
+  });
   // O proxy derruba a conexão assim que tem um desfecho; um ECONNRESET aqui não é falha do teste.
   socket.on("error", () => undefined);
 }
 
-function deliverIfComplete(result: ParseResult, onRequest: (request: HttpRequest) => void): void {
-  if (isComplete(result)) {
+function deliverComplete(stream: RequestStream, onRequest: (request: HttpRequest) => void): void {
+  let result = stream.next();
+  while (isComplete(result)) {
     onRequest(result.request);
+    result = stream.next();
   }
 }

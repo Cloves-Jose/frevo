@@ -4,6 +4,7 @@ import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import type { BackendList } from "../../src/proxy/backend-address.js";
+import { createConnectionPool } from "../../src/proxy/connection-pool.js";
 import { InFlightRequests } from "../../src/proxy/in-flight-requests.js";
 import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { listBackends, type ProxyRoute, type RouteList } from "../../src/proxy/route.js";
@@ -46,7 +47,7 @@ function addressAt(port: number): { host: string; port: number } {
 
 async function request(routes: RouteList, target: string): Promise<HttpResponse> {
   const health = new BackendHealth(listBackends(routes));
-  const settings = { health, inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger, locale: TEST_LOCALE };
+  const settings = { health, connections: createConnectionPool(health), inFlight: new InFlightRequests(), rewritePath: KEEP_PATH, timeouts: SHORT_TIMEOUTS, logger, locale: TEST_LOCALE };
   return expectingHttpResponses(createRoutedProxy(routes, settings))(buildRequest({ target }), BROWSER);
 }
 

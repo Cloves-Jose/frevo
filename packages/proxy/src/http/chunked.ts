@@ -97,6 +97,10 @@ export class ChunkedDecoder implements BodyDecoder {
         return this.consumed;
     }
 
+    get surplusBytes(): number {
+        return this.finished ? this.pending.length : 0;
+    }
+
     // Consome os bytes recebidos e devolve os dados que eles trazem. Depois do fim do corpo, os bytes que
     // sobram (a próxima mensagem) ficam fora dos dados e da contagem de consumidos.
     decode(received: Buffer): Result<DecodedPiece, ProtocolError> {

@@ -14,7 +14,6 @@ import type { Logger } from "../shared/logger.js";
 import { fail, succeed, type Failure, type Result } from "../shared/result.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import {
-    exchangeWithBackend,
     RESPONSE_KIND,
     type BackendRequest,
     type BackendTimeouts,
@@ -26,6 +25,8 @@ import {
 } from "./backend-exchange.js";
 import { blamesBackend } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
+import { exchangeWithBackend } from "./connection-choice.js";
+import type { ConnectionPool } from "./connection-pool.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import { describeAttempt, reportGatewayError, reportRelayed, type ForwardingHistory } from "./forwarding-report.js";
 import type { BackendLease } from "./in-flight-requests.js";
@@ -45,6 +46,7 @@ export interface ProxySettings {
     balancer: LoadBalancer;
     // A mesma saúde que o balanceador consulta: o handler a atualiza quando um backend não aceita a conexão.
     health: BackendHealth;
+    connections: ConnectionPool;
     timeouts: BackendTimeouts;
     rewritePath: PathRewrite;
     logger: Logger;
@@ -128,8 +130,9 @@ class Forwarding {
 
     private exchangeWith(backend: BackendAddress): Promise<ExchangeResult> {
         this.lastSent = this.exchange.prepare(backend);
+        const { connections, timeouts } = this.settings;
         const { relayInterim } = this.exchange;
-        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts, relayInterim }, prepareBackendRequest(this.lastSent));
+        return exchangeWithBackend({ backend, connections, timeouts, relayInterim }, prepareBackendRequest(this.lastSent));
     }
 
     private retryWithout(failure: ExchangeFailure): Promise<ForwardResult> {

@@ -2,13 +2,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it } from "vitest";
 import { STATUS_CODE } from "../../src/http/status.js";
 import {
-  exchangeWithBackend,
   RESPONSE_KIND,
   type BackendRequest,
   type ExchangeResult,
   type ResponseWithBody,
   type SwitchedConnection,
 } from "../../src/proxy/backend-exchange.js";
+import { exchangeWithBackend } from "../../src/proxy/connection-choice.js";
+import { ConnectionPool } from "../../src/proxy/connection-pool.js";
 import {
   FIRST_EVENT,
   LONG_PAUSE_MS,
@@ -179,7 +180,7 @@ async function exchangeOutcomeVia(behave: BackendBehavior, shape: RequestShape =
   backend = await startFakeBackend(behave);
   const request = { ...shape, bytes: rawRequest([`${shape.method} / HTTP/1.1`, HOST]) };
 
-  const settings = { backend: { host: LOCALHOST, port: backend.port }, timeouts: SHORT_TIMEOUTS, relayInterim: () => undefined };
+  const settings = { backend: { host: LOCALHOST, port: backend.port }, connections: new ConnectionPool(), timeouts: SHORT_TIMEOUTS, relayInterim: () => undefined };
   return exchangeWithBackend(settings, request);
 }
 

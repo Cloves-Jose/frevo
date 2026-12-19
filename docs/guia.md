@@ -271,7 +271,6 @@ Funcionam sem configuração.
 - **TLS.** O frevo só fala HTTP/1.1, e o `X-Forwarded-Proto` é sempre `http`.
 - **HTTP/2 e HTTP/3.**
 - **Cache e compressão** de respostas.
-- **Reaproveitar conexões** com o backend: abre uma por requisição.
 - **Gerenciar os processos** do seu backend: use o Docker Compose ou o PM2.
 
 A [comparação com o proxy do Vite](proxy-do-vite.md) diz quais bugs de produção continuam escondidos por causa disso.

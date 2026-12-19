@@ -16,6 +16,7 @@ import { FORWARDING_PHRASES, FREVO_MESSAGES } from "./messages.js";
 import { serializeAuthority } from "./proxy/backend-address.js";
 import { BackendBoard } from "./proxy/backend-board.js";
 import { BackendHealth } from "./proxy/backend-health.js";
+import { createConnectionPool } from "./proxy/connection-pool.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { InFlightRequests } from "./proxy/in-flight-requests.js";
 import { ROOT_PREFIX } from "./proxy/path-mapping.js";
@@ -103,7 +104,8 @@ function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
     announceProxy(proxy, logger);
     const health = watchBackends(proxy, logger);
     const inFlight = new InFlightRequests();
-    const proxyHandler = createRoutedProxy(routes, { health, inFlight, rewritePath, timeouts, logger, locale });
+    const connections = createConnectionPool(health);
+    const proxyHandler = createRoutedProxy(routes, { health, connections, inFlight, rewritePath, timeouts, logger, locale });
     // A latência por fora do limite de requisições: é a do caminho até o frevo, e um 429 também a percorre.
     const handle = applyChaos(proxy.limitRate(proxyHandler, { logger, locale }), proxy.chaos, chaosEnvironmentIn(locale));
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.PROXY);

@@ -22,10 +22,10 @@ describe("buildForwardedRequest", () => {
     expect(buildForwardedRequest(buildRequest({ version: "HTTP/1.0" }), HOPS).headers.get("host")).toBe("localhost:3000");
   });
 
-  it("pede ao backend que feche a conexão depois de responder", () => {
-    const request = buildRequest({ headers: { host: "localhost", connection: "keep-alive" } });
+  it("deixa a conexão com o backend aberta depois da resposta, seja qual for o Connection do cliente", () => {
+    const request = buildRequest({ headers: { host: "localhost", connection: "close" } });
 
-    expect(buildForwardedRequest(request, HOPS).headers.get("connection")).toBe("close");
+    expect(buildForwardedRequest(request, HOPS).headers.has("connection")).toBe(false);
   });
 
   it("refaz o pedido de WebSocket para a conexão com o backend", () => {
@@ -47,7 +47,7 @@ describe("buildForwardedRequest", () => {
     const request = buildRequest({ headers: { host: "localhost", connection: "Upgrade", upgrade: "h2c" } });
     const forwarded = buildForwardedRequest(request, HOPS);
 
-    expect([forwarded.headers.get("connection"), forwarded.headers.has("upgrade")]).toEqual(["close", false]);
+    expect([forwarded.headers.has("connection"), forwarded.headers.has("upgrade")]).toEqual([false, false]);
   });
 
   it("não repassa os campos de salto nem o Expect", () => {
@@ -55,7 +55,6 @@ describe("buildForwardedRequest", () => {
 
     expect([...buildForwardedRequest(buildRequest({ headers }), HOPS).headers.keys()].sort()).toEqual([
       "accept",
-      "connection",
       "host",
       "x-forwarded-for",
       "x-forwarded-host",
