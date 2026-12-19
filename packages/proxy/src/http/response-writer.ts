@@ -45,6 +45,13 @@ export function planHead(response: HttpResponse, options: WriteOptions): Planned
     return { framing, head: { keepAlive: canKeepConnection(options, framing), framingFields: framing.fields } };
 }
 
+// A conexão com o cliente fechou antes do fim do corpo: ele foi embora, ou parou de ler e foi desconectado.
+export class ClientClosedError extends LocalizedError {
+    constructor() {
+        super(HTTP_MESSAGES.closedBeforeBodyEnd);
+    }
+}
+
 // Um por conexão: guarda o socket, e cada resposta só precisa dizer o que escrever e como.
 export class ResponseWriter {
     constructor(private readonly socket: Writable) {}
@@ -89,7 +96,7 @@ export class ResponseWriter {
 
     // Com a conexão já fechada, o erro do corpo interrompido ("Premature close", do Node) não diz o que aconteceu.
     private explainFailure(error: unknown): never {
-        throw this.socket.destroyed ? closedBeforeBodyEnd() : error;
+        throw this.socket.destroyed ? new ClientClosedError() : error;
     }
 
     private async writeMessage(response: HttpResponse, options: WriteOptions): Promise<void> {
@@ -122,7 +129,7 @@ export class ResponseWriter {
             };
             const onClose = (): void => {
                 this.socket.off("drain", onDrain);
-                reject(closedBeforeBodyEnd());
+                reject(new ClientClosedError());
             };
             this.socket.once("drain", onDrain);
             this.socket.once("close", onClose);
@@ -133,8 +140,4 @@ export class ResponseWriter {
 // Um corpo delimitado pelo fechamento obriga a encerrar a conexão, mesmo que o cliente tenha pedido keep-alive.
 function canKeepConnection(options: WriteOptions, framing: BodyFraming): boolean {
     return options.keepAlive && !framing.closesConnection;
-}
-
-function closedBeforeBodyEnd(): LocalizedError {
-    return new LocalizedError(HTTP_MESSAGES.closedBeforeBodyEnd);
 }
