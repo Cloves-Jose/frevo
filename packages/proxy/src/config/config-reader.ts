@@ -1,8 +1,8 @@
 import { labelText, type LocalizedText } from "../shared/localized-text.js";
 import { combineNamedResults, combineResults, fail, succeed, type Result } from "../shared/result.js";
-import { isFields, readFields, readText, readTextList, type Fields } from "./content-shapes.js";
+import { isFields, readFields, readFlagText, readText, readTextList, type Fields } from "./content-shapes.js";
 import { CONFIG_MESSAGES } from "./messages.js";
-import { OPTION_NAMES, parseOptions, ROUTES, TARGETS, type OptionTexts, type ParsedOptions } from "./options.js";
+import { OPTION_NAMES, parseOptions, REUSE_CONNECTIONS, ROUTES, TARGETS, type OptionTexts, type ParsedOptions } from "./options.js";
 import { readRoutes } from "./route-options.js";
 
 type Profiles = ReadonlyMap<string, ParsedOptions>;
@@ -10,7 +10,12 @@ type Profiles = ReadonlyMap<string, ParsedOptions>;
 const PROFILES = "profiles";
 const NO_PROFILES: Fields = {};
 // Quase toda opção é um texto, como na linha de comando.
-const OPTION_READERS = { ...Object.fromEntries(OPTION_NAMES.map((name) => [name, readText])), [TARGETS]: readTextList, [ROUTES]: readRoutes };
+const OPTION_READERS = {
+    ...Object.fromEntries(OPTION_NAMES.map((name) => [name, readText])),
+    [TARGETS]: readTextList,
+    [ROUTES]: readRoutes,
+    [REUSE_CONNECTIONS]: readFlagText,
+};
 
 // O conteúdo do arquivo: as opções gerais e os perfis, por nome.
 export interface ConfigContent {

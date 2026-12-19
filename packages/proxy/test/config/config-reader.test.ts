@@ -9,6 +9,10 @@ describe("readConfig", () => {
     });
   });
 
+  it.each([false, "false"])("lê o reuseConnections desligado, escrito como %j", (reuseConnections) => {
+    expect(readConfig({ reuseConnections })).toMatchObject({ value: { general: { reuseConnections: false } } });
+  });
+
   it("lê as rotas com o prefixo sem a barra final, na ordem em que foram escritas", () => {
     const routes = { "/api/": { targets: [3000], balance: "least-connections" }, "/": { targets: ["web:80"] } };
 
@@ -29,6 +33,7 @@ describe("readConfig", () => {
     { scenario: "uma opção desconhecida, listando as que existem", content: { target: "3000" }, message: 'Opção desconhecida: "target". As opções são: targets' },
     { scenario: "um valor inválido, com o nome da opção", content: { timeout: "30" }, message: 'timeout: Duração inválida: "30"' },
     { scenario: "um valor de outro tipo", content: { port: true }, message: "port: precisa ser um texto ou um número" },
+    { scenario: "um reuseConnections que não é true nem false", content: { reuseConnections: 0 }, message: "reuseConnections: precisa ser true ou false" },
     { scenario: "targets fora de uma lista", content: { targets: "3000" }, message: "targets: precisa ser uma lista" },
     { scenario: "uma lista de backends vazia", content: { targets: [] }, message: "targets: Informe pelo menos um backend" },
     { scenario: "routes fora de um objeto", content: { routes: [] }, message: "routes: precisa ser um objeto, com uma rota em cada prefixo" },

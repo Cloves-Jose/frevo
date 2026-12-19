@@ -3,6 +3,7 @@ import { parseBalancingStrategy } from "../proxy/load-balancer.js";
 import { createPrefixStripper } from "../proxy/path-rewrite.js";
 import { parseRateLimiting } from "../proxy/rate-limiter.js";
 import { parseDuration } from "../shared/duration.js";
+import { parseFlag } from "../shared/flag.js";
 import { parseIpAddress } from "../shared/ip-address.js";
 import { parseLanguage } from "../shared/language.js";
 import { labelText, type LocalizedText } from "../shared/localized-text.js";
@@ -14,6 +15,8 @@ import { parseMaxBody } from "./max-body.js";
 import { CONFIG_MESSAGES } from "./messages.js";
 import { parseRoutes, parseTargets, type RouteOptionsList, type RoutesTexts } from "./route-options.js";
 
+export const REUSE_CONNECTIONS = "reuseConnections";
+
 // Como interpretar cada opção, venha ela da linha de comando ou do frevo.config.ts: a mesma leitura e os mesmos erros.
 // Os nomes são os do arquivo.
 const VALUE_PARSERS = {
@@ -22,6 +25,7 @@ const VALUE_PARSERS = {
     rateLimit: parseRateLimiting,
     timeout: parseDuration,
     connectTimeout: parseDuration,
+    [REUSE_CONNECTIONS]: parseFlag,
     maxBody: parseMaxBody,
     chaos: parseChaos,
     port: parsePort,

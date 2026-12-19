@@ -3,7 +3,7 @@ import { buildForwardedRequest, type Hops } from "../../src/proxy/forwarded-requ
 import { buildRequest } from "../support/http-request.js";
 
 // 192.0.2.0/24 é reservado para documentação e testes (RFC 5737): nunca é o endereço de alguém de verdade.
-const HOPS: Hops = { client: { remoteAddress: "192.0.2.10" }, backend: { host: "localhost", port: 3000 } };
+const HOPS: Hops = { client: { remoteAddress: "192.0.2.10" }, backend: { host: "localhost", port: 3000 }, reusesConnections: true };
 
 describe("buildForwardedRequest", () => {
   it("mantém método, alvo e corpo", () => {
@@ -26,6 +26,12 @@ describe("buildForwardedRequest", () => {
     const request = buildRequest({ headers: { host: "localhost", connection: "close" } });
 
     expect(buildForwardedRequest(request, HOPS).headers.has("connection")).toBe(false);
+  });
+
+  it("avisa o backend que a conexão não vai servir a outra requisição, sem o reaproveitamento", () => {
+    const request = buildRequest({ headers: { host: "localhost", connection: "keep-alive" } });
+
+    expect(buildForwardedRequest(request, { ...HOPS, reusesConnections: false }).headers.get("connection")).toBe("close");
   });
 
   it("refaz o pedido de WebSocket para a conexão com o backend", () => {

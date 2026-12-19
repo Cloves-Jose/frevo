@@ -23,6 +23,11 @@ export function readText(value: unknown): Result<string, LocalizedText> {
     return isScalar(value) ? succeed(String(value)) : fail(CONFIG_MESSAGES.notText);
 }
 
+// Como as outras opções, vira texto: também chega assim quando vem de uma variável de ambiente.
+export function readFlagText(value: unknown): Result<string, LocalizedText> {
+    return typeof value === "boolean" || typeof value === "string" ? succeed(String(value)) : fail(CONFIG_MESSAGES.notFlag);
+}
+
 export function readTextList(value: unknown): Result<string[], LocalizedText> {
     return isScalarList(value) ? succeed(value.map(String)) : fail(CONFIG_MESSAGES.notList);
 }

@@ -23,6 +23,11 @@ export interface FrevoOptions {
     timeout?: string;
     /** Quanto esperar a conexão com o backend abrir. Padrão: "5s". */
     connectTimeout?: string;
+    /**
+     * Se uma conexão com o backend serve a várias requisições. Padrão: true. Com false, cada requisição abre a sua, para um
+     * backend que se dê mal com conexões abertas, como um que atende uma por vez.
+     */
+    reuseConnections?: boolean;
     /** O maior corpo de requisição aceito, como "512kb" ou "10mb". Padrão: "1mb". */
     maxBody?: string;
     /** Problemas provocados de propósito: "unstable-backend" ou "latency=200ms,error=10%". */

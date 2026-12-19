@@ -7,10 +7,12 @@ import { requestsWebSocket, WEBSOCKET_PROTOCOL } from "../http/upgrade.js";
 import { serializeAuthority, type BackendAddress } from "./backend-address.js";
 import { describeForwarding, FORWARDING_FIELDS } from "./forwarding-fields.js";
 
-// Os dois saltos da requisição: de onde ela veio (a conexão do cliente) e para onde vai (o backend).
+// Os dois saltos da requisição: de onde ela veio (a conexão do cliente) e para onde vai (o backend), por uma conexão que
+// pode servir a outras depois, ou só a esta.
 export interface Hops {
     client: ConnectionInfo;
     backend: BackendAddress;
+    reusesConnections: boolean;
 }
 
 // A requisição do cliente reescrita para o próximo salto: os campos de ponta a ponta seguem, os da conexão
@@ -32,7 +34,7 @@ function selectForwardableFields(headers: ReadonlyMap<string, string>): Map<stri
 
 function describeNextHop(request: HttpRequest, hops: Hops): Map<string, string> {
     return new Map([
-        ...describeConnection(request),
+        ...describeConnection(request, hops),
         // O Host do cliente segue como veio, para que redirecionamentos e links gerados pelo backend apontem para o
         // proxy. Só um cliente HTTP/1.0 pode chegar sem ele, e o HTTP/1.1 do backend o exige (RFC 9112 §3.2).
         [HEADER.HOST, request.headers.get(HEADER.HOST) ?? serializeAuthority(hops.backend)],
@@ -40,15 +42,16 @@ function describeNextHop(request: HttpRequest, hops: Hops): Map<string, string> 
     ]);
 }
 
-// RFC 9112 §9.3: sem o Connection, uma conexão HTTP/1.1 continua aberta, e o pool a reaproveita. No pedido de WebSocket,
+// RFC 9112 §9.3: sem o Connection, uma conexão HTTP/1.1 continua aberta, e o pool a reaproveita; quem não vai
+// reaproveitá-la avisa com o close. No pedido de WebSocket,
 // os campos de upgrade são deste salto, e o proxy os refaz para que o backend aceite ou recuse a troca. Os pedidos de
 // upgrade para outros protocolos seguem como requisições comuns.
-function describeConnection(request: HttpRequest): [string, string][] {
+function describeConnection(request: HttpRequest, { reusesConnections }: Hops): [string, string][] {
     if (requestsWebSocket(request)) {
         return [
             [HEADER.CONNECTION, CONNECTION_OPTION.UPGRADE],
             [HEADER.UPGRADE, WEBSOCKET_PROTOCOL],
         ];
     }
-    return [];
+    return reusesConnections ? [] : [[HEADER.CONNECTION, CONNECTION_OPTION.CLOSE]];
 }
