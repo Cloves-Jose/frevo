@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-19
+
+A security fix: update from any earlier version.
+
 ### Security
 
 - A request or a response with a lone CR, a lone LF or a null character in its head is now refused, with `400` or `502`. frevo used to forward it, and a backend that reads a lone LF as the end of a line could see a header that frevo had not seen (request smuggling).
@@ -65,7 +69,8 @@ The first published version, on npm only.
 - **Graceful shutdown** on Ctrl+C and `SIGTERM`.
 - **Docker image** for amd64 and arm64.
 
-[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.1.0...main
+[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.1.1...main
+[1.1.1]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.1.0
 [1.0.1]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.0.1
 [1.0.0]: https://www.npmjs.com/package/frevo-proxy/v/1.0.0
