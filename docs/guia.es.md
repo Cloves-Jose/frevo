@@ -107,6 +107,7 @@ Proxy-Status: frevo; error=http_request_error                               ← 
 | `400`, `408`, `413`, `431`, `501`, `505` | la petición llegó mal formada, demasiado despacio, demasiado grande, o pide algo que frevo no admite |
 | `404` | ninguna ruta de `frevo.config.ts` atiende esa dirección |
 | `429` | el cliente superó el `--rate-limit` |
+| `500` | el sistema se quedó sin puertos o archivos para abrir otra conexión, en general en una prueba de carga |
 | `502` | el backend cortó la conexión o envió una respuesta no válida |
 | `503` | no hay ningún backend disponible |
 | `504` | el backend no respondió a tiempo |

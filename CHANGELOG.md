@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Security
+
+- A request or a response with a lone CR, a lone LF or a null character in its head is now refused, with `400` or `502`. frevo used to forward it, and a backend that reads a lone LF as the end of a line could see a header that frevo had not seen (request smuggling).
+
 ### Fixed
 
 - **Provisional responses (1xx) from the backend:** a `103 Early Hints` got a `502`. It now reaches the client, and frevo waits for the final response.
@@ -13,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- When the system runs out of ports or files to open another connection, usually in a load test, frevo answers `500` with `error=proxy_internal_error` and says so. It used to blame a healthy backend and take it out of rotation.
 - A client that leaves in the middle of a response, such as a closed tab with Server-Sent Events, is no longer a warning in the log: it shows up only with `--log-level debug`.
 
 ## [1.1.0] - 2026-12-18

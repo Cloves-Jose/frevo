@@ -115,7 +115,9 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **Caminho com codificação percentual fora do UTF-8** (`/caf%e9`) recebia 400 do frevo: decodificar passou do parser para o roteador (`decodePathSegments`, `RoutedRequest`), e o proxy repassa o alvo como chegou. Nas rotas da aplicação, o 400 continua, agora como a resposta de uma troca, e não como uma recusa da conexão.
     - **Cliente que vai embora no meio da resposta** (`ClientClosedError`) vai ao log no `debug`, e não como aviso; a falha do backend no meio do corpo continua sendo um aviso.
     - **Diferenças mantidas:** os trailers da resposta são descartados (a RFC permite); um método fora dos aceitos (`PROPFIND`) recebe 501; e uma resposta do backend com campo em várias linhas (*obs-fold*), `Content-Length` repetido, linhas só com LF ou cabeça acima de 16 KiB recebe 502.
-  - [ ] **Rodada 3, resistência:** memória e conexões por horas, entradas aleatórias no parser e backends que caem e voltam.
+  - [x] **Rodada 3, resistência:** 440 mil mensagens aleatórias no parser, inteiras e partidas, sem exceção; memória estável sob requisições comuns (66 mil em 4 min, com o heap entre 11,4 e 12 MB), clientes que abandonam, WebSockets e lixo na porta, sem sobrar conexão, túnel nem requisição em andamento; e backends que caem e voltam, em ordem e na marra, sem requisição presa. Dois defeitos:
+    - **CR, LF ou NUL soltos na cabeça** eram repassados (*request smuggling*, RFC 9110 §5.5): agora a mensagem é recusada em `message-head.ts`, nos dois sentidos. Outros caracteres de controle num valor continuam passando, o que a RFC permite.
+    - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (ver "Ideias futuras").
   - [ ] **Rodada 4, ambientes:** a imagem arm64 em execução e o pacote publicado no macOS e no Linux.
 
 ## Escopo da v1
@@ -157,7 +159,7 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 
 - Chinês simplificado no painel, nas mensagens e na documentação: só com uma pessoa fluente para revisar. A IBM Plex não tem os caracteres, que saem na fonte do sistema, e não há espaço entre as frases.
 - Imagem também no Docker Hub, além do GitHub Container Registry, que continuaria como o endereço principal: ajuda quem procura imagens por lá, mas exige guardar um token de acesso no GitHub (hoje nenhuma publicação tem segredo fixo), e o Docker Hub limita os downloads sem login. Reavaliar se alguém pedir ou se os downloads da imagem crescerem.
-- Pool de conexões com o backend: nos benchmarks, reaproveitá-las quase dobra a taxa do Nginx. Exige detectar a conexão que o backend fechou enquanto ociosa e decidir o que pode ser repetido.
+- Pool de conexões com o backend: nos benchmarks, reaproveitá-las quase dobra a taxa do Nginx, e sem ele um teste de carga longo esgota as portas do sistema. Exige detectar a conexão que o backend fechou enquanto ociosa e decidir o que pode ser repetido.
 - HTTPS local com `node:tls`, CA própria e domínios `.test`; cache de respostas e gzip.
 - No painel: o resumo de uma rota no último minuto no detalhe de uma troca (trocas, falhas por tipo e p95, com "Ver estas trocas no tráfego"), que pela decisão 7 exige métricas por rota no servidor e a definição de rota (método e caminho exato); e "Repetir requisição", que exige guardar o corpo (decisão 3) e é um caso da gravação e reprodução.
 - Laboratório de segurança: análise passiva, testes ativos só contra alvos declarados pelo usuário, aplicação vulnerável de exemplo, receptor de CSP, forward auth e fuzzing de protocolo.
@@ -377,7 +379,7 @@ src/
 │   ├── received-text.ts texto da cabeça lido em latin1 → UTF-8, para citá-lo legível nas mensagens de erro
 │   ├── request.ts       RequestReader: lê uma requisição conforme ela chega, sem recomeçar a cada pacote: cabeça e corpo → completa, incompleta ou inválida; e se o cliente espera um 100 para enviar o corpo
 │   ├── expectation.ts   se a cabeça pede um 100 (Continue) antes do corpo (Expect, RFC 9110 §10.1.1)
-│   ├── message-head.ts  moldura da cabeça comum a requisição e resposta: linha vazia, limite de 16 KiB e parser da primeira linha
+│   ├── message-head.ts  moldura da cabeça comum a requisição e resposta: linha vazia, limite de 16 KiB, recusa de CR, LF e NUL soltos e parser da primeira linha
 │   ├── fields.ts        sintaxe de campos comum a requisição e resposta: token, linhas de cabeçalho, campos combinados ou agrupados por linha
 │   ├── message-body.ts  leitores de corpo compartilhados: tamanho fixo, Content-Length e lista de Transfer-Encoding; decodificadores aos poucos (BodyDecoder) de tamanho fixo e até o fechamento
 │   ├── request-head.ts  cabeça da requisição: request line, alvo e regras do Host
@@ -436,7 +438,7 @@ src/
 │   ├── in-flight-requests.ts  InFlightRequests: os empréstimos em andamento de cada backend, contados juntos para todas as rotas, e a devolução contada uma vez só
 │   ├── backend-board.ts  BackendBoard: os backends no formato do evento, com o estado da saúde, as requisições em andamento e as rotas de cada um, e as transições
 │   ├── proxy-status.ts  Proxy-Status (RFC 9209): o erro de uma resposta gerada (GatewayError, com o tipo do @frevo/events), a serialização da resposta gerada ou repassada e a marca nas recusas da conexão (markRefusalsAsProxy)
-│   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209
+│   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209; e a falha do próprio frevo, sem portas ou arquivos do sistema (500), que não é atribuída ao backend (blamesBackend)
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
 │   ├── backend-connection.ts  a conexão TCP com um backend, para uma requisição ou uma sonda, com as consultas simultâneas ao mesmo nome juntadas numa só (shareLookups)
 │   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir; nos dois desfechos, quanto a conexão levou para abrir e a requisição para sair (AttemptTimings)
