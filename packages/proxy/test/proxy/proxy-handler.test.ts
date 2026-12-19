@@ -22,6 +22,7 @@ import {
   neverReply,
   replyInPieces,
   replyWith,
+  replyWithoutClosing,
   resetConnection,
   SECOND_EVENT,
   startFakeBackend,
@@ -359,7 +360,7 @@ describe("createProxyHandler e o balanceador", () => {
 
   it("com least-connections, desvia do backend que ainda não respondeu", async () => {
     backend = await startFakeBackend(neverReply);
-    secondBackend = await startFakeBackend(replyWith(CREATED));
+    secondBackend = await startFakeBackend(replyWithoutClosing(CREATED));
     const handle = proxyHandler(settingsAcross("least-connections", [backend.port, secondBackend.port]));
 
     const stuck = handle(GET_FROM_BROWSER, BROWSER);
@@ -462,8 +463,8 @@ describe("frevo como reverse proxy", () => {
   });
 
   it("distribui as requisições entre os backends em rodízio", async () => {
-    backend = await startFakeBackend(replyWith(CREATED));
-    secondBackend = await startFakeBackend(replyWith(CREATED));
+    backend = await startFakeBackend(replyWithoutClosing(CREATED));
+    secondBackend = await startFakeBackend(replyWithoutClosing(CREATED));
     const proxy = createHttpServer(proxyHandler(settingsAcross("round-robin", [backend.port, secondBackend.port])));
 
     await sendAllThrough(proxy, Array.from({ length: 3 }, () => rawRequest(["GET / HTTP/1.1", HOST])));
