@@ -1,0 +1,61 @@
+name: Publicados
+
+# O pacote e a imagem como as pessoas os baixam, na versão do package.json. À mão, depois de publicar; e no PR que muda
+# este arquivo, para ele se testar.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [.github/workflows/published.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: npm, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS e Linux em arm64 e em x64, e Windows.
+        os: [macos-latest, macos-15-intel, ubuntu-latest, ubuntu-24.04-arm, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - name: Instala do npm e testa
+        run: |
+          export FREVO_PACKAGE="frevo-proxy@$(node --print 'require("./packages/proxy/package.json").version')"
+          npm run test:package --workspace frevo-proxy
+
+  image:
+    name: Imagem, ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cada máquina baixa e roda a imagem da própria arquitetura, sem emulação.
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+      - run: npm ci
+      - name: Baixa do registro e testa
+        run: |
+          export FREVO_IMAGE="ghcr.io/cloves-jose/frevo:$(node --print 'require("./packages/proxy/package.json").version')"
+          npm run test:image --workspace frevo-proxy

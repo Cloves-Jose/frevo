@@ -7,19 +7,19 @@ import { PACKAGE_DIRECTORY } from "../scripts/package-paths.ts";
 const PACKAGE_NAME = "frevo-proxy";
 const TYPESCRIPT_COMPILER = path.resolve(PACKAGE_DIRECTORY, "../../node_modules/typescript/bin/tsc");
 const INSTALL_FLAGS = ["--no-audit", "--no-fund", "--no-package-lock"];
-const IS_WINDOWS = process.platform === "win32";
+// Um pacote já publicado, como frevo-proxy@1.1.1, no lugar do que acabou de ser compilado.
+const PUBLISHED_PACKAGE = process.env.FREVO_PACKAGE;
+export const IS_WINDOWS = process.platform === "win32";
 
-// O pacote como alguém o recebe: empacotado pelo npm e instalado numa pasta vazia, fora do repositório.
+// O pacote como alguém o recebe: do npm, ou empacotado agora, e instalado numa pasta vazia, fora do repositório.
 export class InstalledPackage {
   readonly directory = mkdtempSync(path.join(tmpdir(), "frevo-package-"));
-  readonly packagedFiles: readonly string[];
   readonly #processes: ChildProcess[] = [];
 
   constructor() {
-    const [packed] = JSON.parse(this.#npm(["pack", "--json", "--pack-destination", this.directory], PACKAGE_DIRECTORY)) as [PackResult];
-    this.packagedFiles = packed.files.map(({ path: name }) => name);
+    const source = PUBLISHED_PACKAGE ?? this.#pack();
     writeFileSync(path.join(this.directory, "package.json"), JSON.stringify({ name: "app", private: true, type: "module" }));
-    this.#npm(["install", ...INSTALL_FLAGS, path.join(this.directory, packed.filename)], this.directory);
+    this.#npm(["install", ...INSTALL_FLAGS, source], this.directory);
   }
 
   // Pelo comando que o npm criou a partir do "bin", como o npx faz.
@@ -37,6 +37,11 @@ export class InstalledPackage {
 
   listInstalledPackages(): string[] {
     return readdirSync(path.join(this.directory, "node_modules")).filter((name) => !name.startsWith("."));
+  }
+
+  listInstalledFiles(): string[] {
+    const names = readdirSync(this.#installedDirectory, { recursive: true, encoding: "utf8" });
+    return names.map((name) => name.replaceAll(path.sep, "/"));
   }
 
   readInstalledFile(name: string): string {
@@ -66,6 +71,11 @@ export class InstalledPackage {
     return path.join(this.directory, "node_modules", PACKAGE_NAME);
   }
 
+  #pack(): string {
+    const [packed] = JSON.parse(this.#npm(["pack", "--json", "--pack-destination", this.directory], PACKAGE_DIRECTORY)) as [PackResult];
+    return path.join(this.directory, packed.filename);
+  }
+
   #npm(args: readonly string[], cwd: string): string {
     return runCommand("npm", args, cwd);
   }
@@ -73,7 +83,6 @@ export class InstalledPackage {
 
 interface PackResult {
   filename: string;
-  files: { path: string }[];
 }
 
 // No Windows, o npm e os comandos que ele instala são arquivos .cmd, que o Node só roda por um shell.

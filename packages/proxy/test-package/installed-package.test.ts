@@ -3,7 +3,7 @@ import { once } from "node:events";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { InstalledPackage } from "./installed-package.ts";
+import { InstalledPackage, IS_WINDOWS } from "./installed-package.ts";
 
 const PACKAGE_VERSION = /^\d+\.\d+\.\d+/;
 const BACKEND_BODY = "resposta do backend";
@@ -21,7 +21,7 @@ afterAll(() => {
 
 describe("o que o pacote leva", () => {
   it("só o código compilado, o painel, os arquivos de exemplo e os documentos", () => {
-    const entries = new Set(installed.packagedFiles.map((name) => name.split("/")[0]));
+    const entries = new Set(installed.listInstalledFiles().map((name) => name.split("/")[0]));
     expect([...entries].sort()).toEqual(["LICENSE", "README.md", "dashboard-ui", "dist", "package.json", "public"]);
   });
 
@@ -30,7 +30,7 @@ describe("o que o pacote leva", () => {
   });
 
   it("não depende do nome do formato dos eventos, que não está no npm", () => {
-    const compiled = installed.packagedFiles.filter((name) => /^dist\/.+\.(js|d\.ts)$/.test(name));
+    const compiled = installed.listInstalledFiles().filter((name) => /^dist\/.+\.(js|d\.ts)$/.test(name));
     expect(compiled.filter((name) => installed.readInstalledFile(name).includes('"@frevo/events"'))).toEqual([]);
   });
 });
@@ -47,6 +47,7 @@ describe("o comando frevo", () => {
 
 describe("o frevo instalado", () => {
   let backend: http.Server;
+  let frevo: ChildProcess;
   let frevoPort: number;
   let dashboardPort: number;
 
@@ -55,7 +56,8 @@ describe("o frevo instalado", () => {
     const backendPort = await listen(backend);
     [frevoPort, dashboardPort] = await findFreePorts();
     const args = ["--target", `localhost:${backendPort}`, "--port", String(frevoPort), "--dashboard-port", String(dashboardPort), "--lang", "en"];
-    await waitUntilReady(installed.start(args));
+    frevo = installed.start(args);
+    await waitUntilReady(frevo);
   });
 
   afterAll(() => {
@@ -68,6 +70,13 @@ describe("o frevo instalado", () => {
 
   it("serve o painel", async () => {
     expect(await readText(dashboardPort, "/")).toContain('<div id="root">');
+  });
+
+  // No Windows, um processo não consegue enviar a outro um SIGTERM que ele possa tratar.
+  it.skipIf(IS_WINDOWS)("encerra em ordem com o SIGTERM", async () => {
+    frevo.kill("SIGTERM");
+
+    expect(await once(frevo, "exit")).toEqual([0, null]);
   });
 });
 
