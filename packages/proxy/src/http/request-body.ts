@@ -1,30 +1,24 @@
 import { fail, succeed, type Result } from "../shared/result.js";
-import { decodeChunkedBody } from "./chunked.js";
+import { createChunkedReader } from "./chunked.js";
 import { HEADER, HTTP_VERSION, TRANSFER_CODING } from "./constants.js";
-import { describeBodyTooLarge, MAX_BODY_BYTES } from "./limits.js";
+import { describeBodyTooLarge } from "./limits.js";
 import { createFixedLengthReader, parseContentLength, parseTransferCodings, type BodyReader } from "./message-body.js";
 import { HTTP_MESSAGES } from "./messages.js";
-import { failWith, invalid, type PartResult, type ProtocolError } from "./parse-result.js";
+import { failWith, type ProtocolError } from "./parse-result.js";
 import type { RequestHead } from "./request-head.js";
 import { STATUS_CODE } from "./status.js";
 
-// "received" começa logo depois da cabeça; bytes além do corpo pertencem à próxima requisição (pipelining)
-// e continuam no buffer.
-export function readBody(head: RequestHead, received: Buffer, maxBodyBytes = MAX_BODY_BYTES): PartResult<Buffer> {
-    const reader = chooseBodyReader(head, maxBodyBytes);
-    return reader.ok ? reader.value(received) : invalid(reader.error);
-}
-
 // RFC 9112 §6.3: a cabeça decide como o corpo é delimitado. A escolha acontece só aqui, e cada forma vira
-// um leitor com a mesma assinatura.
-function chooseBodyReader(head: RequestHead, maxBodyBytes: number): Result<BodyReader, ProtocolError> {
+// um leitor com a mesma assinatura. Os bytes além do corpo pertencem à próxima requisição (pipelining) e continuam no
+// buffer.
+export function chooseBodyReader(head: RequestHead, maxBodyBytes: number): Result<BodyReader, ProtocolError> {
     const transferEncoding = head.headers.get(HEADER.TRANSFER_ENCODING);
     if (transferEncoding === undefined) {
         return chooseFixedLengthReader(head.headers, maxBodyBytes);
     }
 
     const framing = checkChunkedFraming(head, transferEncoding);
-    return framing.ok ? succeed((received) => decodeChunkedBody(received, maxBodyBytes)) : framing;
+    return framing.ok ? succeed(createChunkedReader(maxBodyBytes)) : framing;
 }
 
 function checkChunkedFraming(head: RequestHead, transferEncoding: string): Result<void, ProtocolError> {

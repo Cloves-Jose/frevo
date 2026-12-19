@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
-import { parseRequest, type HttpRequest } from "../../src/http/request.js";
+import type { HttpRequest } from "../../src/http/request.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { TEST_LOCALE } from "../support/language.js";
-import { expectComplete, expectInvalid } from "../support/parse-result.js";
+import { expectComplete, expectInvalid, parseRequest } from "../support/parse-result.js";
 
 const BODY_WITH_ACCENT = "olá!";
 // "á" ocupa 2 bytes em UTF-8: são 4 caracteres, mas 5 bytes.

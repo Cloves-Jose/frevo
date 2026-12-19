@@ -1,7 +1,8 @@
 import net from "node:net";
 import { isComplete } from "../../src/http/parse-result.js";
-import { parseRequest, type HttpRequest, type ParseResult } from "../../src/http/request.js";
+import type { HttpRequest, ParseResult } from "../../src/http/request.js";
 import { rawResponse } from "./http-response.js";
+import { parseRequest } from "./parse-result.js";
 import { closeServer, listenOnFreePort } from "./tcp-server.js";
 
 // Um backend de eventos (SSE): a cabeça e o primeiro evento juntos, e o segundo depois de uma pausa.

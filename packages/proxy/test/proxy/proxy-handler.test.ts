@@ -1,7 +1,6 @@
 import net from "node:net";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { decodeChunkedBody } from "../../src/http/chunked.js";
 import type { ConnectionInfo } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import { discardBody, type HttpResponse } from "../../src/http/response.js";
@@ -13,7 +12,7 @@ import { createLoadBalancer } from "../../src/proxy/load-balancer.js";
 import { KEEP_PATH } from "../../src/proxy/path-rewrite.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { createHttpServer } from "../../src/server.js";
-import { serializeChunkedBody } from "../support/chunked.js";
+import { decodeChunkedBody, serializeChunkedBody } from "../support/chunked.js";
 import {
   EVENT_STREAM_HEAD,
   findUnusedPort,

@@ -1,9 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { ChunkedDecoder } from "../../src/http/chunked.js";
 import { CRLF } from "../../src/http/constants.js";
 import { MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { PARSE_STATUS } from "../../src/http/parse-result.js";
 import { RequestStream } from "../../src/http/request-stream.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { serializeChunkedBody } from "../support/chunked.js";
 import { HOST, rawRequest } from "../support/http-request.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 
@@ -61,6 +63,52 @@ describe("RequestStream", () => {
     stream.append(raw.subarray(insideAccentedCharacter));
 
     expect(expectComplete(stream.next()).request.body.toString()).toBe("olá!");
+  });
+
+  describe("com um corpo chunked que chega em vários pedaços", () => {
+    const CHUNKED_HEAD = ["POST / HTTP/1.1", HOST, "Transfer-Encoding: chunked"];
+    const UPLOAD = rawRequest(CHUNKED_HEAD, serializeChunkedBody(["fre", "vo"]));
+
+    function appendInBytes(stream: RequestStream, raw: Buffer): void {
+      for (const byte of raw) {
+        expect(stream.next().kind).toBe(PARSE_STATUS.INCOMPLETE);
+        stream.append(Buffer.from([byte]));
+      }
+    }
+
+    it("monta o corpo recebido um byte de cada vez", () => {
+      const stream = new RequestStream();
+      appendInBytes(stream, UPLOAD);
+
+      expect(expectComplete(stream.next()).request.body.toString()).toBe("frevo");
+    });
+
+    it("decodifica cada byte uma vez só, e não o corpo desde o começo a cada pedaço", () => {
+      const decode = vi.spyOn(ChunkedDecoder.prototype, "decode");
+      appendInBytes(new RequestStream(), UPLOAD);
+      const decodedBytes = decode.mock.calls.reduce((total, [received]) => total + received.length, 0);
+      decode.mockRestore();
+
+      expect(decodedBytes).toBeLessThanOrEqual(serializeChunkedBody(["fre", "vo"]).length);
+    });
+
+    it("começa a próxima requisição do zero, inclusive outro corpo chunked", () => {
+      const stream = new RequestStream();
+      appendInBytes(stream, UPLOAD);
+      stream.append(rawRequest(CHUNKED_HEAD, serializeChunkedBody(["passo"])));
+      stream.next();
+
+      expect(expectComplete(stream.next()).request.body.toString()).toBe("passo");
+    });
+
+    it("entrega numa recusa todos os bytes recebidos, inclusive os já decodificados", () => {
+      const stream = new RequestStream();
+      const broken = rawRequest(CHUNKED_HEAD, "3\r\nfreXX");
+      appendInBytes(stream, broken);
+
+      expect(stream.next().kind).toBe(PARSE_STATUS.INVALID);
+      expect(stream.takePendingBytes()).toEqual(broken);
+    });
   });
 
   it("rejeita com 431 a cabeça que ultrapassa o limite ao longo de vários pedaços", () => {

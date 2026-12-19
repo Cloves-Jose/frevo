@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CRLF, HEAD_TERMINATOR } from "../../src/http/constants.js";
 import { serializeRequest, type OutgoingRequest } from "../../src/http/outgoing-request.js";
-import { parseRequest } from "../../src/http/request.js";
-import { expectComplete } from "../support/parse-result.js";
+import { expectComplete, parseRequest } from "../support/parse-result.js";
 
 const GET_ROOT: OutgoingRequest = { method: "GET", target: "/", headers: new Map([["host", "localhost"]]), body: Buffer.alloc(0) };
 

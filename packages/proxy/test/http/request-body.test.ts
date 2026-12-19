@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { MAX_BODY_BYTES } from "../../src/http/limits.js";
-import { PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
-import { readBody } from "../../src/http/request-body.js";
+import { invalid, PARSE_STATUS, type PartResult, type ProtocolError } from "../../src/http/parse-result.js";
+import { chooseBodyReader } from "../../src/http/request-body.js";
+import type { RequestHead } from "../../src/http/request-head.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { serializeChunkedBody } from "../support/chunked.js";
 import { buildRequest } from "../support/http-request.js";
@@ -13,7 +14,7 @@ const ONE_BYTE = 1;
 
 type Headers = Record<string, string>;
 
-describe("readBody", () => {
+describe("chooseBodyReader", () => {
   describe("com Content-Length", () => {
     it("aguarda o corpo com exatamente o tamanho máximo", () => {
       const head = buildRequest({ headers: { "content-length": String(MAX_BODY_BYTES) } });
@@ -59,6 +60,11 @@ describe("readBody", () => {
     });
   });
 });
+
+function readBody(head: RequestHead, received: Buffer): PartResult<Buffer> {
+  const reader = chooseBodyReader(head, MAX_BODY_BYTES);
+  return reader.ok ? reader.value(received) : invalid(reader.error);
+}
 
 function readValid(headers: Headers): string {
   return expectComplete(readBody(buildRequest({ headers }), CHUNKED_BODY)).value.toString();
