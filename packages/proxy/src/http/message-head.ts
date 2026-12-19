@@ -7,6 +7,12 @@ import { STATUS_CODE } from "./status.js";
 
 const HEAD_TERMINATOR_BYTES = Buffer.from(HEAD_TERMINATOR);
 
+// RFC 9110 §5.5: um CR ou um LF fora do par CRLF, ou um NUL. Outro servidor pode ler ali um fim de linha, e então um
+// cabeçalho que o frevo não viu (request smuggling e response splitting).
+const STRAY_LINE_BREAK_PATTERN = /\r(?!\n)|(?<!\r)\n|\0/;
+
+const STRAY_LINE_BREAK: ProtocolError = { status: STATUS_CODE.BAD_REQUEST, message: HTTP_MESSAGES.strayLineBreak };
+
 const HEAD_TOO_LARGE: ProtocolError = {
     status: STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE,
     message: HTTP_MESSAGES.headTooLarge(MAX_HEAD_BYTES),
@@ -28,7 +34,12 @@ export function readMessageHead<Head>(buffer: Buffer, parseHead: HeadParser<Head
         return invalid(HEAD_TOO_LARGE);
     }
 
-    const head = parseHead(buffer.subarray(0, headEnd).toString(HEAD_ENCODING));
+    const headText = buffer.subarray(0, headEnd).toString(HEAD_ENCODING);
+    if (STRAY_LINE_BREAK_PATTERN.test(headText)) {
+        return invalid(STRAY_LINE_BREAK);
+    }
+
+    const head = parseHead(headText);
     return head.ok ? completePart(head.value, headSize) : invalid(head.error);
 }
 
