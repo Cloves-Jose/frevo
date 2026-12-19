@@ -52,6 +52,8 @@ const REQUEST_TIMEOUT: ProtocolError = {
     message: HTTP_MESSAGES.requestTimeout,
 };
 
+const CONTINUE: InterimResponse = { status: STATUS_CODE.CONTINUE };
+
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 export class HttpConnection {
@@ -214,6 +216,15 @@ export class HttpConnection {
             return this.rejectAndClose(result.error);
         }
         this.startRequestTimerIfWaiting();
+        this.askForBodyIfWaited();
+    }
+
+    // Aqui, as requisições anteriores já foram respondidas, e a cabeça desta já foi aceita: um corpo grande demais, por
+    // exemplo, foi recusado sem ser pedido.
+    private askForBodyIfWaited(): void {
+        if (this.requestStream.isWaitedForContinue()) {
+            this.sendInterim(CONTINUE);
+        }
     }
 
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida

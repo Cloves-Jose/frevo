@@ -45,6 +45,11 @@ export class RequestStream {
         return pending;
     }
 
+    // O cliente enviou a cabeça e só envia o corpo depois de um 100 (Continue).
+    isWaitedForContinue(): boolean {
+        return this.reader.isWaitedForContinue();
+    }
+
     hasPendingBytes(): boolean {
         return this.pending.length > 0;
     }

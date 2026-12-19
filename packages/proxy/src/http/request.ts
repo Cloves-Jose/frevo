@@ -1,3 +1,4 @@
+import { expectsContinue } from "./expectation.js";
 import { invalid, isComplete, PARSE_STATUS, type CompletePart, type IncompleteResult, type InvalidResult } from "./parse-result.js";
 import type { BodyReader } from "./message-body.js";
 import { chooseBodyReader } from "./request-body.js";
@@ -25,11 +26,18 @@ interface BodyInProgress {
 // anterior parou.
 export class RequestReader {
     private body: BodyInProgress | undefined;
+    private receivedBytes = 0;
 
     constructor(private readonly maxBodyBytes: number) {}
 
     read(received: Buffer): ParseResult {
+        this.receivedBytes = received.length;
         return this.body === undefined ? this.readFromHead(received) : readWithBody(this.body, received);
+    }
+
+    // RFC 9110 §10.1.1: com algum byte do corpo já recebido, o cliente não está esperando o 100.
+    isWaitedForContinue(): boolean {
+        return this.body !== undefined && this.receivedBytes === this.body.head.size && expectsContinue(this.body.head.value);
     }
 
     private readFromHead(received: Buffer): ParseResult {
