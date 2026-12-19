@@ -76,22 +76,19 @@ describe("parseRequest", () => {
       expect(parseValid(GREET_REQUEST).target).toBe("/greet/Jos%C3%A9?lang=en");
     });
 
-    it("entrega os segmentos do caminho decodificados", () => {
-      expect(parseValid(GREET_REQUEST).pathSegments).toEqual(["greet", "José"]);
+    it("entrega o caminho sem a query, como chegou", () => {
+      expect(parseValid(GREET_REQUEST).path).toBe("/greet/Jos%C3%A9");
     });
 
     it("entrega a query separada do caminho", () => {
       expect(parseValid(GREET_REQUEST).query.get("lang")).toBe("en");
     });
 
-    it.each([
-      { scenario: "alvo fora da forma de origem", target: "http://exemplo.com/", message: "forma de origem" },
-      { scenario: "codificação percentual inválida", target: "/%zz", message: "Codificação percentual inválida" },
-    ])("responde 400 para $scenario", ({ target, message }) => {
-      const error = parseInvalid(rawRequest([`GET ${target} HTTP/1.1`, HOST]));
+    it("responde 400 para um alvo fora da forma de origem", () => {
+      const error = parseInvalid(rawRequest(["GET http://exemplo.com/ HTTP/1.1", HOST]));
 
       expect(error.status).toBe(STATUS_CODE.BAD_REQUEST);
-      expect(error.message[TEST_LOCALE]).toContain(message);
+      expect(error.message[TEST_LOCALE]).toContain("forma de origem");
     });
   });
 

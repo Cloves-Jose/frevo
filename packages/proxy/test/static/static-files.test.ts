@@ -7,7 +7,7 @@ import type { RouteHandler } from "../../src/http/routing.js";
 import { STATUS_CODE } from "../../src/http/status.js";
 import { findFileInside, serveStaticFiles } from "../../src/static/static-files.js";
 import { ALL_BYTE_VALUES } from "../support/bytes.js";
-import { buildRequest } from "../support/http-request.js";
+import { buildRequest, expectDecoded } from "../support/http-request.js";
 import { TEST_LOCALE } from "../support/language.js";
 import { expectStreamedBody, readStreamedBody } from "../support/response-body.js";
 
@@ -128,5 +128,6 @@ async function createFixtureTree(publicDirectory: string): Promise<void> {
 }
 
 async function fetchFile(target: string): Promise<HttpResponse> {
-  return serve(buildRequest({ target }), NO_PARAMS);
+  const request = buildRequest({ target });
+  return serve({ ...request, pathSegments: expectDecoded(request.path) }, NO_PARAMS);
 }

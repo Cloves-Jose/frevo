@@ -1,29 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { parseTarget, splitPathSegments, type RequestTarget } from "../../src/http/target.js";
+import { decodePathSegments, parseTarget, splitPathSegments, type RequestTarget } from "../../src/http/target.js";
 import { TEST_LOCALE } from "../support/language.js";
 
 describe("parseTarget", () => {
   describe("com alvo na forma de origem", () => {
     it.each([
-      { target: "/", segments: [""] },
-      { target: "/health", segments: ["health"] },
-      { target: "/health/", segments: ["health", ""] },
-      { target: "/greet/Ana", segments: ["greet", "Ana"] },
-    ])("divide $target em $segments", ({ target, segments }) => {
-      expect(parseValid(target).pathSegments).toEqual(segments);
+      { target: "/", path: "/" },
+      { target: "/greet/Ana?lang=en", path: "/greet/Ana" },
+    ])("separa o caminho de $target", ({ target, path }) => {
+      expect(parseValid(target).path).toBe(path);
     });
 
-    it("decodifica a codificação percentual de cada segmento", () => {
-      // "é" ocupa 2 bytes em UTF-8 (C3 A9), e cada byte vira um %XX.
-      expect(parseValid("/greet/Jos%C3%A9").pathSegments).toEqual(["greet", "José"]);
-    });
-
-    it("mantém %2F dentro do segmento em vez de criar um nível novo no caminho", () => {
-      expect(parseValid("/files/a%2Fb/c").pathSegments).toEqual(["files", "a/b", "c"]);
-    });
-
-    it("mantém + como + no caminho", () => {
-      expect(parseValid("/a+b").pathSegments).toEqual(["a+b"]);
+    it("guarda o caminho como chegou, sem decodificar", () => {
+      expect(parseValid("/caf%e9/%zz?x=1").path).toBe("/caf%e9/%zz");
     });
   });
 
@@ -31,7 +20,7 @@ describe("parseTarget", () => {
     it("separa a query do caminho", () => {
       const target = parseValid("/greet/Ana?lang=en&x=1");
 
-      expect(target.pathSegments).toEqual(["greet", "Ana"]);
+      expect(target.path).toBe("/greet/Ana");
       expect([...target.query]).toEqual([
         ["lang", "en"],
         ["x", "1"],
@@ -45,7 +34,7 @@ describe("parseTarget", () => {
     it("corta só no primeiro ?, pois ? é permitido dentro da query", () => {
       const target = parseValid("/a?b?c");
 
-      expect(target.pathSegments).toEqual(["a"]);
+      expect(target.path).toBe("/a");
       expect(target.query.has("b?c")).toBe(true);
     });
 
@@ -62,14 +51,38 @@ describe("parseTarget", () => {
     ])("recusa a $scenario", ({ target }) => {
       expect(parseInvalid(target)).toContain("forma de origem");
     });
+  });
+});
 
-    it.each([
-      { scenario: "dígitos que não são hexadecimais", target: "/%zz" },
-      { scenario: "% sem os dois dígitos", target: "/abc%" },
-      { scenario: "bytes que não formam UTF-8 válido", target: "/%E0%A4" },
-    ])("recusa codificação percentual com $scenario", ({ target }) => {
-      expect(parseInvalid(target)).toContain("Codificação percentual inválida");
-    });
+describe("decodePathSegments", () => {
+  it.each([
+    { path: "/", segments: [""] },
+    { path: "/health", segments: ["health"] },
+    { path: "/health/", segments: ["health", ""] },
+    { path: "/greet/Ana", segments: ["greet", "Ana"] },
+  ])("divide $path em $segments", ({ path, segments }) => {
+    expect(decodeValid(path)).toEqual(segments);
+  });
+
+  it("decodifica a codificação percentual de cada segmento", () => {
+    // "é" ocupa 2 bytes em UTF-8 (C3 A9), e cada byte vira um %XX.
+    expect(decodeValid("/greet/Jos%C3%A9")).toEqual(["greet", "José"]);
+  });
+
+  it("mantém %2F dentro do segmento em vez de criar um nível novo no caminho", () => {
+    expect(decodeValid("/files/a%2Fb/c")).toEqual(["files", "a/b", "c"]);
+  });
+
+  it("mantém + como + no caminho", () => {
+    expect(decodeValid("/a+b")).toEqual(["a+b"]);
+  });
+
+  it.each([
+    { scenario: "dígitos que não são hexadecimais", target: "/%zz" },
+    { scenario: "% sem os dois dígitos", target: "/abc%" },
+    { scenario: "bytes que não formam UTF-8 válido", target: "/%E0%A4" },
+  ])("recusa codificação percentual com $scenario", ({ target }) => {
+    expect(decodeInvalid(target)).toContain("Codificação percentual inválida");
   });
 });
 
@@ -93,4 +106,14 @@ function parseInvalid(target: string): string {
     throw new Error(`Esperava alvo inválido, mas ${target} foi aceito`);
   }
   return result.error[TEST_LOCALE];
+}
+
+function decodeValid(path: string): string[] {
+  const result = decodePathSegments(path);
+  return result.ok ? result.value : [];
+}
+
+function decodeInvalid(path: string): string {
+  const result = decodePathSegments(path);
+  return result.ok ? "" : result.error[TEST_LOCALE];
 }
