@@ -1,5 +1,6 @@
 import type { Locale } from "@frevo/events";
 import type net from "node:net";
+import { HTTP_VERSION } from "./http/constants.js";
 import type { ConnectionInfo, RequestHandler } from "./http/handler.js";
 import { HTTP_MESSAGES } from "./http/messages.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "./http/parse-result.js";
@@ -7,7 +8,7 @@ import type { HttpRequest, ParseResult } from "./http/request.js";
 import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
-import { buildInternalErrorResponse, discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type ProtocolSwitch } from "./http/response.js";
+import { buildInternalErrorResponse, discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type InterimResponse, type ProtocolSwitch } from "./http/response.js";
 import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { FREVO_MESSAGES } from "./messages.js";
@@ -51,6 +52,8 @@ const REQUEST_TIMEOUT: ProtocolError = {
     message: HTTP_MESSAGES.requestTimeout,
 };
 
+const CONTINUE: InterimResponse = { status: STATUS_CODE.CONTINUE };
+
 type UnansweredResult = Exclude<ParseResult, { kind: typeof PARSE_STATUS.COMPLETE }>;
 
 export class HttpConnection {
@@ -65,6 +68,7 @@ export class HttpConnection {
     private handedOver = false;
     // Guardado para que possa ser retirado quando a conexão for entregue a outro protocolo.
     private readonly receiveChunk = (chunk: Buffer): void => this.receive(chunk);
+    private readonly sendInterim = (response: InterimResponse): void => this.responseWriter.writeInterimResponse(response);
 
     constructor(
         private readonly socket: net.Socket,
@@ -129,7 +133,7 @@ export class HttpConnection {
     }
 
     private async respondAndContinue(request: HttpRequest): Promise<void> {
-        const connection = this.describeArrival();
+        const connection = this.describeArrival(request);
         this.deadline.stop();
         await this.respond(request, connection);
         await this.continueAfterResponse();
@@ -147,8 +151,9 @@ export class HttpConnection {
     }
 
     // Lida antes de parar o prazo, que sabe quanto a requisição esperou pelo resto.
-    private describeArrival(): ConnectionInfo {
-        return { ...this.connectionInfo, receiveMs: this.deadline.waitedMs() };
+    private describeArrival(request: HttpRequest): ConnectionInfo {
+        const sendInterim = request.version === HTTP_VERSION.V1_0 ? undefined : this.sendInterim;
+        return { ...this.connectionInfo, receiveMs: this.deadline.waitedMs(), ...optionalField("sendInterim", sendInterim) };
     }
 
     // A linha de cada requisição sai do registro do tráfego, que já conhece o X-Request-Id: aqui, ele ainda não existe.
@@ -211,6 +216,15 @@ export class HttpConnection {
             return this.rejectAndClose(result.error);
         }
         this.startRequestTimerIfWaiting();
+        this.askForBodyIfWaited();
+    }
+
+    // Aqui, as requisições anteriores já foram respondidas, e a cabeça desta já foi aceita: um corpo grande demais, por
+    // exemplo, foi recusado sem ser pedido.
+    private askForBodyIfWaited(): void {
+        if (this.requestStream.isWaitedForContinue()) {
+            this.sendInterim(CONTINUE);
+        }
     }
 
     // Depois de uma rejeição não há fronteira confiável para a próxima requisição (a cabeça é inválida

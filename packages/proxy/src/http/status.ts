@@ -1,4 +1,5 @@
 export const STATUS_CODE = {
+    CONTINUE: 100,
     SWITCHING_PROTOCOLS: 101,
     OK: 200,
     NO_CONTENT: 204,
@@ -26,6 +27,7 @@ const UNKNOWN_REASON_PHRASE = "";
 const BODILESS_STATUSES: ReadonlySet<number> = new Set([STATUS_CODE.NO_CONTENT, STATUS_CODE.NOT_MODIFIED]);
 
 export const REASON_PHRASES: Record<StatusCode, string> = {
+    [STATUS_CODE.CONTINUE]: "Continue",
     [STATUS_CODE.SWITCHING_PROTOCOLS]: "Switching Protocols",
     [STATUS_CODE.OK]: "OK",
     [STATUS_CODE.NO_CONTENT]: "No Content",

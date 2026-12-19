@@ -1,6 +1,6 @@
 import { MAX_BODY_BYTES } from "./limits.js";
 import { isComplete } from "./parse-result.js";
-import { parseRequest, type ParseResult } from "./request.js";
+import { RequestReader, type ParseResult } from "./request.js";
 
 const EMPTY_BUFFER = Buffer.alloc(0);
 const GROWTH_FACTOR = 2;
@@ -10,7 +10,12 @@ export class RequestStream {
     // O espaço livre logo depois dos bytes pendentes, no mesmo bloco de memória.
     private spare: Buffer = EMPTY_BUFFER;
 
-    constructor(private readonly maxBodyBytes = MAX_BODY_BYTES) {}
+    // A requisição em andamento: guarda o que já leu dela, para não recomeçar a cada pacote.
+    private reader: RequestReader;
+
+    constructor(private readonly maxBodyBytes = MAX_BODY_BYTES) {
+        this.reader = new RequestReader(maxBodyBytes);
+    }
 
     append(chunk: Buffer): void {
         if (chunk.length > this.spare.length) {
@@ -22,7 +27,7 @@ export class RequestStream {
     }
 
     next(): ParseResult {
-        const result = parseRequest(this.pending, this.maxBodyBytes);
+        const result = this.reader.read(this.pending);
         if (isComplete(result)) {
             this.consume(result.consumedBytes);
         }
@@ -35,8 +40,14 @@ export class RequestStream {
     // requisição recusada.
     takePendingBytes(): Buffer {
         const pending = this.pending;
+        this.reader = new RequestReader(this.maxBodyBytes);
         this.release();
         return pending;
+    }
+
+    // O cliente enviou a cabeça e só envia o corpo depois de um 100 (Continue).
+    isWaitedForContinue(): boolean {
+        return this.reader.isWaitedForContinue();
     }
 
     hasPendingBytes(): boolean {
@@ -54,6 +65,7 @@ export class RequestStream {
 
     private consume(size: number): void {
         this.pending = this.pending.subarray(size);
+        this.reader = new RequestReader(this.maxBodyBytes);
         if (!this.hasPendingBytes()) {
             this.release();
         }

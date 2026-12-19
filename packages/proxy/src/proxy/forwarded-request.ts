@@ -22,7 +22,7 @@ export function buildForwardedRequest(request: HttpRequest, hops: Hops): Outgoin
 
 function selectForwardableFields(headers: ReadonlyMap<string, string>): Map<string, string> {
     const fields = selectEndToEndFields(headers);
-    // O frevo já leu o corpo inteiro: repassar "Expect: 100-continue" faria o backend mandar um 100 que ninguém espera.
+    // O frevo já leu o corpo inteiro: quem responde ao "Expect: 100-continue" é a conexão com o cliente.
     fields.delete(HEADER.EXPECT);
     // O proxy descreve o salto que ele mesmo viu: um X-Forwarded-Host ou -Proto enviado pelo cliente não chega ao backend.
     FORWARDING_FIELDS.forEach((name) => fields.delete(name));

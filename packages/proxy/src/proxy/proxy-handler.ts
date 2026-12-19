@@ -2,7 +2,7 @@ import { PROXY_ERROR, type Attempt, type Locale } from "@frevo/events";
 import type { Readable } from "node:stream";
 import { HEADER, LF } from "../http/constants.js";
 import { groupFields, type FieldValue } from "../http/fields.js";
-import { scopeLoggerTo, type ExplanationOutput, type RequestHandler } from "../http/handler.js";
+import { scopeLoggerTo, type ConnectionInfo, type ExplanationOutput, type RequestHandler } from "../http/handler.js";
 import { selectEndToEndFields } from "../http/hop-by-hop.js";
 import { findDeclaredLength, type ResponseHead } from "../http/incoming-response.js";
 import { serializeRequest, type OutgoingRequest } from "../http/outgoing-request.js";
@@ -53,6 +53,12 @@ export interface ProxySettings {
 
 // A requisição de saída depende do backend escolhido (o Host, para um cliente HTTP/1.0 que não o enviou).
 type PrepareRequest = (backend: BackendAddress) => OutgoingRequest;
+// O que muda de uma requisição para outra: como prepará-la para um backend e como enviar a quem a fez uma resposta
+// provisória (1xx).
+interface ForwardedExchange {
+    prepare: PrepareRequest;
+    relayInterim: (head: ResponseHead) => void;
+}
 type ForwardResult = Result<BackendResponse, GatewayError>;
 
 // A resposta e o backend que a deu: com vários backends, o Proxy-Status diz qual deles respondeu.
@@ -70,9 +76,19 @@ const NO_FAILED_ATTEMPT: GeneratedStatus = { error: PROXY_ERROR.DESTINATION_UNAV
 export function createProxyHandler(settings: ProxySettings): RequestHandler {
     return async (request, client) => {
         const prepare: PrepareRequest = (backend) => settings.rewritePath(buildForwardedRequest(request, { client, backend }));
-        const forwarding = new Forwarding(settings, prepare);
+        const forwarding = new Forwarding(settings, { prepare, relayInterim: createInterimRelay(client) });
         const result = await forwarding.toAvailableBackend(NO_FAILED_ATTEMPT);
         return { ...respondFromBackend(result, { logger: scopeLoggerTo(request, settings.logger), locale: settings.locale }), report: forwarding.describe(result) };
+    };
+}
+
+// RFC 9110 §15.2: o proxy repassa as respostas provisórias, como o 103 Early Hints. O 100 fica: ele responde a um Expect,
+// que é atendido pela conexão com o cliente e não chega ao backend.
+function createInterimRelay(client: ConnectionInfo): (head: ResponseHead) => void {
+    return (head) => {
+        if (head.status !== STATUS_CODE.CONTINUE) {
+            client.sendInterim?.({ status: head.status, reason: head.reason, headers: selectEndToEndFields(groupFields(head.fields)) });
+        }
     };
 }
 
@@ -85,7 +101,7 @@ class Forwarding {
 
     constructor(
         private readonly settings: ProxySettings,
-        private readonly prepare: PrepareRequest,
+        private readonly exchange: ForwardedExchange,
     ) {}
 
     async toAvailableBackend(lastFailure: GeneratedStatus): Promise<ForwardResult> {
@@ -110,8 +126,9 @@ class Forwarding {
     }
 
     private exchangeWith(backend: BackendAddress): Promise<ExchangeResult> {
-        this.lastSent = this.prepare(backend);
-        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts }, prepareBackendRequest(this.lastSent));
+        this.lastSent = this.exchange.prepare(backend);
+        const { relayInterim } = this.exchange;
+        return exchangeWithBackend({ backend, timeouts: this.settings.timeouts, relayInterim }, prepareBackendRequest(this.lastSent));
     }
 
     private retryWithout(failure: ExchangeFailure): Promise<ForwardResult> {

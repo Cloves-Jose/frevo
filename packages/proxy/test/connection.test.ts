@@ -59,6 +59,80 @@ describe("HttpConnection", () => {
     expect(responses.map(bodyOf)).toEqual([LOCALHOST]);
   });
 
+  // RFC 9110 §10.1.1: o cliente manda só a cabeça e espera o 100 para enviar o corpo.
+  describe("com Expect: 100-continue", () => {
+    const CONTINUE = "HTTP/1.1 100 Continue" + HEAD_TERMINATOR;
+    const PAUSE_BEFORE_BODY_MS = 30;
+
+    function headOf(lines: string[], version = "HTTP/1.1"): string {
+      return [`POST /upload ${version}`, "Host: localhost", "Connection: close", ...lines].join(CRLF) + HEAD_TERMINATOR;
+    }
+
+    function answersTo(pieces: string[]): Promise<string> {
+      handle.mockImplementation(async (request) => ok(request.body.toString()));
+      return receiveUntilClosed({ port, pieces, pauseMs: PAUSE_BEFORE_BODY_MS });
+    }
+
+    it("pede o corpo com 100 Continue antes de responder", async () => {
+      const received = await answersTo([headOf(["Expect: 100-continue", "Content-Length: 5"]), "frevo"]);
+
+      expect(received.startsWith(CONTINUE + "HTTP/1.1 200 OK")).toBe(true);
+    });
+
+    it("pede o corpo uma vez só, mesmo que ele chegue em vários pedaços", async () => {
+      const received = await answersTo([headOf(["Expect: 100-Continue", "Transfer-Encoding: chunked"]), "3\r\nfre", "\r\n2\r\nvo\r\n", "0\r\n\r\n"]);
+
+      expect(received.split(CONTINUE)).toHaveLength(2);
+      expect(received.endsWith("frevo")).toBe(true);
+    });
+
+    it.each([
+      { scenario: "quando o corpo já começou a chegar", pieces: [headOf(["Expect: 100-continue", "Content-Length: 5"]) + "fre", "vo"] },
+      { scenario: "sem o Expect", pieces: [headOf(["Content-Length: 5"]), "frevo"] },
+      { scenario: "a um cliente HTTP/1.0, que não conhece o 100", pieces: [headOf(["Expect: 100-continue", "Content-Length: 5"], "HTTP/1.0"), "frevo"] },
+    ])("não envia o 100 $scenario", async ({ pieces }) => {
+      expect((await answersTo(pieces)).startsWith("HTTP/1.1 200 OK")).toBe(true);
+    });
+
+    it("recusa com 413 o corpo grande demais, sem pedi-lo", async () => {
+      const received = await answersTo([headOf(["Expect: 100-continue", "Content-Length: 99999999"])]);
+
+      expect(received.startsWith("HTTP/1.1 413")).toBe(true);
+    });
+
+    it("pede o corpo só depois de responder às requisições anteriores da conexão", async () => {
+      handle.mockImplementation(async (request) => {
+        await delay(SLOW_HANDLER_MS);
+        return ok(request.target);
+      });
+      const pieces = [requestTo("/primeira", "keep-alive") + headOf(["Expect: 100-continue", "Content-Length: 5"]), "", "", "", "frevo"];
+      const received = await receiveUntilClosed({ port, pieces, pauseMs: PAUSE_BEFORE_BODY_MS });
+
+      expect(received.indexOf(CONTINUE)).toBeGreaterThan(received.indexOf("/primeira"));
+    });
+  });
+
+  describe("com uma resposta provisória do handler", () => {
+    const EARLY_HINTS = { status: 103, headers: new Map([["link", "</app.css>; rel=preload"], ["content-length", "9"]]) };
+
+    it("a envia ao cliente antes da resposta final, sem campos de enquadramento", async () => {
+      handle.mockImplementation(async (_request, connection) => {
+        connection.sendInterim?.(EARLY_HINTS);
+        return ok("final");
+      });
+      const received = await receiveUntilClosed({ port, pieces: [requestTo("/", "close")] });
+
+      expect(received.startsWith(`HTTP/1.1 103 ${CRLF}link: </app.css>; rel=preload${HEAD_TERMINATOR}HTTP/1.1 200 OK`)).toBe(true);
+    });
+
+    it("não a oferece a um cliente HTTP/1.0, que a tomaria pela resposta final", async () => {
+      handle.mockImplementation(async (_request, connection) => ok(String(connection.sendInterim === undefined)));
+      const received = await receiveUntilClosed({ port, pieces: ["GET / HTTP/1.0" + HEAD_TERMINATOR] });
+
+      expect(bodyOf(received)).toBe("true");
+    });
+  });
+
   it("entrega ao handler a porta de onde veio a conexão", async () => {
     handle.mockImplementation(async (_request, connection) => ok(String(connection.remotePort)));
 

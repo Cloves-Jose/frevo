@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { ChunkedDecoder, decodeChunkedBody, encodeChunk, LAST_CHUNK, NO_BODY_LIMIT } from "../../src/http/chunked.js";
+import { ChunkedDecoder, encodeChunk, LAST_CHUNK, NO_BODY_LIMIT } from "../../src/http/chunked.js";
 import { CRLF } from "../../src/http/constants.js";
 import { MAX_BODY_BYTES, MAX_HEAD_BYTES } from "../../src/http/limits.js";
 import { isComplete, PARSE_STATUS, type ProtocolError } from "../../src/http/parse-result.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { serializeChunk, serializeChunkedBody } from "../support/chunked.js";
+import { decodeChunkedBody, serializeChunk, serializeChunkedBody } from "../support/chunked.js";
 import { TEST_LOCALE } from "../support/language.js";
 import { expectComplete, expectInvalid } from "../support/parse-result.js";
 

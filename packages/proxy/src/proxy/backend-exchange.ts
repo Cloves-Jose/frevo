@@ -1,6 +1,6 @@
 import type net from "node:net";
 import type { Readable } from "node:stream";
-import { chooseResponseBodyDecoder, parseResponseHead, type ResponseHead } from "../http/incoming-response.js";
+import { chooseResponseBodyDecoder, isInterim, parseResponseHead, type ResponseHead } from "../http/incoming-response.js";
 import { isComplete, PARSE_STATUS, type CompletePart, type PartResult } from "../http/parse-result.js";
 import { STATUS_CODE } from "../http/status.js";
 import { offersWebSocket } from "../http/upgrade.js";
@@ -34,10 +34,12 @@ export interface BackendTimeouts {
 // recompilando, e curto o bastante para o cliente não ficar preso a um backend travado.
 export const DEFAULT_BACKEND_TIMEOUTS: BackendTimeouts = { connectMs: 5_000, responseMs: 30_000 };
 
-// O que a troca com o backend precisa saber: a quem se conectar e quanto esperar.
+// O que a troca com o backend precisa saber: a quem se conectar, quanto esperar e a quem entregar as respostas provisórias
+// (1xx) que vierem antes da final.
 export interface ExchangeSettings {
     backend: BackendAddress;
     timeouts: BackendTimeouts;
+    relayInterim: (head: ResponseHead) => void;
 }
 
 // O que vai pela conexão; o método, de que depende o fim do corpo da resposta (a resposta a HEAD não tem corpo); e se
@@ -139,7 +141,18 @@ class BackendExchange implements ConnectionListener {
 
     receive(received: Buffer): void {
         this.received = Buffer.concat([this.received, received]);
-        this.continueWith(parseResponseHead(this.received));
+        this.continueWith(this.readFinalHead());
+    }
+
+    // Um laço, e não uma chamada por resposta: um pacote cheio de 1xx estouraria a pilha.
+    private readFinalHead(): PartResult<ResponseHead> {
+        let head = parseResponseHead(this.received);
+        while (isComplete(head) && isInterim(head.value)) {
+            this.settings.relayInterim(head.value);
+            this.received = this.received.subarray(head.size);
+            head = parseResponseHead(this.received);
+        }
+        return head;
     }
 
     // Antes da cabeça inteira, qualquer fechamento corta a resposta.

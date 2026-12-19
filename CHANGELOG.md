@@ -4,6 +4,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Fixed
+
+- **Provisional responses (1xx) from the backend:** a `103 Early Hints` got a `502`. It now reaches the client, and frevo waits for the final response.
+- **`Expect: 100-continue`:** frevo never answered it, so clients such as curl waited about a second before sending a large body. It now answers `100 Continue`, and a body over the limit gets its `413` without being sent.
+- **Large `chunked` uploads:** the body was decoded from the beginning with every packet. 49 MB took about 10 seconds, long enough to block the health checks and mark a healthy backend as down. The same upload now takes about 0.2 seconds.
+
 ## [1.1.0] - 2026-12-18
 
 ### Added

@@ -36,6 +36,12 @@ export function parseResponseHead(buffer: Buffer): PartResult<ResponseHead> {
     return readMessageHead(buffer, parseHeadText);
 }
 
+// RFC 9110 §15.2: respostas provisórias (100 Continue, 103 Early Hints) são só uma cabeça, e a resposta final vem depois
+// delas. O 101 é a exceção: a conexão deixa de ser HTTP.
+export function isInterim(head: ResponseHead): boolean {
+    return isInformational(head.status) && head.status !== STATUS_CODE.SWITCHING_PROTOCOLS;
+}
+
 // RFC 9112 §6.3, na ordem: respostas que nunca têm corpo; Transfer-Encoding; Content-Length; e, sem nenhum
 // dos dois, o corpo vai até o servidor fechar a conexão.
 export function chooseResponseBodyDecoder(head: ResponseHead, requestMethod: string): Result<BodyDecoder, ProtocolError> {
@@ -93,7 +99,6 @@ function parseStatusLine(line: string): Result<StatusLine, ProtocolError> {
     return succeed({ version: groups.version, status: Number(groups.status), reason: groups.reason ?? NO_REASON_PHRASE });
 }
 
-// 1xx são respostas provisórias (100 Continue, 103 Early Hints): a resposta final vem depois delas.
 function isInformational(status: number): boolean {
     return Math.floor(status / STATUS_CLASS_DIVISOR) === INFORMATIONAL_CLASS;
 }

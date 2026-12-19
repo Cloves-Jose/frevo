@@ -9,7 +9,8 @@ const NO_BODY_LENGTH = 0;
 const DIGITS_PATTERN = /^\d+$/;
 const TRANSFER_CODING_SEPARATOR = ",";
 
-// Lê o corpo inteiro a partir dos bytes que vêm depois da cabeça, cada um com o seu enquadramento.
+// Lê o corpo inteiro a partir dos bytes que vêm depois da cabeça, cada um com o seu enquadramento. Enquanto o corpo não
+// termina, é chamado de novo com todos os bytes recebidos até ali, e por isso um leitor serve a uma requisição só.
 export type BodyReader = (received: Buffer) => PartResult<Buffer>;
 
 // Os dados do corpo trazidos pelos bytes recebidos agora, e se o corpo terminou com eles.

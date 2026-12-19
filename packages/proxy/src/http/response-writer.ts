@@ -8,13 +8,14 @@ import {
     discardBody,
     discardResponse,
     serializeHead,
+    serializeInterimResponse,
     serializeSwitchHead,
     type HeadOptions,
     type HttpResponse,
+    type InterimResponse,
     type ProtocolSwitch,
 } from "./response.js";
 import { acceptsChunkedResponse, chooseBodyFraming, type BodyFraming, type FramingOptions } from "./response-framing.js";
-
 
 export interface WriteOptions extends FramingOptions {
     keepAlive: boolean;
@@ -54,6 +55,14 @@ export class ResponseWriter {
             await this.writeDiscardingOnClose(response, options);
         } finally {
             discardBody(response.body);
+        }
+    }
+
+    // Não espera o envio, porque a resposta final vem depois de qualquer jeito. Para um cliente que não está lendo, ela é
+    // dispensada: um backend que envia muitas encheria a memória.
+    writeInterimResponse(response: InterimResponse): void {
+        if (this.socket.writable && !this.socket.writableNeedDrain) {
+            this.socket.write(Buffer.from(serializeInterimResponse(response), HEAD_ENCODING));
         }
     }
 

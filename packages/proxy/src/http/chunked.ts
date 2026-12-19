@@ -1,7 +1,7 @@
 import { fail, succeed, type Result } from "../shared/result.js";
 import { CRLF, HEAD_TERMINATOR, NOT_FOUND_INDEX } from "./constants.js";
-import { describeBodyTooLarge, MAX_BODY_BYTES, MAX_HEAD_BYTES } from "./limits.js";
-import type { BodyDecoder, DecodedPiece } from "./message-body.js";
+import { describeBodyTooLarge, MAX_HEAD_BYTES } from "./limits.js";
+import type { BodyDecoder, BodyReader, DecodedPiece } from "./message-body.js";
 import { HTTP_MESSAGES } from "./messages.js";
 import {
     completePart,
@@ -58,16 +58,24 @@ export function encodeChunk(data: Buffer): Buffer {
     return Buffer.concat([sizeLine, data, CRLF_BYTES]);
 }
 
-// "received" começa logo depois da cabeça e traz tudo o que chegou até agora. O tamanho devolvido é o do corpo
+// "received" traz sempre tudo o que chegou depois da cabeça, mas só a parte nova é decodificada: recomeçar a cada pacote
+// custaria, num corpo de dezenas de MB, centenas de decodificações do corpo inteiro. O tamanho devolvido é o do corpo
 // codificado, como chegou pela conexão: é ele que separa esta mensagem da próxima (pipelining).
-export function decodeChunkedBody(received: Buffer, maxBodyBytes = MAX_BODY_BYTES): PartResult<Buffer> {
+export function createChunkedReader(maxBodyBytes: number): BodyReader {
     const decoder = new ChunkedDecoder(maxBodyBytes);
-    const piece = decoder.decode(received);
-    if (!piece.ok) {
-        return invalid(piece.error);
-    }
+    const pieces: Buffer[] = [];
+    let decodedBytes = 0;
 
-    return piece.value.done ? completePart(piece.value.data, decoder.consumedBytes) : INCOMPLETE;
+    return (received) => {
+        const piece = decoder.decode(received.subarray(decodedBytes));
+        decodedBytes = received.length;
+        if (!piece.ok) {
+            return invalid(piece.error);
+        }
+
+        pieces.push(piece.value.data);
+        return piece.value.done ? completePart(Buffer.concat(pieces), decoder.consumedBytes) : INCOMPLETE;
+    };
 }
 
 // Lê o corpo conforme os bytes chegam, sem esperar que ele termine: os dados de um chunk saem assim que chegam,
