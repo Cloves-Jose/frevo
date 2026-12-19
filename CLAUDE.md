@@ -118,6 +118,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **Rodada 3, resistência:** 440 mil mensagens aleatórias no parser, inteiras e partidas, sem exceção; memória estável sob requisições comuns (66 mil em 4 min, com o heap entre 11,4 e 12 MB), clientes que abandonam, WebSockets e lixo na porta, sem sobrar conexão, túnel nem requisição em andamento; e backends que caem e voltam, em ordem e na marra, sem requisição presa. Dois defeitos:
     - **CR, LF ou NUL soltos na cabeça** eram repassados (*request smuggling*, RFC 9110 §5.5): agora a mensagem é recusada em `message-head.ts`, nos dois sentidos. Outros caracteres de controle num valor continuam passando, o que a RFC permite.
     - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (ver "Ideias futuras").
+  - [ ] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Versão preparada; falta publicar pela tag.
   - [ ] **Rodada 4, ambientes:** a imagem arm64 em execução e o pacote publicado no macOS e no Linux.
 
 ## Escopo da v1
