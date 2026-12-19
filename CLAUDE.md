@@ -117,9 +117,14 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **Diferenças mantidas:** os trailers da resposta são descartados (a RFC permite); um método fora dos aceitos (`PROPFIND`) recebe 501; e uma resposta do backend com campo em várias linhas (*obs-fold*), `Content-Length` repetido, linhas só com LF ou cabeça acima de 16 KiB recebe 502.
   - [x] **Rodada 3, resistência:** 440 mil mensagens aleatórias no parser, inteiras e partidas, sem exceção; memória estável sob requisições comuns (66 mil em 4 min, com o heap entre 11,4 e 12 MB), clientes que abandonam, WebSockets e lixo na porta, sem sobrar conexão, túnel nem requisição em andamento; e backends que caem e voltam, em ordem e na marra, sem requisição presa. Dois defeitos:
     - **CR, LF ou NUL soltos na cabeça** eram repassados (*request smuggling*, RFC 9110 §5.5): agora a mensagem é recusada em `message-head.ts`, nos dois sentidos. Outros caracteres de controle num valor continuam passando, o que a RFC permite.
-    - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (ver "Ideias futuras").
+    - **Falha do próprio frevo ao abrir uma conexão** (`EADDRINUSE`, `EADDRNOTAVAIL`, `EMFILE`, `ENOBUFS`) tirava um backend saudável do rodízio: agora é um 500 com `proxy_internal_error` (RFC 9209), sem mudar a saúde (`blamesBackend`). A causa é uma conexão por requisição: no Windows, as 16 mil portas presas por até 2 minutos se esgotam com pouco mais de 130 requisições por segundo sustentadas. Só um pool de conexões resolve de vez (Etapa 13).
   - [x] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e as correções, comparadas com a 1.1.0.
   - [x] **Rodada 4, ambientes:** a 1.1.1 como publicada, sem nenhum defeito. A imagem arm64 passou em todos os testes da imagem, emulada. O pacote do npm foi testado em Linux com glibc (Node 22.18, 24 e 26) e com musl, em x64 e em arm64: idiomas, `frevo.config.ts`, rodízio, queda e volta de um backend, painel e encerramento. O macOS, o arm64 sem emulação e o Windows ficam com o `published.yml`, que roda as suítes do pacote e da imagem sobre o que está publicado (`FREVO_PACKAGE` e `FREVO_IMAGE`); a do pacote ganhou o encerramento pelo `SIGTERM`.
+
+- [ ] **Etapa 13, pool de conexões com o backend** (ver "Decisões do pool de conexões"):
+  - [x] **Parte 1, o pool e a repetição:** a conexão com o backend passa a ser um objeto próprio (`PersistentConnection`), que ouve os eventos do socket uma vez só e os entrega a quem a está usando: a troca, o corpo ou o pool. O `ConnectionPool` guarda as paradas e as fecha no fim do prazo, quando o backend as fecha, quando chegam bytes que ninguém pediu e quando o backend cai ou volta. A conexão é devolvida no fim do corpo, e não no fim da leitura pelo cliente. `connection-choice.ts` escolhe entre uma parada e uma nova, e repete a requisição quando a reaproveitada já não servia (`ExchangeFailure.stale`). Numa carga local de `GET`, de 1.144 para 3.346 requisições por segundo, com 24 conexões em vez de 9 mil, e nenhum 502 com o backend reiniciando 4 vezes.
+  - [ ] **Parte 2:** a conexão reaproveitada no painel (por enquanto, aparece como uma conexão aberta em 0 ms), `reuseConnections` no `frevo.config.ts` e a documentação.
+  - [ ] **Parte 3, validação:** os projetos reais da rodada 2, a carga longa da rodada 3, um backend que atende uma conexão por vez e os benchmarks refeitos.
 
 ## Escopo da v1
 
@@ -149,6 +154,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
 12. Idiomas (Etapa 12): o painel, o proxy e a documentação (feitos), publicados na 1.1.0.
+13. Pool de conexões com o backend (Etapa 13): o pool e a repetição (feitos); faltam o painel, a opção no arquivo e a validação. Sai na 1.2.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -160,7 +166,6 @@ Registradas para reavaliação depois da v1; não fazem parte do roadmap.
 
 - Chinês simplificado no painel, nas mensagens e na documentação: só com uma pessoa fluente para revisar. A IBM Plex não tem os caracteres, que saem na fonte do sistema, e não há espaço entre as frases.
 - Imagem também no Docker Hub, além do GitHub Container Registry, que continuaria como o endereço principal: ajuda quem procura imagens por lá, mas exige guardar um token de acesso no GitHub (hoje nenhuma publicação tem segredo fixo), e o Docker Hub limita os downloads sem login. Reavaliar se alguém pedir ou se os downloads da imagem crescerem.
-- Pool de conexões com o backend: nos benchmarks, reaproveitá-las quase dobra a taxa do Nginx, e sem ele um teste de carga longo esgota as portas do sistema. Exige detectar a conexão que o backend fechou enquanto ociosa e decidir o que pode ser repetido.
 - HTTPS local com `node:tls`, CA própria e domínios `.test`; cache de respostas e gzip.
 - No painel: o resumo de uma rota no último minuto no detalhe de uma troca (trocas, falhas por tipo e p95, com "Ver estas trocas no tráfego"), que pela decisão 7 exige métricas por rota no servidor e a definição de rota (método e caminho exato); e "Repetir requisição", que exige guardar o corpo (decisão 3) e é um caso da gravação e reprodução.
 - Laboratório de segurança: análise passiva, testes ativos só contra alvos declarados pelo usuário, aplicação vulnerável de exemplo, receptor de CSP, forward auth e fuzzing de protocolo.
@@ -224,6 +229,21 @@ Nada é publicado (npm, imagem) sem um pedido explícito do autor.
 7. **Documentação nos três idiomas:** o README, o guia, a comparação com o proxy do Vite, o `CONTRIBUTING.md` e o `SECURITY.md`. A página do npm mostra um README só, o `README.md` em inglês, com os links para os outros no topo. O `CHANGELOG.md` continua só em inglês, e o artigo, em português.
 
 O chinês simplificado chegou a ser traduzido e saiu antes da 1.1.0, porque ninguém do projeto consegue revisá-lo: no painel, uma explicação errada manda a pessoa procurar no lugar errado (ver "Ideias futuras").
+
+## Decisões do pool de conexões (Etapa 13)
+
+1. **Um pool só, por endereço de backend**, para todas as rotas, como a saúde e as requisições em andamento.
+2. **Ligado por padrão**, com `reuseConnections: false` só no `frevo.config.ts`, para um backend que se dê mal com ele.
+3. **Só volta ao pool a conexão limpa:** requisição enviada inteira, resposta lida até o fim, sem bytes sobrando e sem o backend pedir para fechar.
+4. **Uma parada vive 4 s**, ou 1 s a menos que o `Keep-Alive: timeout` do backend: o Node fecha as dele em 5 s, e quem desiste primeiro deve ser o frevo.
+5. **Até 64 paradas por backend**, sem limite para as em uso (nenhuma requisição espera numa fila); a usada por último sai primeiro.
+6. **`POST` e `PATCH` sempre por uma conexão nova**, que depois vai para o pool. Uma conexão parada pode estar sendo fechada pelo backend no instante em que a requisição sai por ela, e não há como saber se ele a processou: repetir poderia gravar duas vezes, e não repetir daria um 502 aleatório. O custo aceito é que uma carga só de `POST` ainda abre uma conexão por requisição. Alternativa, se um dia incomodar: aceitar no `POST` as paradas há menos de 1 s, com um 502 raro quando o backend reinicia.
+7. **Os métodos idempotentes são repetidos uma vez** (RFC 9110 §9.2.2), por uma conexão nova com o mesmo backend, se a reaproveitada cair antes do primeiro byte da resposta. Um timeout nunca é repetido.
+8. **Uma parada que fecha não muda a saúde do backend**; um backend que cai ou volta perde as paradas dele.
+9. **WebSocket fora do pool.**
+10. **O painel diz quando a conexão foi reaproveitada.**
+
+Fora do escopo: limite de conexões simultâneas com fila, reaproveitamento nas sondas, prazos configuráveis e HTTP/2.
 
 ## Decisões do dashboard (Fase 3)
 
@@ -442,7 +462,10 @@ src/
 │   ├── backend-failure.ts  falhas com o backend: a frase educativa, o status (502 ou 504) e o tipo de erro da RFC 9209; e a falha do próprio frevo, sem portas ou arquivos do sistema (500), que não é atribuída ao backend (blamesBackend)
 │   ├── backend-body.ts  BackendBodyStream: o corpo da resposta do backend como stream, lido do socket só enquanto o cliente consome
 │   ├── backend-connection.ts  a conexão TCP com um backend, para uma requisição ou uma sonda, com as consultas simultâneas ao mesmo nome juntadas numa só (shareLookups)
-│   ├── backend-exchange.ts  uma conexão TCP por requisição com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir; nos dois desfechos, quanto a conexão levou para abrir e a requisição para sair (AttemptTimings)
+│   ├── persistent-connection.ts  PersistentConnection: uma conexão com um backend, que atende uma requisição por vez e pode atender várias; entrega os eventos do socket a quem a está usando
+│   ├── connection-pool.ts  ConnectionPool: as conexões paradas de cada backend, até o prazo, o backend fechá-las ou ele cair
+│   ├── connection-choice.ts  exchangeWithBackend: por uma conexão parada, se a requisição puder ser repetida, ou por uma nova; e a repetição quando a parada já não servia
+│   ├── backend-exchange.ts  uma requisição e a resposta dela por uma conexão com o backend, com prazos de conexão e de resposta até a cabeça (BackendTimeouts): envia, lê a cabeça, entrega o corpo em stream ou, num 101 pedido, a conexão pausada, e traduz falhas em 502 ou 504 com o tipo de erro, dizendo se a conexão chegou a abrir; nos dois desfechos, quanto a conexão levou para abrir e a requisição para sair (AttemptTimings)
 │   ├── tunnel.ts        túnel depois do 101: copia os bytes entre o cliente e o backend nos dois sentidos, com backpressure, e derruba um lado quando o outro falha ou é cortado
 │   ├── forwarding-report.ts  o relato do proxy para o registro do tráfego: cada tentativa com os tempos, os da última, a última requisição enviada (com os campos como saíram), e quem respondeu (com a cabeça como chegou) ou o erro do gateway
 │   └── proxy-handler.ts  RequestHandler do proxy (ProxySettings): pega um backend do balanceador, encaminha com o caminho reescrito (no próximo de pé, se a conexão nem abrir), repassa a resposta de ponta a ponta com o Proxy-Status e o corpo em stream, ou o 101 com o túnel (devolvendo o backend quando a troca termina), e loga os erros do gateway (502, 503, 504) com o requestId

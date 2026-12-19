@@ -4,6 +4,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Connections to the backend are reused** instead of opened for every request. In a local load of `GET` requests, frevo handles about three times as many per second, and no longer runs out of system ports. A reused connection that the backend was already closing is replaced without the client noticing. `POST` and `PATCH` always go over a new connection, because they cannot be repeated safely.
+- frevo no longer sends `Connection: close` to the backend.
+
 ## [1.1.1] - 2026-12-19
 
 A security fix: update from any earlier version.
