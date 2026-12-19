@@ -12,6 +12,7 @@ export {
 export {
     ATTEMPT_RESPONDED,
     COMPLETION,
+    CONNECTION_USE,
     EXCHANGE_KIND,
     EXCHANGE_PHASE,
     FAILED_HOP,
@@ -24,6 +25,7 @@ export {
     type BackendResponseHead,
     type ClientAddress,
     type Completion,
+    type ConnectionUse,
     type ExchangeError,
     type ExchangeErrorType,
     type ExchangeEvent,

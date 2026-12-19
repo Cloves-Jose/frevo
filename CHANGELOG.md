@@ -4,10 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- `reuseConnections: false` in `frevo.config.ts`, for a backend that does not get along with reused connections, such as one that serves a single connection at a time.
+- The detail of an exchange in the dashboard says when the connection to the backend was reused, and when the request had to be sent twice because the backend had closed it. In the API, every attempt has a `connection` field: `new`, `reused` or `replaced`.
+
 ### Changed
 
 - **Connections to the backend are reused** instead of opened for every request. In a local load of `GET` requests, frevo handles about three times as many per second, and no longer runs out of system ports. A reused connection that the backend was already closing is replaced without the client noticing. `POST` and `PATCH` always go over a new connection, because they cannot be repeated safely.
-- frevo no longer sends `Connection: close` to the backend.
+- frevo no longer sends `Connection: close` to the backend, except with `reuseConnections: false`.
 
 ## [1.1.1] - 2026-12-19
 

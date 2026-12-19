@@ -22,6 +22,11 @@ export const SHARED_MESSAGES = {
         en: `Invalid IP address: "${text}". Use, for example, 127.0.0.1 or 0.0.0.0`,
         es: `Dirección IP no válida: "${text}". Usa, por ejemplo, 127.0.0.1 o 0.0.0.0`,
     }),
+    invalidFlag: (text: string): LocalizedText => ({
+        "pt-BR": `Valor inválido: "${text}". Use true ou false`,
+        en: `Invalid value: "${text}". Use true or false`,
+        es: `Valor no válido: "${text}". Usa true o false`,
+    }),
     invalidPort: (text: string, maxPort: number): LocalizedText => ({
         "pt-BR": `Porta inválida: "${text}". Use um número de 1 a ${maxPort}`,
         en: `Invalid port: "${text}". Use a number from 1 to ${maxPort}`,

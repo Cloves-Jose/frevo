@@ -246,7 +246,7 @@ describe("recordTraffic", () => {
     const log = new TrafficLog();
     const forwarded = { target: "/users", headers: [["host", "localhost:8080"]] as const };
     const fromBackend = { status: 201, reason: "Created", headers: [["keep-alive", "timeout=5"]] as const };
-    const attempts = [{ backend: "localhost:3000", outcome: "responded" as const }];
+    const attempts = [{ backend: "localhost:3000", outcome: "responded" as const, connection: "new" as const }];
     const report = { origin: RESPONSE_ORIGIN.BACKEND, backend: "localhost:3000", attempts, forwarded, fromBackend, connectMs: 2, sentMs: 3 };
 
     await recordTraffic(respondWith({ status: 201, body: "", report }), settingsRecordingTo(log))(GET_PAGE, BROWSER);

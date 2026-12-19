@@ -21,6 +21,7 @@ export interface ProxyOptions {
     rewritePath: PathRewrite;
     limitRate: RateLimiting;
     timeouts: BackendTimeouts;
+    reuseConnections: boolean;
     chaos: ChaosSettings;
 }
 
@@ -43,7 +44,7 @@ export interface FrevoSettings {
 
 const DEFAULT_PORT = 8080;
 // Opções que descrevem como encaminhar: sem backend, não há o que encaminhar.
-const PROXY_ONLY_OPTIONS: readonly ValueName[] = ["stripPrefix", "balance", "rateLimit", "timeout", "connectTimeout", "chaos"];
+const PROXY_ONLY_OPTIONS: readonly ValueName[] = ["stripPrefix", "balance", "rateLimit", "timeout", "connectTimeout", "reuseConnections", "chaos"];
 
 // Da fonte mais fraca para a mais forte: cada opção vale pela última que a declarou, e o padrão preenche o resto.
 export function resolveSettings(sources: readonly ParsedOptions[]): Result<FrevoSettings, LocalizedText> {
@@ -82,6 +83,7 @@ function completeProxy(options: ParsedOptions, routes: RouteOptionsList): ProxyO
             connectMs: options.connectTimeout ?? DEFAULT_BACKEND_TIMEOUTS.connectMs,
             responseMs: options.timeout ?? DEFAULT_BACKEND_TIMEOUTS.responseMs,
         },
+        reuseConnections: options.reuseConnections ?? true,
         chaos: options.chaos ?? NO_CHAOS,
     };
 }

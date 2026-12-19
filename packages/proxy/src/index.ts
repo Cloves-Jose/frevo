@@ -16,7 +16,7 @@ import { FORWARDING_PHRASES, FREVO_MESSAGES } from "./messages.js";
 import { serializeAuthority } from "./proxy/backend-address.js";
 import { BackendBoard } from "./proxy/backend-board.js";
 import { BackendHealth } from "./proxy/backend-health.js";
-import { createConnectionPool } from "./proxy/connection-pool.js";
+import { createConnectionPool, DEFAULT_POOL_SETTINGS, NO_REUSE } from "./proxy/connection-pool.js";
 import { DEFAULT_PROBE_SETTINGS, HealthProbes } from "./proxy/health-probe.js";
 import { InFlightRequests } from "./proxy/in-flight-requests.js";
 import { ROOT_PREFIX } from "./proxy/path-mapping.js";
@@ -99,12 +99,12 @@ function serveApplication(output: TrafficOutput): ServingMode {
 }
 
 function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
-    const { routes, rewritePath, timeouts } = proxy;
+    const { routes, rewritePath, timeouts, reuseConnections } = proxy;
     const { logger, locale } = output;
     announceProxy(proxy, logger);
     const health = watchBackends(proxy, logger);
     const inFlight = new InFlightRequests();
-    const connections = createConnectionPool(health);
+    const connections = createConnectionPool(health, reuseConnections ? DEFAULT_POOL_SETTINGS : NO_REUSE);
     const proxyHandler = createRoutedProxy(routes, { health, connections, inFlight, rewritePath, timeouts, logger, locale });
     // A latência por fora do limite de requisições: é a do caminho até o frevo, e um 429 também a percorre.
     const handle = applyChaos(proxy.limitRate(proxyHandler, { logger, locale }), proxy.chaos, chaosEnvironmentIn(locale));

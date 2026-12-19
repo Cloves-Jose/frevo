@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RequestHandler } from "../../src/http/handler.js";
 import { STATUS_CODE } from "../../src/http/status.js";
-import { ConnectionPool, createConnectionPool } from "../../src/proxy/connection-pool.js";
+import { ConnectionPool, createConnectionPool, NO_REUSE } from "../../src/proxy/connection-pool.js";
 import { BackendHealth } from "../../src/proxy/backend-health.js";
 import { PersistentConnection } from "../../src/proxy/persistent-connection.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
@@ -119,6 +119,26 @@ describe("uma conexão com o backend que não pode ser reaproveitada", () => {
     await proxy.statusOf("GET");
 
     expect(proxy.backend.countConnections()).toBe(2);
+  });
+});
+
+describe("sem o reaproveitamento", () => {
+  it("cada requisição abre a sua conexão, mesmo que o backend mantenha a anterior aberta", async () => {
+    const proxy = await proxyTo(replyWithoutClosing(OK));
+    const handle = withoutReuse(proxy);
+
+    await askThrough(handle, "GET");
+    await askThrough(handle, "GET");
+
+    expect(proxy.backend.countConnections()).toBe(2);
+  });
+
+  it("o backend é avisado de que a conexão não vai servir a outra requisição", async () => {
+    const proxy = await proxyTo(replyWithoutClosing(OK));
+
+    await askThrough(withoutReuse(proxy), "GET");
+
+    expect(proxy.backend.received[0]?.headers.get("connection")).toBe("close");
   });
 });
 
@@ -274,6 +294,10 @@ async function proxyTo(behave: BackendBehavior): Promise<ProxyUnderTest> {
   const handle = createProxyHandler(settings);
   const statusOf = async (method: string): Promise<number> => expectHttpResponse(await handle(requestWith(method), CLIENT)).status;
   return { backend, settings, handle, ask: (method) => askThrough(handle, method), statusOf };
+}
+
+function withoutReuse({ settings }: ProxyUnderTest): RequestHandler {
+  return createProxyHandler({ ...settings, connections: createConnectionPool(settings.health, NO_REUSE) });
 }
 
 async function askThrough(handle: RequestHandler, method: string): Promise<string> {

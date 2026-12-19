@@ -29,6 +29,7 @@ function describeProxy(proxy: ProxyOptions): ProxyConfiguration {
         ...optionalField("strippedPrefix", proxy.rewritePath.strippedPrefix),
         ...optionalField("rateLimit", proxy.limitRate.limit),
         timeouts: proxy.timeouts,
+        reuseConnections: proxy.reuseConnections,
         chaos: proxy.chaos,
     };
 }

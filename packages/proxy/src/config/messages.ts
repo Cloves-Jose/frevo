@@ -95,6 +95,11 @@ export const CONFIG_MESSAGES = {
         en: "must be a string or a number",
         es: "debe ser un texto o un número",
     },
+    notFlag: {
+        "pt-BR": "precisa ser true ou false",
+        en: "must be true or false",
+        es: "debe ser true o false",
+    },
     notList: {
         "pt-BR": 'precisa ser uma lista, como ["localhost:3000"]',
         en: 'must be a list, such as ["localhost:3000"]',

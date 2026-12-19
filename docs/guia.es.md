@@ -68,6 +68,8 @@ El valor por defecto es `round-robin`, por turnos. Con `least-connections`, cada
 
 El plazo de respuesta solo cuenta hasta que llegan sus cabeceras. Para depurar un backend parado en un *breakpoint* sin recibir un `504`, usa `--timeout 5m`.
 
+Las conexiones con el backend se reutilizan, como en muchos proxies de producción, y una conexión sin uso se cierra en un máximo de 4 s. Si el backend cierra una de ellas justo cuando sale una petición, frevo la repite por una conexión nueva, y el panel lo avisa, porque puede aparecer dos veces en el log del backend. `POST` y `PATCH` no se repiten: salen siempre por una conexión nueva. Si tu backend solo atiende una conexión a la vez, una conexión sin uso puede dejar esperando a las demás peticiones: con `reuseConnections: false` en el archivo, cada petición abre la suya.
+
 Con un límite de peticiones, cada cliente, según la dirección de la conexión, tiene un *token bucket*: con `10/s` caben 10 peticiones a la vez, y las fichas vuelven a lo largo de 1 s. Una petición rechazada no llega al backend.
 
 ## Simular problemas
@@ -188,6 +190,7 @@ export default {
 | `rateLimit` | `--rate-limit` | `"10/s"` |
 | `timeout` | `--timeout` | `"30s"` |
 | `connectTimeout` | — | `"5s"` |
+| `reuseConnections` | — | `false` |
 | `maxBody` | — | `"10mb"` |
 | `chaos` | `--chaos` | `"unstable-backend"` |
 | `port`, `dashboardPort` | `--port`, `--dashboard-port` | `9000` |

@@ -1,11 +1,11 @@
-import { ATTEMPT_RESPONDED, COMPLETION, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
+import { ATTEMPT_RESPONDED, COMPLETION, CONNECTION_USE, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import { discardResponse } from "../../src/http/response.js";
 import { createProxyHandler, type ProxySettings } from "../../src/proxy/proxy-handler.js";
 import { limitRateTo } from "../../src/proxy/rate-limiter.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
-import { findUnusedPort, replyWith, resetConnection, startFakeBackend, type FakeBackend } from "../support/fake-backend.js";
+import { findUnusedPort, replyWith, replyWithoutClosing, resetConnection, startFakeBackend, type BackendBehavior, type FakeBackend } from "../support/fake-backend.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { buildRequest } from "../support/http-request.js";
 import { rawResponse } from "../support/http-response.js";
@@ -26,6 +26,10 @@ const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok")
 const KEPT_ALIVE = rawResponse(["HTTP/1.1 200 Tudo certo", "Content-Length: 2", "Keep-Alive: timeout=5", "Set-Cookie: a=1", "Set-Cookie: b=2"], "ok");
 // Anuncia 10 bytes, manda 3 e fecha a conexão.
 const CUT_BODY = rawResponse(["HTTP/1.1 200 OK", "Content-Length: 10"], "abc");
+
+const HANG_UP_DELAY_MS = 30;
+// Um timer do Node pode vencer um pouco antes, pelo relógio de alta resolução.
+const TIMER_SLACK_MS = 5;
 
 let backend: FakeBackend | undefined;
 let secondBackend: FakeBackend | undefined;
@@ -52,7 +56,7 @@ describe("o proxy no registro do tráfego", () => {
     const attemptTimings = { connectMs: expect.any(Number), sentMs: expect.any(Number) };
     expect(log.started()).toMatchObject({
       backend: answering,
-      attempts: [{ backend: answering, outcome: ATTEMPT_RESPONDED, ...attemptTimings }],
+      attempts: [{ backend: answering, outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.NEW, ...attemptTimings }],
       response: { status: 201, origin: RESPONSE_ORIGIN.BACKEND },
       timings: attemptTimings,
     });
@@ -102,6 +106,28 @@ describe("o proxy no registro do tráfego", () => {
     const sent = new Map(log.started().request?.forwarded?.headers);
     expect(sent.get("content-length")).toBe("4");
     expect(sent.has("transfer-encoding")).toBe(false);
+  });
+
+  it("relata que a conexão foi reaproveitada, sem tempo para abrir", async () => {
+    backend = await startFakeBackend(replyWithoutClosing(CREATED));
+    const log = new TrafficLog();
+
+    await askTwice(recordingProxy(settingsFor(backend.port), log));
+
+    expect(log.finished().attempts).toEqual([
+      { backend: `${LOCALHOST}:${backend.port}`, outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.REUSED, connectMs: 0, sentMs: expect.any(Number) },
+    ]);
+  });
+
+  it("relata numa tentativa só a conexão que precisou ser trocada, com o tempo perdido na primeira", async () => {
+    backend = await startFakeBackend(hangUpOnSecondRequest());
+    const log = new TrafficLog();
+
+    await askTwice(recordingProxy(settingsFor(backend.port), log));
+
+    const { attempts } = log.finished();
+    expect(attempts).toEqual([expect.objectContaining({ outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.REPLACED })]);
+    expect(attempts[0]?.connectMs).toBeGreaterThanOrEqual(HANG_UP_DELAY_MS - TIMER_SLACK_MS);
   });
 
   it("relata cada tentativa, inclusive a do backend que recusou a conexão", async () => {
@@ -155,6 +181,20 @@ describe("o proxy no registro do tráfego", () => {
     expect(log.finished().error).toEqual({ type: PROXY_ERROR.HTTP_REQUEST_DENIED, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO, status: 429 });
   });
 });
+
+// A segunda só sai depois que o corpo da primeira passou inteiro, e a conexão dela ficou livre.
+async function askTwice(handle: RequestHandler): Promise<void> {
+  await readBodyStream(expectHttpResponse(await handle(GET_USERS, BROWSER)).body);
+  await readBodyStream(expectHttpResponse(await handle(GET_USERS, BROWSER)).body);
+}
+
+// Responde à primeira requisição, demora a derrubar a conexão na segunda, e responde à repetição dela.
+function hangUpOnSecondRequest(): BackendBehavior {
+  const answer = replyWithoutClosing(CREATED);
+  const behaviors = [answer, (socket) => setTimeout(() => socket.destroy(), HANG_UP_DELAY_MS), answer] satisfies BackendBehavior[];
+  const remaining = behaviors.values();
+  return (socket) => remaining.next().value?.(socket);
+}
 
 function recordingProxy(settings: ProxySettings, log: TrafficLog): RequestHandler {
   return recordTraffic(createProxyHandler(settings), settingsRecordingTo(log, { origin: RESPONSE_ORIGIN.PROXY }));

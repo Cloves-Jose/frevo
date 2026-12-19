@@ -51,16 +51,13 @@ export interface ExchangeMessages {
         learnMore: string;
         problems: Readonly<Record<CorsProblem, (block: CorsBlock) => CorsExplanation>>;
     };
-    attempts: {
-        title: string;
-        connectedIn(duration: string): string;
-        note: string;
-        outcomes: Readonly<Record<AttemptOutcome, string>>;
-    };
+    attempts: AttemptMessages;
     timeline: {
         title: string;
         total(duration: string): string;
         failedHere: string;
+        // Quando a requisição precisou sair duas vezes, porque a conexão reaproveitada já não servia.
+        replacedConnection: string;
         steps: TimelineStepMessages;
         notes: FailureNoteMessages;
     };
@@ -88,6 +85,14 @@ export interface ExchangeMessages {
     };
 }
 
+export interface AttemptMessages {
+    title: string;
+    connectedIn(duration: string): string;
+    reusedConnection: string;
+    note: string;
+    outcomes: Readonly<Record<AttemptOutcome, string>>;
+}
+
 export interface TimelineStepMessages {
     arrival: string;
     simulatedLatency: string;
@@ -96,6 +101,7 @@ export interface TimelineStepMessages {
     frevoDecision: string;
     frevoAnswer: string;
     connection: string;
+    reusedConnection: string;
     sending: string;
     responseWait: string;
     tunnel: string;

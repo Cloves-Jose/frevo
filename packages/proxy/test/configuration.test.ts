@@ -25,7 +25,7 @@ describe("describeConfiguration", () => {
       mode: FREVO_MODE.PROXY,
       limits: LIMITS,
       methods: METHODS,
-      proxy: { backends: ["localhost:3000"], routes: [{ prefix: "/", backends: ["localhost:3000"], strategy: "round-robin" }], timeouts: { connectMs: 5_000, responseMs: 30_000 }, chaos: {} },
+      proxy: { backends: ["localhost:3000"], routes: [{ prefix: "/", backends: ["localhost:3000"], strategy: "round-robin" }], timeouts: { connectMs: 5_000, responseMs: 30_000 }, reuseConnections: true, chaos: {} },
     });
   });
 
@@ -38,6 +38,7 @@ describe("describeConfiguration", () => {
       strippedPrefix: "/api",
       rateLimit: { capacity: 600, refillPerSecond: 10 },
       timeouts: { connectMs: 5_000, responseMs: 120_000 },
+      reuseConnections: true,
       chaos: { latency: { latencyMs: 1_000, jitterMs: 0 } },
     });
   });

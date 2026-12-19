@@ -78,7 +78,8 @@ const NO_FAILED_ATTEMPT: GeneratedStatus = { error: PROXY_ERROR.DESTINATION_UNAV
 // Para a conexão do cliente, o proxy é um handler como outro qualquer: recebe a requisição e devolve uma resposta.
 export function createProxyHandler(settings: ProxySettings): RequestHandler {
     return async (request, client) => {
-        const prepare: PrepareRequest = (backend) => settings.rewritePath(buildForwardedRequest(request, { client, backend }));
+        const { reusesConnections } = settings.connections;
+        const prepare: PrepareRequest = (backend) => settings.rewritePath(buildForwardedRequest(request, { client, backend, reusesConnections }));
         const forwarding = new Forwarding(settings, { prepare, relayInterim: createInterimRelay(client) });
         const result = await forwarding.toAvailableBackend(NO_FAILED_ATTEMPT);
         return { ...respondFromBackend(result, { logger: scopeLoggerTo(request, settings.logger), locale: settings.locale }), report: forwarding.describe(result) };

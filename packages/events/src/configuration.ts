@@ -46,6 +46,8 @@ export interface ProxyConfiguration {
     // Ausente quando não há limite.
     rateLimit?: RateLimitConfiguration;
     timeouts: { connectMs: number; responseMs: number };
+    // Se uma conexão com o backend serve a mais de uma requisição.
+    reuseConnections: boolean;
     // Vazio quando o chaos está desligado.
     chaos: ChaosConfiguration;
 }

@@ -47,6 +47,11 @@ describe("resolveSettings", () => {
     expect(settings.proxy?.routes.map(({ strategy }) => strategy)).toEqual(["round-robin", "least-connections"]);
   });
 
+  it("reaproveita as conexões com o backend, até o arquivo desligar", () => {
+    expect(resolved({ targets: ["3000"] }).proxy?.reuseConnections).toBe(true);
+    expect(resolved({ targets: ["3000"], reuseConnections: "false" }).proxy?.reuseConnections).toBe(false);
+  });
+
   it("recusa targets e routes na mesma fonte", () => {
     expect(resolve({ targets: ["3000"], routes: { "/api": { targets: ["3001"] } } })).toEqual({ ok: false, error: saying("e não os dois") });
   });
@@ -57,6 +62,7 @@ describe("resolveSettings", () => {
     ["--rate-limit", { rateLimit: "10/s" }],
     ["--timeout", { timeout: "5m" }],
     ["connectTimeout", { connectTimeout: "1s" }],
+    ["reuseConnections", { reuseConnections: "false" }],
     ["--chaos", { chaos: "latency=1s" }],
   ])("recusa o %s sem nenhum backend", (name, texts) => {
     expect(resolve(texts)).toEqual({ ok: false, error: saying(`O ${name} só vale para um backend`) });

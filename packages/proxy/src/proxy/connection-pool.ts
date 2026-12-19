@@ -13,6 +13,8 @@ export interface PoolSettings {
 // Menos que os 5 s de vários servidores de desenvolvimento, como o do Node: quem desiste da conexão parada é o frevo, e
 // não o backend, no instante em que uma requisição sai por ela.
 export const DEFAULT_POOL_SETTINGS: PoolSettings = { maxIdlePerBackend: 64, idleMs: 4_000 };
+// Nenhuma conexão fica parada: cada requisição abre a sua, para um backend que se dê mal com as reaproveitadas.
+export const NO_REUSE: PoolSettings = { maxIdlePerBackend: 0, idleMs: 0 };
 // O prazo anunciado conta no relógio do backend, e o aviso de que a conexão fechou leva um tempo para chegar.
 const ANNOUNCED_TIMEOUT_MARGIN_MS = 1_000;
 const NOT_REUSABLE_MS = 0;
@@ -24,6 +26,10 @@ export class ConnectionPool {
     private readonly idle = new Map<string, Set<PersistentConnection>>();
 
     constructor(private readonly settings: PoolSettings = DEFAULT_POOL_SETTINGS) {}
+
+    get reusesConnections(): boolean {
+        return this.settings.maxIdlePerBackend > 0;
+    }
 
     // A usada por último: é a com menos chance de estar fechando, e as que sobram de um pico expiram sozinhas.
     take(backend: BackendAddress): PersistentConnection | undefined {
@@ -86,8 +92,8 @@ export class ConnectionPool {
 
 // Quando um backend cai ou volta, as conexões paradas são do processo anterior, mesmo que o aviso de que elas fecharam
 // não tenha chegado.
-export function createConnectionPool(health: BackendHealth): ConnectionPool {
-    const pool = new ConnectionPool();
+export function createConnectionPool(health: BackendHealth, settings: PoolSettings = DEFAULT_POOL_SETTINGS): ConnectionPool {
+    const pool = new ConnectionPool(settings);
     health.watchTransitions((backend) => pool.closeIdle(backend));
     return pool;
 }
