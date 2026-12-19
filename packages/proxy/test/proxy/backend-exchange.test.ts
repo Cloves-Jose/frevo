@@ -62,6 +62,38 @@ describe("exchangeWithBackend", () => {
     });
   });
 
+  describe("com respostas provisórias (1xx) antes da final", () => {
+    const EARLY_HINTS = rawResponse(["HTTP/1.1 103 Early Hints", "Link: </app.css>; rel=preload"]);
+    const CREATED = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
+    // Tudo num pacote só: com uma chamada recursiva por resposta, a pilha do processo estouraria.
+    const MANY_INTERIM_RESPONSES = 20_000;
+
+    it("entrega a resposta final que vem no mesmo pacote", async () => {
+      const response = await exchangeVia(replyWithoutClosing(Buffer.concat([EARLY_HINTS, CREATED])));
+
+      expect(response.head.status).toBe(201);
+      expect(await readBody(response)).toBe("ok");
+    });
+
+    it("espera a resposta final que vem depois", async () => {
+      expect((await exchangeVia(replyInPieces([EARLY_HINTS, CREATED], 20))).head.status).toBe(201);
+    });
+
+    it("aceita muitas delas em sequência", async () => {
+      const interim = Buffer.from("HTTP/1.1 102\r\n\r\n".repeat(MANY_INTERIM_RESPONSES));
+
+      expect((await exchangeVia(replyWith(Buffer.concat([interim, CREATED])))).head.status).toBe(201);
+    });
+
+    it("responde 502 quando a conexão fecha sem a resposta final", async () => {
+      expect(expectFailure(await exchangeOutcomeVia(replyWith(EARLY_HINTS))).status).toBe(STATUS_CODE.BAD_GATEWAY);
+    });
+
+    it("responde 504 quando a resposta final não chega dentro do prazo", async () => {
+      expect(expectFailure(await exchangeOutcomeVia(replyWithoutClosing(EARLY_HINTS))).status).toBe(STATUS_CODE.GATEWAY_TIMEOUT);
+    });
+  });
+
   describe("com o corpo da resposta", () => {
     it("termina o corpo no tamanho anunciado, sem esperar o backend fechar a conexão", async () => {
       const created = rawResponse(["HTTP/1.1 201 Created", "Content-Length: 2"], "ok");
@@ -105,6 +137,13 @@ describe("exchangeWithBackend", () => {
       switched.socket.destroy();
     });
 
+    it("aceita o 101 que vem depois de uma resposta provisória", async () => {
+      const switched = await switchVia(replyWithoutClosing(Buffer.concat([rawResponse(["HTTP/1.1 103 Early Hints"]), SWITCH_TO_WEBSOCKET])));
+
+      expect(switched.head.status).toBe(STATUS_CODE.SWITCHING_PROTOCOLS);
+      switched.socket.destroy();
+    });
+
     it.each([
       { scenario: "a uma requisição que não pediu a troca", response: SWITCH_TO_WEBSOCKET, upgradesToWebSocket: false },
       {
@@ -140,7 +179,8 @@ async function exchangeOutcomeVia(behave: BackendBehavior, shape: RequestShape =
   backend = await startFakeBackend(behave);
   const request = { ...shape, bytes: rawRequest([`${shape.method} / HTTP/1.1`, HOST]) };
 
-  return exchangeWithBackend({ backend: { host: LOCALHOST, port: backend.port }, timeouts: SHORT_TIMEOUTS }, request);
+  const settings = { backend: { host: LOCALHOST, port: backend.port }, timeouts: SHORT_TIMEOUTS, relayInterim: () => undefined };
+  return exchangeWithBackend(settings, request);
 }
 
 async function exchangeVia(behave: BackendBehavior, method = "GET"): Promise<ResponseWithBody> {

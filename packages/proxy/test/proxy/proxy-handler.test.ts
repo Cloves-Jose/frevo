@@ -69,6 +69,35 @@ afterEach(async () => {
 });
 
 describe("createProxyHandler", () => {
+  describe("com respostas provisórias (1xx) do backend", () => {
+    const EARLY_HINTS = rawResponse(["HTTP/1.1 103 Early Hints", "Link: </app.css>; rel=preload", "Connection: x-salto", "X-Salto: 1"]);
+
+    it("repassa o 103 ao cliente antes da resposta final, só com os campos de ponta a ponta", async () => {
+      const received = await answerThroughProxy(Buffer.concat([EARLY_HINTS, CREATED]));
+
+      expect(received.startsWith("HTTP/1.1 103 Early Hints\r\nlink: </app.css>; rel=preload\r\n\r\nHTTP/1.1 201 Created")).toBe(true);
+    });
+
+    it("não repassa o 100, que responde a um Expect que o backend não recebeu", async () => {
+      const received = await answerThroughProxy(Buffer.concat([rawResponse(["HTTP/1.1 100 Continue"]), CREATED]));
+
+      expect(received.startsWith("HTTP/1.1 201 Created")).toBe(true);
+    });
+
+    it("não repassa o 103 a um cliente HTTP/1.0", async () => {
+      const received = await answerThroughProxy(Buffer.concat([EARLY_HINTS, CREATED]), "GET / HTTP/1.0\r\n\r\n");
+
+      expect(received.startsWith("HTTP/1.1 201 Created")).toBe(true);
+    });
+
+    async function answerThroughProxy(reply: Buffer, request = `GET / HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`): Promise<string> {
+      backend = await startFakeBackend(replyWith(reply));
+      const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+      const port = await listenOnFreePort(proxy);
+      return receiveUntilClosed({ port, pieces: [request] }).finally(() => closeServer(proxy));
+    }
+  });
+
   describe("ao encaminhar a requisição", () => {
     it("envia ao backend o método, o alvo e o corpo", async () => {
       const request = buildRequest({ method: "POST", target: "/api/itens?pagina=2", body: "{}", headers: { host: "localhost:8080" } });

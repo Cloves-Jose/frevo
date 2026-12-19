@@ -11,6 +11,7 @@ const TEXT_PLAIN_UTF8 = "text/plain; charset=utf-8";
 // dessincronizaria a conexão.
 const SERVER_DEFINED_FIELDS: ReadonlySet<string> = new Set([HEADER.CONTENT_LENGTH, HEADER.TRANSFER_ENCODING, HEADER.CONNECTION]);
 const NO_DEFAULT_HEADERS: [string, FieldValue][] = [];
+const NO_SERVER_HEADERS: ReadonlyMap<string, FieldValue> = new Map();
 
 // Um corpo lido de uma fonte (um arquivo, a conexão com um backend) só quando chega a hora de enviá-lo.
 interface BodySource {
@@ -58,6 +59,9 @@ interface ResponseStart {
 export interface HttpResponse extends ResponseStart {
     body: ResponseBody;
 }
+
+// RFC 9110 §15.2: uma resposta provisória (103 Early Hints, por exemplo) só tem cabeça, e a resposta final ainda vem.
+export type InterimResponse = Pick<ResponseStart, "status" | "reason" | "headers">;
 
 // A resposta a um erro inesperado no handler, sem detalhes: eles vão para o log, e não para o cliente.
 export function buildInternalErrorResponse(locale: Locale): HttpResponse {
@@ -115,6 +119,10 @@ export function listSwitchHeadFields(response: ProtocolSwitch): Map<string, Fiel
         [HEADER.UPGRADE, response.protocol],
     ]);
     return buildHeaders(response, { defaults: NO_DEFAULT_HEADERS, server });
+}
+
+export function serializeInterimResponse(response: InterimResponse): string {
+    return serializeResponseStart(response, buildHeaders(response, { defaults: NO_DEFAULT_HEADERS, server: NO_SERVER_HEADERS }));
 }
 
 export function isProtocolSwitch(response: HandlerResponse): response is ProtocolSwitch {

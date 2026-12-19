@@ -190,6 +190,17 @@ describe("ResponseWriter", () => {
       await expect(writing).rejects.toMatchObject(failingWith("fechada"));
     });
   });
+
+  it("dispensa as respostas provisórias enquanto o cliente não lê, para não as acumular na memória", () => {
+    const socket = new GatedWritable();
+    const writer = new ResponseWriter(socket);
+    writer.writeInterimResponse({ status: 103 });
+    const queuedBytes = socket.writableLength;
+
+    writer.writeInterimResponse({ status: 103 });
+
+    expect(socket.writableLength).toBe(queuedBytes);
+  });
 });
 
 function openGate(): GatedWritable {

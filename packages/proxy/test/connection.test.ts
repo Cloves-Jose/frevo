@@ -59,6 +59,27 @@ describe("HttpConnection", () => {
     expect(responses.map(bodyOf)).toEqual([LOCALHOST]);
   });
 
+  describe("com uma resposta provisória do handler", () => {
+    const EARLY_HINTS = { status: 103, headers: new Map([["link", "</app.css>; rel=preload"], ["content-length", "9"]]) };
+
+    it("a envia ao cliente antes da resposta final, sem campos de enquadramento", async () => {
+      handle.mockImplementation(async (_request, connection) => {
+        connection.sendInterim?.(EARLY_HINTS);
+        return ok("final");
+      });
+      const received = await receiveUntilClosed({ port, pieces: [requestTo("/", "close")] });
+
+      expect(received.startsWith(`HTTP/1.1 103 ${CRLF}link: </app.css>; rel=preload${HEAD_TERMINATOR}HTTP/1.1 200 OK`)).toBe(true);
+    });
+
+    it("não a oferece a um cliente HTTP/1.0, que a tomaria pela resposta final", async () => {
+      handle.mockImplementation(async (_request, connection) => ok(String(connection.sendInterim === undefined)));
+      const received = await receiveUntilClosed({ port, pieces: ["GET / HTTP/1.0" + HEAD_TERMINATOR] });
+
+      expect(bodyOf(received)).toBe("true");
+    });
+  });
+
   it("entrega ao handler a porta de onde veio a conexão", async () => {
     handle.mockImplementation(async (_request, connection) => ok(String(connection.remotePort)));
 
