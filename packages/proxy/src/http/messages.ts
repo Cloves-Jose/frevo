@@ -19,6 +19,11 @@ export const HTTP_MESSAGES = {
         en: `The message head exceeds the limit of ${maxBytes} bytes`,
         es: `La cabecera del mensaje supera el límite de ${maxBytes} bytes`,
     }),
+    strayLineBreak: {
+        "pt-BR": "A cabeça da mensagem tem uma quebra de linha solta (CR ou LF sozinho) ou um caractere nulo",
+        en: "The message head has a stray line break (a lone CR or LF) or a null character",
+        es: "La cabecera del mensaje tiene un salto de línea suelto (CR o LF solo) o un carácter nulo",
+    },
     bodyTooLarge: (maxBytes: number): LocalizedText => ({
         "pt-BR": `O corpo excede o limite de ${maxBytes} bytes`,
         en: `The body exceeds the limit of ${maxBytes} bytes`,

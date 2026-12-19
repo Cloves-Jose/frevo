@@ -41,6 +41,7 @@ const REFERENCES_BY_TYPE: Readonly<Record<ExchangeErrorType, CauseReference>> = 
     [PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE]: { referenceStatus: 502 },
     [PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE]: { referenceStatus: 502, loggedByBackend: true },
     [PROXY_ERROR.HTTP_RESPONSE_TIMEOUT]: { referenceStatus: 504, loggedByBackend: true },
+    [PROXY_ERROR.PROXY_INTERNAL_ERROR]: { referenceStatus: 500 },
     [FREVO_ERROR.INTERNAL_ERROR]: { referenceStatus: 500 },
 };
 

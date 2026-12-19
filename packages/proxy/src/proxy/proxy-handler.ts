@@ -24,6 +24,7 @@ import {
     type ResponseWithBody,
     type SwitchedConnection,
 } from "./backend-exchange.js";
+import { blamesBackend } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
 import { buildForwardedRequest } from "./forwarded-request.js";
 import { describeAttempt, reportGatewayError, reportRelayed, type ForwardingHistory } from "./forwarding-report.js";
@@ -157,9 +158,10 @@ function releaseAfterExchange(exchange: ExchangeResult, lease: BackendLease): Ex
     return exchange;
 }
 
-// Timeout e resposta inválida não entram aqui: com a conexão aberta, o backend pode ter processado a requisição.
+// Timeout e resposta inválida não entram aqui: com a conexão aberta, o backend pode ter processado a requisição. Nem a
+// falha do próprio frevo, que se repetiria com qualquer backend.
 function isUnreachable(exchange: ExchangeResult): exchange is Failure<ExchangeFailure> {
-    return !exchange.ok && !exchange.error.connected;
+    return !exchange.ok && !exchange.error.connected && blamesBackend(exchange.error);
 }
 
 function describeNoBackendAvailable(outage: LocalizedText, lastFailure: GeneratedStatus): GatewayError {

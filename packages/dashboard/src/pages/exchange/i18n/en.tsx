@@ -89,6 +89,7 @@ export const EN: ExchangeMessages = {
             [PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE]: "responded with oversized headers",
             [PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE]: "closed the connection halfway through the response",
             [PROXY_ERROR.HTTP_RESPONSE_TIMEOUT]: "did not respond in time",
+            [PROXY_ERROR.PROXY_INTERNAL_ERROR]: "was not reached: frevo ran out of system ports or files",
         },
     },
     timeline: {
