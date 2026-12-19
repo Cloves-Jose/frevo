@@ -78,6 +78,7 @@ export const ES: ExchangeMessages = {
     attempts: {
         title: "Intentos",
         connectedIn: (duration) => `conexión abierta en ${duration}`,
+        reusedConnection: "conexión reutilizada",
         note: "Cuando la conexión ni siquiera se abre, frevo saca el backend de la rotación y prueba con el siguiente.",
         outcomes: {
             [ATTEMPT_RESPONDED]: "respondió",
@@ -96,6 +97,8 @@ export const ES: ExchangeMessages = {
         title: "Línea de tiempo",
         total: (duration) => `${duration} en total`,
         failedHere: "(el fallo fue aquí)",
+        replacedConnection:
+            "El backend cerró una conexión reutilizada antes de responder, y frevo repitió la petición por una nueva. En el log del backend puede aparecer dos veces.",
         steps: {
             arrival: "Petición leída del cliente",
             simulatedLatency: "Latencia simulada (chaos)",
@@ -104,6 +107,7 @@ export const ES: ExchangeMessages = {
             frevoDecision: "Decisión de frevo",
             frevoAnswer: "Respuesta preparada por frevo",
             connection: "Conexión con el backend",
+            reusedConnection: "Conexión reutilizada",
             sending: "Envío al backend",
             responseWait: "Espera de la respuesta",
             tunnel: "Túnel abierto",

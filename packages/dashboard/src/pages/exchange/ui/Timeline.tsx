@@ -4,6 +4,7 @@ import { formatElapsed, formatExchangeDuration, selectConfiguration, useTrafficS
 import { useLocale, useMessages } from "../../../shared/i18n";
 import { joinClasses } from "../../../shared/lib";
 import { Panel } from "../../../shared/ui/panel";
+import { connectionNoteOf } from "../config/connection-notes";
 import { failureNoteOf } from "../config/failure-notes";
 import { EXCHANGE_MESSAGES } from "../i18n";
 import { describeTimeline, layOutSteps, STEP_TONE, stepDurationOf, type LaidOutStep, type StepTone } from "../lib/timeline";
@@ -21,7 +22,7 @@ export function Timeline({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
     const { title, total } = useMessages(EXCHANGE_MESSAGES).timeline;
     const duration = formatExchangeDuration(exchange, locale);
     const configuration = useTrafficSelector(selectConfiguration);
-    const note = failureNoteOf(exchange, configuration?.proxy?.timeouts, locale);
+    const failureNote = failureNoteOf(exchange, configuration?.proxy?.timeouts, locale);
     return (
         <Panel title={title} aside={exchange.timings.totalMs === undefined ? duration : total(duration)}>
             <ul className="flex flex-col gap-2">
@@ -29,9 +30,14 @@ export function Timeline({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
                     <StepRow key={step.label} step={step} />
                 ))}
             </ul>
-            {note !== undefined && <p className="pt-3 text-body-sm text-ink-muted">{note}</p>}
+            <TimelineNote text={failureNote} />
+            <TimelineNote text={connectionNoteOf(exchange, locale)} />
         </Panel>
     );
+}
+
+function TimelineNote({ text }: Readonly<{ text: string | undefined }>) {
+    return text === undefined ? null : <p className="pt-3 text-body-sm text-ink-muted">{text}</p>;
 }
 
 // A barra é só para quem vê; o leitor de tela recebe o nome do passo, a duração e onde a falha foi.

@@ -1,4 +1,12 @@
-import { EXCHANGE_KIND, FAILED_HOP, RESPONSE_ORIGIN, type ExchangeEvent, type ExchangeTimings } from "@frevo/events";
+import {
+    CONNECTION_USE,
+    EXCHANGE_KIND,
+    FAILED_HOP,
+    RESPONSE_ORIGIN,
+    type Attempt,
+    type ExchangeEvent,
+    type ExchangeTimings,
+} from "@frevo/events";
 
 import type { Locale } from "../../../shared/i18n";
 import { EXCHANGE_MESSAGES, type TimelineStepMessages } from "../i18n";
@@ -53,7 +61,8 @@ function answerStartOf({ chaos }: ExchangeEvent): number {
 function describeAnswer(exchange: ExchangeEvent, messages: TimelineStepMessages): UntonedStep[] {
     const { attempts, timings } = exchange;
     const startMs = answerStartOf(exchange);
-    if (attempts.length === 1) return describeAttempt({ timings, startMs }, messages);
+    const [attempt, ...others] = attempts;
+    if (attempt !== undefined && others.length === 0) return describeAttempt({ attempt, timings, startMs }, messages);
     return [{ label: unsplitAnswerLabelOf(exchange, messages), startMs, endMs: timings.firstByteMs }];
 }
 
@@ -66,21 +75,27 @@ function unsplitAnswerLabelOf({ attempts, request, response }: ExchangeEvent, me
 }
 
 interface AttemptSpan {
+    attempt: Attempt;
     timings: ExchangeTimings;
     startMs: number;
 }
 
 // O último passo que começou vai até a cabeça da resposta: sem a conexão aberta, é a própria conexão que falhou. Os
 // tempos da conexão e do envio contam desde o início da tentativa.
-function describeAttempt({ timings, startMs }: AttemptSpan, messages: TimelineStepMessages): UntonedStep[] {
+function describeAttempt({ attempt, timings, startMs }: AttemptSpan, messages: TimelineStepMessages): UntonedStep[] {
     const { connectMs, sentMs, firstByteMs } = timings;
     const connectedAt = connectMs === undefined ? firstByteMs : startMs + connectMs;
-    const connection = { label: messages.connection, startMs, endMs: connectedAt };
+    const connection = { label: connectionLabelOf(attempt, messages), startMs, endMs: connectedAt };
     if (connectMs === undefined) return [connection];
     const sentAt = sentMs === undefined ? firstByteMs : startMs + sentMs;
     const sending = { label: messages.sending, startMs: connectedAt, endMs: sentAt };
     if (sentMs === undefined) return [connection, sending];
     return [connection, sending, { label: messages.responseWait, startMs: sentAt, endMs: firstByteMs }];
+}
+
+// A reaproveitada já estava aberta: o passo continua na lista, com zero, para dizer por que não houve espera.
+function connectionLabelOf({ connection }: Attempt, messages: TimelineStepMessages): string {
+    return connection === CONNECTION_USE.REUSED ? messages.reusedConnection : messages.connection;
 }
 
 function markFailure(steps: TimelineStep[], exchange: ExchangeEvent): TimelineStep[] {

@@ -1,3 +1,4 @@
+import { CONNECTION_USE, type Attempt, type ConnectionUse } from "@frevo/events";
 import type net from "node:net";
 import type { Readable } from "node:stream";
 import { chooseResponseBodyDecoder, isInterim, parseResponseHead, type ResponseHead } from "../http/incoming-response.js";
@@ -55,20 +56,16 @@ export const RESPONSE_KIND = {
     SWITCHED: "switched",
 } as const;
 
-// Desde o início da tentativa: quanto a conexão levou para abrir e até quando a requisição terminou de sair (entregue
-// ao kernel, e não lida pelo backend). Ausentes enquanto não aconteceram; numa conexão reaproveitada, que já estava
-// aberta, connectMs é zero.
-export interface AttemptTimings {
-    connectMs?: number;
-    sentMs?: number;
-}
+// Por qual conexão a requisição foi e, desde o início da tentativa, quando ela abriu e quando a requisição terminou de
+// sair (entregue ao kernel, e não lida pelo backend). Os tempos ficam ausentes enquanto não aconteceram.
+export type AttemptProgress = Pick<Attempt, "connection" | "connectMs" | "sentMs">;
 
 // A resposta assim que a cabeça chega. Até a troca terminar, o backend continua ocupado com esta requisição: um
 // corpo longo (SSE) ou um túnel podem durar muito mais que a cabeça.
 interface ResponseStart {
     head: ResponseHead;
     finished: Promise<void>;
-    timings: AttemptTimings;
+    progress: AttemptProgress;
 }
 
 // O corpo vem depois, pelo stream, conforme o backend o envia.
@@ -94,17 +91,20 @@ export interface ExchangeFailure extends BackendFailure {
     // Uma conexão reaproveitada que fechou sem nenhum byte de resposta: o mais provável é que o backend já a estivesse
     // fechando, por ociosidade, e nem tenha lido a requisição.
     stale: boolean;
-    timings: AttemptTimings;
+    progress: AttemptProgress;
 }
 
 export type ExchangeResult = Result<IncomingResponse, ExchangeFailure>;
 
 const ALREADY_OPEN_MS = 0;
 
-// Uma requisição e a conexão por onde ela vai: nova, ou reaproveitada do pool.
+// Uma requisição e a conexão por onde ela vai. O início é o da tentativa: na que troca uma conexão que já não servia, o
+// tempo perdido com a primeira também conta.
 export interface BackendCall {
     request: BackendRequest;
     connection: PersistentConnection;
+    use: ConnectionUse;
+    startedMs: number;
 }
 
 export function exchangeOver(call: BackendCall, settings: ExchangeSettings): Promise<ExchangeResult> {
@@ -115,8 +115,6 @@ class BackendExchange implements ConnectionListener {
     readonly outcome = Promise.withResolvers<ExchangeResult>();
     private readonly request: BackendRequest;
     private readonly connection: PersistentConnection;
-    private readonly reused: boolean;
-    private readonly startedMs = MONOTONIC_CLOCK();
     private received = Buffer.alloc(0);
     private answered = false;
     private connectMs: number | undefined;
@@ -125,15 +123,14 @@ class BackendExchange implements ConnectionListener {
     // Os bytes escritos antes de a conexão se completar ficam no buffer do socket e saem assim que ela abre. O
     // callback do write só vem depois que eles saíram, ou com o erro que os impediu (e aí o evento "error" decide).
     constructor(
-        { request, connection }: BackendCall,
+        private readonly call: BackendCall,
         private readonly settings: ExchangeSettings,
     ) {
-        this.request = request;
-        this.connection = connection;
-        this.reused = connection.isOpen;
-        connection.deliverTo(this);
+        this.request = call.request;
+        this.connection = call.connection;
+        this.connection.deliverTo(this);
         this.startWaiting();
-        connection.socket.write(request.bytes, (error) => this.markSentUnless(error));
+        this.connection.socket.write(this.request.bytes, (error) => this.markSentUnless(error));
     }
 
     receive(received: Buffer): void {
@@ -161,7 +158,7 @@ class BackendExchange implements ConnectionListener {
     // Uma promessa só se resolve uma vez: os eventos que o socket ainda emitir depois do desfecho
     // (o "close" provocado pelo destroy, por exemplo) não mudam o resultado.
     receiveFailure(failure: BackendFailure): void {
-        this.failWith(failure, { stale: this.reused && !this.answered });
+        this.failWith(failure, { stale: this.isReused() && !this.answered });
     }
 
     // Um prazo vencido não é uma conexão que já não servia: o backend pode estar processando a requisição.
@@ -170,15 +167,19 @@ class BackendExchange implements ConnectionListener {
     }
 
     private failWith(failure: BackendFailure, { stale }: Pick<ExchangeFailure, "stale">): void {
-        this.outcome.resolve(fail({ ...failure, stale, connected: this.connection.isOpen, timings: this.describeTimings() }));
+        this.outcome.resolve(fail({ ...failure, stale, connected: this.connection.isOpen, progress: this.describeProgress() }));
         this.connection.close();
     }
 
     private startWaiting(): void {
-        if (this.reused) {
+        if (this.isReused()) {
             return this.startWaitingForResponse(ALREADY_OPEN_MS);
         }
         this.startWaitingForConnection();
+    }
+
+    private isReused(): boolean {
+        return this.call.use === CONNECTION_USE.REUSED;
     }
 
     private startWaitingForConnection(): void {
@@ -194,12 +195,12 @@ class BackendExchange implements ConnectionListener {
         this.sentMs = this.elapsedMs();
     }
 
-    private describeTimings(): AttemptTimings {
-        return { ...optionalField("connectMs", this.connectMs), ...optionalField("sentMs", this.sentMs) };
+    private describeProgress(): AttemptProgress {
+        return { connection: this.call.use, ...optionalField("connectMs", this.connectMs), ...optionalField("sentMs", this.sentMs) };
     }
 
     private elapsedMs(): number {
-        return MONOTONIC_CLOCK() - this.startedMs;
+        return MONOTONIC_CLOCK() - this.call.startedMs;
     }
 
     // Com a conexão aberta, o prazo do socket deixa de ser o do handshake e passa a ser o da resposta.
@@ -240,7 +241,7 @@ class BackendExchange implements ConnectionListener {
         socket.pause();
         const received = this.received.subarray(head.size);
         const switched = { kind: RESPONSE_KIND.SWITCHED, head: head.value, socket, received };
-        this.outcome.resolve(succeed({ ...switched, finished: closeOf(socket), timings: this.describeTimings() }));
+        this.outcome.resolve(succeed({ ...switched, finished: closeOf(socket), progress: this.describeProgress() }));
     }
 
     // A partir daqui, o backend não tem mais prazo, e os bytes que chegarem são do corpo, inclusive os que vieram
@@ -254,7 +255,7 @@ class BackendExchange implements ConnectionListener {
         this.connection.neverExpire();
         const body = new BackendBodyStream({ connection: this.connection, recycle: () => this.recycleAfter(head.value) }, decoder.value);
         this.connection.deliverTo(body);
-        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), timings: this.describeTimings() }));
+        this.outcome.resolve(succeed({ kind: RESPONSE_KIND.WITH_BODY, head: head.value, body, finished: closeOf(body), progress: this.describeProgress() }));
         body.receive(this.received.subarray(head.size));
     }
 

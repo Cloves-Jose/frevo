@@ -1,4 +1,4 @@
-import { FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, STREAM_EVENT, type FailedExchange } from "@frevo/events";
+import { CONNECTION_USE, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, STREAM_EVENT, type FailedExchange } from "@frevo/events";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it } from "vitest";
@@ -35,7 +35,7 @@ function badGateway(id: string): FailedExchange {
     ...buildExchange(id),
     startedAt: STARTED_AT,
     request: { method: "POST", target: "/api/orders", version: "HTTP/1.1", headers: [], bodyBytes: 0 },
-    attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_TERMINATED }],
+    attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_TERMINATED, connection: CONNECTION_USE.NEW }],
     error: { type: PROXY_ERROR.CONNECTION_TERMINATED, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO_BACKEND, status: 502 },
   };
 }

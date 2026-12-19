@@ -1,4 +1,5 @@
 import {
+  CONNECTION_USE,
   ATTEMPT_RESPONDED,
   COMPLETION,
   EXCHANGE_KIND,
@@ -17,8 +18,8 @@ import { ExchangePageHarness } from "../../support/exchange-page";
 import { buildExchange, buildFailedExchange } from "../../support/traffic-snapshot";
 
 const BACKEND = "localhost:3000";
-const ANSWERED = { backend: BACKEND, outcome: ATTEMPT_RESPONDED } as const;
-const TERMINATED = { backend: BACKEND, outcome: PROXY_ERROR.CONNECTION_TERMINATED } as const;
+const ANSWERED = { backend: BACKEND, outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.NEW } as const;
+const TERMINATED = { backend: BACKEND, outcome: PROXY_ERROR.CONNECTION_TERMINATED, connection: CONNECTION_USE.NEW } as const;
 
 let page: ExchangePageHarness;
 
@@ -87,11 +88,32 @@ describe("o detalhe de uma troca", () => {
   });
 
   it("lista as tentativas só quando houve mais de uma", async () => {
-    const refused = { backend: "localhost:3001", outcome: PROXY_ERROR.CONNECTION_REFUSED } as const;
+    const refused = { backend: "localhost:3001", outcome: PROXY_ERROR.CONNECTION_REFUSED, connection: CONNECTION_USE.NEW } as const;
     await open({ ...buildExchange("1"), attempts: [refused, ANSWERED] });
 
     const attempts = within(panel("Tentativas")).getAllByRole("listitem").map((item) => item.textContent);
     expect(attempts).toEqual(["localhost:3001 recusou a conexão", "localhost:3000 respondeu"]);
+  });
+
+  it("diz, na lista de tentativas, qual conexão foi reaproveitada e quanto a nova levou para abrir", async () => {
+    const reused = { ...TERMINATED, connection: CONNECTION_USE.REUSED, connectMs: 0 };
+    await open({ ...buildExchange("1"), attempts: [reused, { ...ANSWERED, connectMs: 3 }] });
+
+    const attempts = within(panel("Tentativas")).getAllByRole("listitem").map((item) => item.textContent);
+    expect(attempts[0]).toContain("· conexão reaproveitada");
+    expect(attempts[1]).toContain("· conexão aberta em 3 ms");
+  });
+
+  it("explica por que o backend pode ter visto a requisição duas vezes", async () => {
+    await open({ ...buildExchange("1"), attempts: [{ ...ANSWERED, connection: CONNECTION_USE.REPLACED, connectMs: 3 }] });
+
+    expect(panel("Linha do tempo").textContent).toContain("ela pode aparecer duas vezes");
+  });
+
+  it("não fala em repetição quando a conexão serviu", async () => {
+    await open({ ...buildExchange("1"), attempts: [{ ...ANSWERED, connection: CONNECTION_USE.REUSED, connectMs: 0 }] });
+
+    expect(panel("Linha do tempo").textContent).not.toContain("duas vezes");
   });
 
   it("diz ao leitor de tela em que passo a troca falhou", async () => {

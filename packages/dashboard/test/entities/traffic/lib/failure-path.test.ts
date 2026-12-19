@@ -1,4 +1,4 @@
-import { FAILED_HOP, FREVO_ERROR, PROXY_ERROR, RESPONSE_ORIGIN, type ExchangeError, type FailedExchange } from "@frevo/events";
+import { CONNECTION_USE, FAILED_HOP, FREVO_ERROR, PROXY_ERROR, RESPONSE_ORIGIN, type ExchangeError, type FailedExchange } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 
 import { backendLabelOf, failedPartOf, PATH_PART } from "../../../../src/entities/traffic/lib/failure-path";
@@ -36,7 +36,7 @@ describe("failedPartOf", () => {
 
 describe("backendLabelOf", () => {
   it("usa o backend da última tentativa quando nenhum respondeu", () => {
-    const exchange = { ...failedWith({}), attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_REFUSED }] };
+    const exchange = { ...failedWith({}), attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_REFUSED, connection: CONNECTION_USE.NEW }] };
 
     expect(backendLabelOf(exchange, LOCALE.PT_BR)).toBe("backend localhost:3000");
   });

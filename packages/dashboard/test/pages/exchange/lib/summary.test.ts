@@ -1,11 +1,11 @@
-import { COMPLETION, RESPONSE_ORIGIN, TUNNEL_CLOSER, ATTEMPT_RESPONDED, type ExchangeEvent } from "@frevo/events";
+import { CONNECTION_USE, COMPLETION, RESPONSE_ORIGIN, TUNNEL_CLOSER, ATTEMPT_RESPONDED, type ExchangeEvent } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 
 import { backendOf, summarizeExchange } from "../../../../src/pages/exchange/lib/summary";
 import { LOCALE } from "../../../../src/shared/i18n";
 import { buildExchange } from "../../../support/traffic-snapshot";
 
-const ATTEMPTS = [{ backend: "localhost:3000", outcome: ATTEMPT_RESPONDED }] as const;
+const ATTEMPTS = [{ backend: "localhost:3000", outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.NEW }] as const;
 const COMPLETE = { completion: COMPLETION.COMPLETE, bodyBytes: 512 } as const;
 
 function summaryOf(overrides: Partial<ExchangeEvent>): Record<string, string> {

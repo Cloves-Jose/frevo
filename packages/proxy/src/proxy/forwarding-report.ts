@@ -15,12 +15,10 @@ export interface ForwardingHistory {
 
 // Os tempos valem também para a tentativa que falhou: um 502 depois de a conexão abrir mostra quanto ela esperou.
 export function describeAttempt(backend: BackendAddress, exchange: ExchangeResult): Attempt {
-    const timings = exchange.ok ? exchange.value.timings : exchange.error.timings;
     return {
         backend: serializeAuthority(backend),
         outcome: exchange.ok ? ATTEMPT_RESPONDED : exchange.error.error,
-        ...optionalField("connectMs", timings.connectMs),
-        ...optionalField("sentMs", timings.sentMs),
+        ...(exchange.ok ? exchange.value.progress : exchange.error.progress),
     };
 }
 

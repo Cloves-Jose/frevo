@@ -1,4 +1,4 @@
-import { ATTEMPT_RESPONDED, COMPLETION, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, type Completion, type ExchangeErrorType, type FailedExchange } from "@frevo/events";
+import { CONNECTION_USE, ATTEMPT_RESPONDED, COMPLETION, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN, type Completion, type ExchangeErrorType, type FailedExchange } from "@frevo/events";
 import { describe, expect, it } from "vitest";
 
 import { outcomeLabelOf } from "../../../../src/pages/exchange/config/attempt-outcomes";
@@ -12,7 +12,7 @@ const TIMEOUTS = { connectMs: 5_000, responseMs: 30_000 };
 
 function failedWith(type: ExchangeErrorType): FailedExchange {
   const failed = buildFailedExchange("1");
-  return { ...failed, attempts: [{ backend: "localhost:3000", outcome: ATTEMPT_RESPONDED }], error: { ...failed.error, type } };
+  return { ...failed, attempts: [{ backend: "localhost:3000", outcome: ATTEMPT_RESPONDED, connection: CONNECTION_USE.NEW }], error: { ...failed.error, type } };
 }
 
 describe("failureNoteOf", () => {
@@ -73,6 +73,6 @@ describe("statusAppearanceOf", () => {
 
 describe("outcomeLabelOf", () => {
   it("mostra o código de um desfecho que ele não conhece", () => {
-    expect(outcomeLabelOf({ backend: "localhost:3000", outcome: PROXY_ERROR.DESTINATION_UNAVAILABLE }, LOCALE.PT_BR)).toBe(PROXY_ERROR.DESTINATION_UNAVAILABLE);
+    expect(outcomeLabelOf({ backend: "localhost:3000", outcome: PROXY_ERROR.DESTINATION_UNAVAILABLE, connection: CONNECTION_USE.NEW }, LOCALE.PT_BR)).toBe(PROXY_ERROR.DESTINATION_UNAVAILABLE);
   });
 });

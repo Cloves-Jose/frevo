@@ -92,11 +92,24 @@ export type TunnelCloser = (typeof TUNNEL_CLOSER)[keyof typeof TUNNEL_CLOSER];
 // O desfecho de uma tentativa: o backend respondeu, ou o tipo da falha.
 export const ATTEMPT_RESPONDED = "responded";
 
-// Em milissegundos, desde o início da tentativa: quanto a conexão levou para abrir e até quando a requisição terminou
-// de sair. Ausentes quando a conexão não abriu, ou quando a requisição não chegou a sair inteira.
+// Por qual conexão a tentativa foi feita: uma nova; uma que já estava aberta, de uma requisição anterior; ou uma nova no
+// lugar de uma reaproveitada, que o backend fechou antes de responder. No último caso, a requisição saiu duas vezes, e o
+// backend pode ter visto as duas.
+export const CONNECTION_USE = {
+    NEW: "new",
+    REUSED: "reused",
+    REPLACED: "replaced",
+} as const;
+
+export type ConnectionUse = (typeof CONNECTION_USE)[keyof typeof CONNECTION_USE];
+
+// Em milissegundos, desde o início da tentativa: quanto a conexão levou para abrir (zero na reaproveitada, que já estava
+// aberta) e até quando a requisição terminou de sair. Ausentes quando a conexão não abriu, ou quando a requisição não
+// chegou a sair inteira.
 export interface Attempt {
     backend: string;
     outcome: typeof ATTEMPT_RESPONDED | ProxyErrorType;
+    connection: ConnectionUse;
     connectMs?: number;
     sentMs?: number;
 }
