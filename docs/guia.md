@@ -68,6 +68,8 @@ O padrão é o rodízio (`round-robin`). Com `least-connections`, cada requisiç
 
 O prazo de resposta vale até os cabeçalhos dela chegarem. Para depurar o backend parado num *breakpoint* sem levar um `504`, use `--timeout 5m`.
 
+As conexões com o backend são reaproveitadas, como em muitos proxies de produção, e uma conexão sem uso fecha em até 4 s. Se o backend fechar uma delas no instante em que uma requisição sai, o frevo a repete por uma conexão nova, e o painel avisa, porque ela pode aparecer duas vezes no log do backend. `POST` e `PATCH` não são repetidos: saem sempre por uma conexão nova. Se o seu backend só atende uma conexão por vez, uma conexão sem uso pode deixar as outras requisições esperando: com `reuseConnections: false` no arquivo, cada requisição abre a sua.
+
 No limite de requisições, cada cliente, pelo endereço da conexão, ganha um *token bucket*: com `10/s`, cabem 10 requisições de uma vez, e as fichas voltam ao longo de 1 s. A requisição recusada não chega ao backend.
 
 ## Simular problemas
@@ -188,6 +190,7 @@ export default {
 | `rateLimit` | `--rate-limit` | `"10/s"` |
 | `timeout` | `--timeout` | `"30s"` |
 | `connectTimeout` | — | `"5s"` |
+| `reuseConnections` | — | `false` |
 | `maxBody` | — | `"10mb"` |
 | `chaos` | `--chaos` | `"unstable-backend"` |
 | `port`, `dashboardPort` | `--port`, `--dashboard-port` | `9000` |

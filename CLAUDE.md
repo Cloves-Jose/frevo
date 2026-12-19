@@ -123,7 +123,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
 
 - [ ] **Etapa 13, pool de conexões com o backend** (ver "Decisões do pool de conexões"):
   - [x] **Parte 1, o pool e a repetição:** a conexão com o backend passa a ser um objeto próprio (`PersistentConnection`), que ouve os eventos do socket uma vez só e os entrega a quem a está usando: a troca, o corpo ou o pool. O `ConnectionPool` guarda as paradas e as fecha no fim do prazo, quando o backend as fecha, quando chegam bytes que ninguém pediu e quando o backend cai ou volta. A conexão é devolvida no fim do corpo, e não no fim da leitura pelo cliente. `connection-choice.ts` escolhe entre uma parada e uma nova, e repete a requisição quando a reaproveitada já não servia (`ExchangeFailure.stale`). Numa carga local de `GET`, de 1.144 para 3.346 requisições por segundo, com 24 conexões em vez de 9 mil, e nenhum 502 com o backend reiniciando 4 vezes.
-  - [ ] **Parte 2:** a conexão reaproveitada no painel (por enquanto, aparece como uma conexão aberta em 0 ms), `reuseConnections` no `frevo.config.ts` e a documentação.
+  - [x] **Parte 2, o painel e a opção:** cada tentativa do evento diz por qual conexão foi feita (`CONNECTION_USE`): nova, reaproveitada ou trocada, quando a reaproveitada já não servia e a requisição saiu de novo. A trocada é uma tentativa só, com os tempos desde o começo da primeira conexão. No detalhe de uma troca, o passo "Conexão reaproveitada" fica na linha do tempo com 0 ms, e a trocada leva uma nota, porque o log do backend pode mostrar a requisição duas vezes. `reuseConnections: false`, só no arquivo (`parseFlag`), abre uma conexão por requisição (`NO_REUSE`) e volta a enviar `Connection: close`, que a RFC 9112 §9.3 pede a quem não mantém conexões. A configuração do snapshot também diz se elas são reaproveitadas.
   - [ ] **Parte 3, validação:** os projetos reais da rodada 2, a carga longa da rodada 3, um backend que atende uma conexão por vez e os benchmarks refeitos.
 
 ## Escopo da v1
@@ -154,7 +154,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
 12. Idiomas (Etapa 12): o painel, o proxy e a documentação (feitos), publicados na 1.1.0.
-13. Pool de conexões com o backend (Etapa 13): o pool e a repetição (feitos); faltam o painel, a opção no arquivo e a validação. Sai na 1.2.0.
+13. Pool de conexões com o backend (Etapa 13): o pool, a repetição, o painel e a opção no arquivo (feitos); falta a validação. Sai na 1.2.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -386,6 +386,7 @@ src/
 │   ├── language.ts      idioma escrito por uma pessoa (--lang) → Locale, e o idioma do sistema (detectSystemLocale)
 │   ├── localized-text.ts  LocalizedText: uma mensagem em todos os idiomas, escolhida só na saída; LocalizedError, o erro lançado com uma
 │   ├── messages.ts      as mensagens da pasta em cada idioma; chaos/, config/, dashboard/, http/, proxy/ e traffic/ têm o seu
+│   ├── flag.ts          valor lógico escrito por uma pessoa ("true" ou "false") → boolean
 │   ├── port.ts          porta escrita por uma pessoa → número de 1 a 65535
 │   ├── byte-size.ts     tamanho escrito por uma pessoa ("512kb", "10mb") → bytes, em potências de 1024
 │   ├── duration.ts      duração escrita por uma pessoa ("500ms", "30s", "5m") → milissegundos, dentro do limite de um timer do Node
@@ -638,6 +639,7 @@ src/
 │   │   ├── i18n/                       os textos da tela em cada idioma (EXCHANGE_MESSAGES); .tsx porque há frases com um trecho de código no meio
 │   │   ├── config/status-notes.ts      o que acompanha o status no título, a aparência de um 200 interrompido e o nome de cada desfecho
 │   │   ├── config/failure-notes.ts     por que o frevo parou de esperar: se foi um timeout, e qual prazo
+│   │   ├── config/connection-notes.ts  o aviso de que o backend pode ter visto a requisição duas vezes
 │   │   ├── config/attempt-outcomes.ts  o desfecho de cada tentativa em palavras
 │   │   ├── config/cors-explanations.ts o que falta na resposta bloqueada por CORS e o que configurar no backend
 │   │   ├── config/header-changes.ts    por que cada cabeçalho mudou no caminho, com o link para a norma nos campos de salto

@@ -68,6 +68,8 @@ The default is `round-robin`. With `least-connections`, each request goes to the
 
 The response timeout only runs until the response headers arrive. To debug a backend stopped at a breakpoint without getting a `504`, use `--timeout 5m`.
 
+Connections to the backend are reused, as in many production proxies, and an unused one closes within 4 s. If the backend closes one just as a request goes out, frevo sends the request again over a new connection, and the dashboard says so, because it may appear twice in the backend's log. `POST` and `PATCH` are not repeated: they always go over a new connection. If your backend serves only one connection at a time, an unused one can keep the other requests waiting: with `reuseConnections: false` in the file, every request opens its own.
+
 With a rate limit, each client, by connection address, gets a token bucket: with `10/s`, 10 requests fit at once, and the tokens come back over 1 s. A refused request never reaches the backend.
 
 ## Simulating problems
@@ -188,6 +190,7 @@ export default {
 | `rateLimit` | `--rate-limit` | `"10/s"` |
 | `timeout` | `--timeout` | `"30s"` |
 | `connectTimeout` | — | `"5s"` |
+| `reuseConnections` | — | `false` |
 | `maxBody` | — | `"10mb"` |
 | `chaos` | `--chaos` | `"unstable-backend"` |
 | `port`, `dashboardPort` | `--port`, `--dashboard-port` | `9000` |
