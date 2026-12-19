@@ -25,14 +25,26 @@ const CONNECTION_PROBLEMS: ReadonlyMap<string, BackendProblem> = new Map([
     ["ECONNRESET", { problem: PROXY_MESSAGES.connectionReset, error: PROXY_ERROR.CONNECTION_TERMINATED }],
 ]);
 const NO_ERROR_CODE = "";
+// O sistema não deu ao frevo o que uma conexão nova exige: uma porta local, um descritor de arquivo ou memória de rede.
+const EXHAUSTED_RESOURCE_CODES: ReadonlySet<string> = new Set(["EADDRINUSE", "EMFILE", "ENOBUFS"]);
+// No Linux, é também a falta de portas; mas, para um só dos endereços do nome, costuma ser a máquina sem IPv6.
+const NO_LOCAL_ADDRESS_CODE = "EADDRNOTAVAIL";
 // O limite da cabeça tem tipo próprio na RFC 9209, e o parser o sinaliza pelo status; o resto é erro de protocolo.
 const PARSE_FAILURE_ERRORS: ReadonlyMap<number, ProxyErrorType> = new Map([
     [STATUS_CODE.REQUEST_HEADER_FIELDS_TOO_LARGE, PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE],
 ]);
 
 export function describeConnectionError(error: NodeJS.ErrnoException, backend: BackendAddress): BackendFailure {
+    if (isOwnFailure(error)) {
+        return describeOwnFailure(error, backend);
+    }
     const known = CONNECTION_PROBLEMS.get(error.code ?? NO_ERROR_CODE);
     return describeFailure(backend, known ?? { problem: PROXY_MESSAGES.connectionFailed(error.message), error: PROXY_ERROR.DESTINATION_UNAVAILABLE });
+}
+
+// Nada se sabe do backend: ele não sai do rodízio, e outro teria o mesmo destino.
+export function blamesBackend({ error }: BackendFailure): boolean {
+    return error !== PROXY_ERROR.PROXY_INTERNAL_ERROR;
 }
 
 // O motivo vem do parser como uma frase própria.
@@ -61,6 +73,23 @@ export function describeResponseTimeout(backend: BackendAddress, timeoutMs: numb
 export function describeConnectTimeout(backend: BackendAddress, timeoutMs: number): BackendFailure {
     const failure = describeFailure(backend, { problem: PROXY_MESSAGES.connectTimeout(timeoutMs), error: PROXY_ERROR.CONNECTION_TIMEOUT });
     return { ...failure, status: STATUS_CODE.GATEWAY_TIMEOUT };
+}
+
+function isOwnFailure(error: NodeJS.ErrnoException): boolean {
+    const codes = listErrorCodes(error);
+    return codes.some((code) => EXHAUSTED_RESOURCE_CODES.has(code)) || codes.every((code) => code === NO_LOCAL_ADDRESS_CODE);
+}
+
+// Com vários endereços para o mesmo nome (::1 e 127.0.0.1), o Node junta a falha de cada um.
+function listErrorCodes(error: NodeJS.ErrnoException): string[] {
+    const errors: NodeJS.ErrnoException[] = error instanceof AggregateError ? error.errors : [error];
+    return errors.map(({ code }) => code ?? NO_ERROR_CODE);
+}
+
+// RFC 9209 §2.3: a falha interna de um intermediário é um 500.
+function describeOwnFailure(error: NodeJS.ErrnoException, backend: BackendAddress): BackendFailure {
+    const message = PROXY_MESSAGES.outOfResources(serializeAuthority(backend), error.code ?? NO_ERROR_CODE);
+    return { status: STATUS_CODE.INTERNAL_SERVER_ERROR, message, error: PROXY_ERROR.PROXY_INTERNAL_ERROR, nextHop: backend };
 }
 
 function describeFailure(backend: BackendAddress, { problem, error }: BackendProblem): BackendFailure {

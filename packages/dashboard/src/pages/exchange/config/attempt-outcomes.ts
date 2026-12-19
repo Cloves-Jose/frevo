@@ -13,7 +13,8 @@ export type AttemptOutcome =
     | typeof PROXY_ERROR.HTTP_PROTOCOL_ERROR
     | typeof PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE
     | typeof PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE
-    | typeof PROXY_ERROR.HTTP_RESPONSE_TIMEOUT;
+    | typeof PROXY_ERROR.HTTP_RESPONSE_TIMEOUT
+    | typeof PROXY_ERROR.PROXY_INTERNAL_ERROR;
 
 // Se um dia vier outro tipo, o código já diz alguma coisa.
 export function outcomeLabelOf({ outcome }: Attempt, locale: Locale): string {

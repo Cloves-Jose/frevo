@@ -89,6 +89,7 @@ export const PT_BR: ExchangeMessages = {
             [PROXY_ERROR.HTTP_RESPONSE_HEADER_SECTION_SIZE]: "respondeu com cabeçalhos grandes demais",
             [PROXY_ERROR.HTTP_RESPONSE_INCOMPLETE]: "fechou a conexão no meio da resposta",
             [PROXY_ERROR.HTTP_RESPONSE_TIMEOUT]: "não respondeu no prazo",
+            [PROXY_ERROR.PROXY_INTERNAL_ERROR]: "não foi procurado: faltou ao frevo uma porta ou um arquivo do sistema",
         },
     },
     timeline: {

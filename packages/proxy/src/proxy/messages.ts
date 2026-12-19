@@ -81,6 +81,11 @@ export const PROXY_MESSAGES = {
         en: `The backend at ${authority} is back in rotation`,
         es: `El backend en ${authority} volvió a la rotación`,
     }),
+    outOfResources: (authority: string, code: string): LocalizedText => ({
+        "pt-BR": `O sistema não deixou o frevo abrir mais uma conexão com o backend em ${authority} (${code}): as portas ou os arquivos disponíveis acabaram, o que costuma acontecer num teste de carga. Espere alguns minutos ou reduza o ritmo das requisições`,
+        en: `The system did not let frevo open another connection to the backend at ${authority} (${code}): it ran out of ports or files, which usually happens in a load test. Wait a few minutes or lower the request rate`,
+        es: `El sistema no dejó que frevo abriera otra conexión con el backend en ${authority} (${code}): se agotaron los puertos o los archivos disponibles, algo habitual en una prueba de carga. Espera unos minutos o baja el ritmo de las peticiones`,
+    }),
     // Cada problema abaixo completa a frase que começa aqui.
     backendFailure: (authority: string, problem: LocalizedText): LocalizedText => ({
         "pt-BR": `O backend em ${authority} ${problem["pt-BR"]}`,

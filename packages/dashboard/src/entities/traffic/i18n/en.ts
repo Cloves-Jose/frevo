@@ -99,6 +99,10 @@ export const EN: TrafficMessages = {
             whatHappened: "The backend did not respond within the --timeout. This is a proxy timeout.",
             whatToDo: "Check whether your code is slow or stuck on this route.",
         },
+        [PROXY_ERROR.PROXY_INTERNAL_ERROR]: {
+            whatHappened: "The system did not let frevo open another connection: it ran out of ports or files. The backend is not to blame.",
+            whatToDo: "Wait a few minutes or lower the request rate: this usually happens in a load test.",
+        },
         [FREVO_ERROR.INTERNAL_ERROR]: {
             whatHappened: "An exception in frevo's handler.",
             whatToDo: "The stack trace is in frevo's log, with the same requestId.",

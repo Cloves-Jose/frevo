@@ -16,6 +16,8 @@ export const PROXY_ERROR = {
     HTTP_RESPONSE_HEADER_SECTION_SIZE: "http_response_header_section_size",
     HTTP_RESPONSE_INCOMPLETE: "http_response_incomplete",
     HTTP_RESPONSE_TIMEOUT: "http_response_timeout",
+    // A falha é do próprio frevo, e não do backend: faltou um recurso do sistema (portas, arquivos) para falar com ele.
+    PROXY_INTERNAL_ERROR: "proxy_internal_error",
 } as const;
 
 export type ProxyErrorType = (typeof PROXY_ERROR)[keyof typeof PROXY_ERROR];

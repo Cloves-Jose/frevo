@@ -2,7 +2,7 @@ import type net from "node:net";
 import { fail, succeed, type Result } from "../shared/result.js";
 import type { BackendAddress } from "./backend-address.js";
 import { connectToBackend } from "./backend-connection.js";
-import { describeConnectionError, describeConnectTimeout, type BackendFailure } from "./backend-failure.js";
+import { blamesBackend, describeConnectionError, describeConnectTimeout, type BackendFailure } from "./backend-failure.js";
 import type { BackendHealth } from "./backend-health.js";
 
 export interface ProbeSettings {
@@ -55,7 +55,7 @@ export class HealthProbes {
         const probe = await connectBriefly({ backend, timeoutMs: this.settings.timeoutMs });
         if (probe.ok) {
             this.health.markUp(backend);
-        } else {
+        } else if (blamesBackend(probe.error)) {
             this.health.markDown(backend, probe.error);
         }
     }
