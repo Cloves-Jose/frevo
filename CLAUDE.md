@@ -111,7 +111,10 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **Respostas provisórias (1xx) do backend:** davam 502. A troca com o backend as lê em laço até a resposta final (`isInterim`) e as repassa ao cliente (`sendInterim`, no `ConnectionInfo`), só com os campos de ponta a ponta. O 100 não é repassado, porque o `Expect` não chega ao backend; um cliente HTTP/1.0 não recebe nenhuma, e a um que não está lendo elas são dispensadas. Um 101 que ninguém pediu continua 502. Elas não aparecem no painel.
     - **`Expect: 100-continue`:** a conexão responde `100 Continue` quando a cabeça foi aceita, nenhum byte do corpo chegou e é a vez da requisição (`expectation.ts`). Um corpo acima do limite recebe o 413 sem ser pedido. Outras expectativas são ignoradas.
     - **Corpo `chunked` da requisição:** o `RequestReader` guarda a cabeça e o leitor do corpo entre os pacotes, e cada byte é decodificado uma vez só: 49 MB passaram de 10 s para 0,2 s. O bloqueio era pior que a demora: atrasava a sonda, e um backend saudável saía do rodízio.
-  - [ ] **Rodada 2, projetos reais:** Vite com HMR, Next.js, Express ou Nest, com cookies, upload e WebSocket.
+  - [x] **Rodada 2, projetos reais:** Vite e Next.js (desenvolvimento e produção) num Chrome de verdade, com HMR, *server actions*, SSR em stream e upload; Express, comparando 41 respostas diretas com as que passam pelo frevo, além de sessão, SSE, socket.io e WebSocket; Nest, Fastify (3000 requisições em paralelo, com *pipelining*) e servidores Python, um deles com respostas cruas fora do comum. Dois ajustes:
+    - **Caminho com codificação percentual fora do UTF-8** (`/caf%e9`) recebia 400 do frevo: decodificar passou do parser para o roteador (`decodePathSegments`, `RoutedRequest`), e o proxy repassa o alvo como chegou. Nas rotas da aplicação, o 400 continua, agora como a resposta de uma troca, e não como uma recusa da conexão.
+    - **Cliente que vai embora no meio da resposta** (`ClientClosedError`) vai ao log no `debug`, e não como aviso; a falha do backend no meio do corpo continua sendo um aviso.
+    - **Diferenças mantidas:** os trailers da resposta são descartados (a RFC permite); um método fora dos aceitos (`PROPFIND`) recebe 501; e uma resposta do backend com campo em várias linhas (*obs-fold*), `Content-Length` repetido, linhas só com LF ou cabeça acima de 16 KiB recebe 502.
   - [ ] **Rodada 3, resistência:** memória e conexões por horas, entradas aleatórias no parser e backends que caem e voltam.
   - [ ] **Rodada 4, ambientes:** a imagem arm64 em execução e o pacote publicado no macOS e no Linux.
 
@@ -381,7 +384,7 @@ src/
 │   ├── request-body.ts  escolhe o leitor do corpo: Content-Length ou chunked (recusa os dois juntos), limite de 1 MiB
 │   ├── chunked.ts       formato chunked: decodifica aos poucos (ChunkedDecoder; createChunkedReader, para o corpo inteiro da requisição), com ou sem limite, e codifica os chunks da resposta
 │   ├── incoming-response.ts  resposta recebida do backend: status line, cabeçalhos, o decodificador do corpo pelas regras da RFC 9112 §6.3 e o tamanho anunciado
-│   ├── target.ts        alvo da requisição → segmentos do caminho decodificados + query
+│   ├── target.ts        alvo da requisição → caminho como chegou + query; decodePathSegments, os segmentos decodificados, para quem interpreta o caminho
 │   ├── request-stream.ts  buffer por conexão: acumula bytes num bloco que dobra de tamanho, extrai requisições completas e entrega os bytes pendentes numa troca de protocolo ou numa recusa
 │   ├── request-deadline.ts  RequestDeadline: o prazo para a requisição chegar inteira (slowloris), iniciado no primeiro byte e nunca renovado, e quanto ela já esperou
 │   ├── upgrade.ts       pedido de troca para WebSocket (RFC 9110 §7.8): Connection com upgrade e o protocolo entre os do Upgrade
@@ -392,10 +395,10 @@ src/
 │   ├── handler.ts       RequestHandler: quem atende a requisição já lida (rotas da aplicação ou proxy), com o que só a conexão sabe (ConnectionInfo: o endereço, a porta e quanto a requisição levou para chegar; e como enviar uma resposta provisória, 1xx), e responde com HTTP ou com a troca de protocolo; scopeLoggerTo, o logger com o X-Request-Id da requisição
 │   ├── refusal.ts       RefusalHandler: quem responde às recusas da conexão (Refusal: o erro, os bytes recebidos, o endereço e a espera), injetado por quem cria a conexão; respondToRefusalsIn, o padrão, no idioma escolhido
 │   ├── server-sent-events.ts  formato text/event-stream (WHATWG HTML §9.2): um evento com id, nome e dados em várias linhas
-│   ├── routing.ts       roteamento genérico (Router, que ignora a conexão): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
+│   ├── routing.ts       roteamento genérico (Router, que ignora a conexão e entrega à rota os segmentos decodificados, RoutedRequest): padrões com parâmetros e curinga, 404, 405 com Allow, HEAD via GET
 │   ├── response.ts      modelo da resposta (status livre, campos com vários valores, corpo em memória ou em stream, com discard), a troca de protocolo (ProtocolSwitch, com takeOver), o relato do handler para o registro do tráfego (ResponseReport), a resposta a uma falha inesperada (buildInternalErrorResponse) e as duas cabeças: os campos na ordem em que saem (listHeadFields, listSwitchHeadFields) e a serialização
 │   ├── response-framing.ts  enquadramento da resposta: sem corpo (204, 304), Content-Length, chunked ou fechamento da conexão, escolhido num lugar só
-│   └── response-writer.ts  as opções de escrita de uma requisição (chooseWriteOptions; CLOSE_AFTER_RESPONSE nas recusas) e a cabeça planejada (planHead: enquadramento e persistência), que o registro do tráfego descreve sem escrever; ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain) e libera o corpo em qualquer desfecho, inclusive quando o cliente fecha a conexão; na troca de protocolo, escreve o 101
+│   └── response-writer.ts  as opções de escrita de uma requisição (chooseWriteOptions; CLOSE_AFTER_RESPONSE nas recusas) e a cabeça planejada (planHead: enquadramento e persistência), que o registro do tráfego descreve sem escrever; ResponseWriter, um por conexão: escreve cabeça e corpo no socket respeitando o backpressure (write/drain) e libera o corpo em qualquer desfecho, inclusive quando o cliente fecha a conexão (ClientClosedError); na troca de protocolo, escreve o 101
 ├── static/              servir arquivos do disco: caminho seguro, MIME types e envio em pedaços
 │   ├── mime-types.ts    extensão → Content-Type
 │   └── static-files.ts  handler de arquivos estáticos com proteção contra path traversal; findFileInside acha um arquivo pelos segmentos, ausente quando ele ou a pasta não existem
@@ -473,7 +476,7 @@ src/
 
 test/                    espelha src/ (ex.: src/http/request.ts → test/http/request.test.ts)
 ├── support/             helpers compartilhados pelos testes, sem equivalente em src/
-│   ├── http-request.ts  requisições de teste: buildRequest, rawRequest e HOST
+│   ├── http-request.ts  requisições de teste: buildRequest, rawRequest, HOST e expectDecoded (os segmentos de um caminho)
 │   ├── http-response.ts respostas cruas: rawResponse para montá-las; splitResponses, statusOf e bodyOf para lê-las
 │   ├── parse-result.ts  parseRequest, que lê uma requisição de uma vez, e as asserções do parse: expectComplete e expectInvalid
 │   ├── response-body.ts leitura do corpo em stream: expectStreamedBody, expectOpenEndedBody, readStreamedBody e readBodyStream

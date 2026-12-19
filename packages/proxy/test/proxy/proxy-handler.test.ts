@@ -106,6 +106,15 @@ describe("createProxyHandler", () => {
       expect(receivedByBackend()).toMatchObject({ method: "POST", target: "/api/itens?pagina=2", body: Buffer.from("{}") });
     });
 
+    it.each(["/caf%e9", "/%zz", "/a%2Fb/%25"])("envia o alvo %s como chegou, sem decodificá-lo", async (target) => {
+      backend = await startFakeBackend(replyWith(CREATED));
+      const proxy = createHttpServer(createProxyHandler(settingsFor(backend.port)));
+      const port = await listenOnFreePort(proxy);
+      await sendRaw(port, rawRequest([`GET ${target} HTTP/1.1`, HOST])).finally(() => closeServer(proxy));
+
+      expect(backend.received.map((request) => request.target)).toEqual([target]);
+    });
+
     it("envia os cabeçalhos de ponta a ponta, sem os da conexão com o cliente", async () => {
       const headers = { host: "localhost:8080", accept: "text/html", connection: "keep-alive, x-salto", "x-salto": "1" };
 

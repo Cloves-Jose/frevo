@@ -12,7 +12,8 @@ export const EMPTY_SEGMENT = "";
 const FIRST_SEGMENT_INDEX = 1;
 
 export interface RequestTarget {
-    pathSegments: string[];
+    // Como chegou: quem decodifica é quem o interpreta, como o roteador. O proxy só o repassa.
+    path: string;
     query: URLSearchParams;
 }
 
@@ -28,12 +29,13 @@ export function parseTarget(target: string): Result<RequestTarget, LocalizedText
     }
 
     const { path, query } = splitAtQuery(target);
-    const pathSegments = decodeSegments(splitPathSegments(path));
-    if (!pathSegments.ok) {
-        return fail(HTTP_MESSAGES.invalidPercentEncoding(decodeForMessage(path)));
-    }
+    return succeed({ path, query: new URLSearchParams(query) });
+}
 
-    return succeed({ pathSegments: pathSegments.value, query: new URLSearchParams(query) });
+// RFC 3986 §2.1: a codificação percentual representa bytes quaisquer, mas os segmentos são lidos como texto UTF-8.
+export function decodePathSegments(path: string): Result<string[], LocalizedText> {
+    const segments = decodeSegments(splitPathSegments(path));
+    return segments.ok ? segments : fail(HTTP_MESSAGES.invalidPercentEncoding(decodeForMessage(path)));
 }
 
 function splitAtQuery(target: string): SplitTarget {

@@ -78,6 +78,13 @@ describe("createRouter", () => {
       expect(response.body).toContain(target);
     });
 
+    it("responde 400 para uma codificação percentual que não dá para ler", async () => {
+      const response = await route(buildRequest({ target: "/users/%zz" }));
+
+      expect(response.status).toBe(STATUS_CODE.BAD_REQUEST);
+      expect(response.body).toContain("/users/%zz");
+    });
+
     it("cita o caminho com os acentos legíveis", async () => {
       const targetAsRead = Buffer.from("/ação").toString("latin1");
 

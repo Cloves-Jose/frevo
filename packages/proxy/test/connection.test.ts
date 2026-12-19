@@ -1,5 +1,5 @@
 import net from "node:net";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionTimeouts } from "../src/connection.js";
@@ -237,6 +237,25 @@ describe("HttpConnection com corpo de tamanho desconhecido", () => {
 
     expect(responses[0]).toContain("connection: close");
     expect(responses.map(bodyOf)).toEqual(["frevo"]);
+  });
+
+  it("avisa no log a falha no meio do corpo", async () => {
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => Readable.from(failAfterFirstPiece()) } });
+
+    await exchange([requestTo("/falha-no-meio")]);
+
+    expect(logger.at("warn")).toHaveLength(1);
+  });
+
+  it("não avisa quando é o cliente que vai embora no meio do corpo, como ao fechar uma aba com SSE", async () => {
+    const body = new PassThrough();
+    body.write("data: um\n\n");
+    handle.mockResolvedValue({ status: STATUS_CODE.OK, body: { open: () => body, discard: () => body.destroy() } });
+
+    await receiveUntilContains({ port, pieces: [requestTo("/eventos")] }, "data: um");
+    await vi.waitFor(() => expect(logger.last().message).toContain("no meio da resposta"));
+
+    expect(logger.at("warn")).toEqual([]);
   });
 
   it("derruba a conexão sem enviar o último chunk quando o stream falha no meio", async () => {

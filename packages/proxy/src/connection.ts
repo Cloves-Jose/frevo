@@ -9,11 +9,12 @@ import type { Refusal, RefusalHandler } from "./http/refusal.js";
 import { RequestDeadline } from "./http/request-deadline.js";
 import { RequestStream } from "./http/request-stream.js";
 import { buildInternalErrorResponse, discardResponse, isProtocolSwitch, type HandlerResponse, type HttpResponse, type InterimResponse, type ProtocolSwitch } from "./http/response.js";
-import { chooseWriteOptions, CLOSE_AFTER_RESPONSE, ResponseWriter, type WriteOptions } from "./http/response-writer.js";
+import { chooseWriteOptions, ClientClosedError, CLOSE_AFTER_RESPONSE, ResponseWriter, type WriteOptions } from "./http/response-writer.js";
 import { STATUS_CODE } from "./http/status.js";
 import { FREVO_MESSAGES } from "./messages.js";
 import type { Clock } from "./shared/clock.js";
 import type { LocalizedText } from "./shared/localized-text.js";
+import { LOG_LEVEL } from "./shared/log-entry.js";
 import { describeError, type Logger } from "./shared/logger.js";
 import { optionalField } from "./shared/optional-field.js";
 
@@ -244,8 +245,10 @@ export class HttpConnection {
 
     // Com o cabeçalho já enviado não há como avisar o cliente de uma falha no meio do corpo: resta derrubar
     // a conexão, e o cliente percebe pelo Content-Length que a resposta veio incompleta.
+    // Quando foi o cliente que saiu (uma aba fechada com SSE aberto), nada deu errado: só no detalhe do debug.
     private abort(error: unknown): void {
-        this.settings.logger.warn(FREVO_MESSAGES.responseAborted(this.clientAddress()), describeError(error));
+        const level = error instanceof ClientClosedError ? LOG_LEVEL.DEBUG : LOG_LEVEL.WARN;
+        this.settings.logger[level](FREVO_MESSAGES.responseAborted(this.clientAddress()), describeError(error));
         this.socket.destroy();
     }
 
