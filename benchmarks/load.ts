@@ -14,12 +14,15 @@ export interface Scenario {
 
 // Abaixo do que o mais lento aguenta: saturado, um proxy mostra o tamanho da fila, e não o próprio atraso.
 const FIXED_RATE = 500;
+// As que um navegador abre por servidor. Espalhada por muitas conexões, a mesma taxa deixa cada uma parada entre duas
+// requisições e esconde um atraso que só aparece quando elas vêm em seguida.
+const BROWSER_CONNECTIONS = 6;
 // Aquecimento: o V8 só compila o código quente depois de alguns segundos de uso.
 export const WARM_UP: Scenario = { name: "aquecimento", file: SMALL_FILE, options: ["-z", "5s", "-c", "50"] };
 export const SCENARIOS = {
     throughput: { name: "máximo de requisições", file: SMALL_FILE, options: ["-z", "10s", "-c", "50"] },
     // Com a correção, uma resposta lenta conta também o atraso das que esperaram por ela (coordinated omission).
-    latency: { name: "taxa fixa", file: SMALL_FILE, options: ["-z", "10s", "-c", "50", "-q", String(FIXED_RATE), "--latency-correction"] },
+    latency: { name: "taxa fixa", file: SMALL_FILE, options: ["-z", "10s", "-c", String(BROWSER_CONNECTIONS), "-q", String(FIXED_RATE), "--latency-correction"] },
     transfer: { name: "corpo de 10 MB", file: LARGE_FILE, options: ["-z", "10s", "-c", "4"] },
 } as const satisfies Record<string, Scenario>;
 
