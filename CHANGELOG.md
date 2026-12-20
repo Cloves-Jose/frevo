@@ -11,8 +11,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- **Connections to the backend are reused** instead of opened for every request. In a local load of `GET` requests, frevo handles about three times as many per second, and no longer runs out of system ports. A reused connection that the backend was already closing is replaced without the client noticing. `POST` and `PATCH` always go over a new connection, because they cannot be repeated safely.
+- **Connections to the backend are reused** instead of opened for every request. In a local load of `GET` requests, frevo handles about three times as many per second, and no longer runs out of system ports at that rate. A reused connection that the backend was already closing is replaced without the client noticing. `POST` and `PATCH` always go over a new connection, because they cannot be repeated safely.
 - frevo no longer sends `Connection: close` to the backend, except with `reuseConnections: false`.
+
+### Fixed
+
+- **About 40 ms of delay per request on Linux, including the Docker image:** on a persistent connection, the body of a response waited for the client to acknowledge its headers (Nagle's algorithm with delayed acknowledgments). In a test with one request at a time, each one went from 44 ms to 0.5 ms. Windows was not affected on `localhost`.
 
 ## [1.1.1] - 2026-12-19
 
