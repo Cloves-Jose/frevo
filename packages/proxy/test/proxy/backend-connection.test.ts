@@ -1,9 +1,25 @@
-import { describe, expect, it, vi } from "vitest";
-import { shareLookups } from "../../src/proxy/backend-connection.js";
+import net from "node:net";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { connectToBackend, shareLookups } from "../../src/proxy/backend-connection.js";
 
 type Resolve = Parameters<typeof shareLookups>[0];
 
 const OPTIONS = { all: true };
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("connectToBackend", () => {
+  it("envia cada escrita na hora, sem esperar a confirmação da anterior", () => {
+    const setNoDelay = vi.spyOn(net.Socket.prototype, "setNoDelay");
+
+    const socket = connectToBackend({ host: "127.0.0.1", port: 9 }).on("error", () => undefined);
+    socket.destroy();
+
+    expect(setNoDelay).toHaveBeenCalledExactlyOnceWith(true);
+  });
+});
 
 describe("shareLookups", () => {
   it("consulta uma vez só o nome pedido várias vezes ao mesmo tempo, e responde a todos", () => {

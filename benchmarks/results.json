@@ -1,5 +1,5 @@
 {
-  "measuredAt": "2026-12-16T22:00:22.571Z",
+  "measuredAt": "2026-12-20T12:12:32.589Z",
   "machine": {
     "cpu": "Intel(R) Core(TM) i5-10300H CPU @ 2.50GHz",
     "docker": "29.3.1, 6.6.87.2-microsoft-standard-WSL2"
@@ -10,64 +10,64 @@
       "rounds": [
         {
           "throughput": {
-            "requestsPerSecond": 39288.87084199834,
-            "bytesPerSecond": 40226685.79115958,
-            "p50Ms": 1.1030849999999999,
-            "p99Ms": 4.962481
+            "requestsPerSecond": 32673.26981523759,
+            "bytesPerSecond": 33452310.347516358,
+            "p50Ms": 1.45845,
+            "p99Ms": 4.26204
           },
           "latency": {
-            "requestsPerSecond": 499.99302374260867,
-            "bytesPerSecond": 511890.4782167879,
-            "p50Ms": 0.242518,
-            "p99Ms": 0.585345
+            "requestsPerSecond": 500.03638057131445,
+            "bytesPerSecond": 511934.8667316797,
+            "p50Ms": 0.19772,
+            "p99Ms": 0.42232800000000004
           },
           "transfer": {
-            "requestsPerSecond": 676.7195609851419,
-            "bytesPerSecond": 7091726956.429563,
-            "p50Ms": 5.078784000000001,
-            "p99Ms": 16.123117999999998
+            "requestsPerSecond": 650.5535030120636,
+            "bytesPerSecond": 6817356472.462829,
+            "p50Ms": 5.6937869999999995,
+            "p99Ms": 13.832027
           },
           "peakMemoryBytes": 0
         },
         {
           "throughput": {
-            "requestsPerSecond": 40246.675105444454,
-            "bytesPerSecond": 41207477.803348675,
-            "p50Ms": 1.0402770000000001,
-            "p99Ms": 5.164682
+            "requestsPerSecond": 37178.43175634778,
+            "bytesPerSecond": 38065596.19277137,
+            "p50Ms": 1.132689,
+            "p99Ms": 5.41742
           },
           "latency": {
-            "requestsPerSecond": 500.00514907322133,
-            "bytesPerSecond": 511902.89207256417,
-            "p50Ms": 0.220117,
-            "p99Ms": 0.463132
+            "requestsPerSecond": 500.02748931368114,
+            "bytesPerSecond": 511925.7639044286,
+            "p50Ms": 0.300925,
+            "p99Ms": 1.186199
           },
           "transfer": {
-            "requestsPerSecond": 704.7193384322873,
-            "bytesPerSecond": 7385324621.134256,
-            "p50Ms": 4.807259999999999,
-            "p99Ms": 14.482432
+            "requestsPerSecond": 816.4718257626267,
+            "bytesPerSecond": 8557134479.536952,
+            "p50Ms": 4.585088,
+            "p99Ms": 11.270252999999999
           },
           "peakMemoryBytes": 0
         },
         {
           "throughput": {
-            "requestsPerSecond": 34960.15123558974,
-            "bytesPerSecond": 35794383.7233693,
-            "p50Ms": 1.350898,
-            "p99Ms": 4.610835
+            "requestsPerSecond": 29354.230334475178,
+            "bytesPerSecond": 30054024.31223132,
+            "p50Ms": 1.5749119999999999,
+            "p99Ms": 5.372284
           },
           "latency": {
-            "requestsPerSecond": 500.01801454624496,
-            "bytesPerSecond": 511916.0636826183,
-            "p50Ms": 0.222716,
-            "p99Ms": 0.529039
+            "requestsPerSecond": 500.02392620985927,
+            "bytesPerSecond": 511922.11601569277,
+            "p50Ms": 0.24301699999999998,
+            "p99Ms": 0.458137
           },
           "transfer": {
-            "requestsPerSecond": 700.6971752847357,
-            "bytesPerSecond": 7343149322.451029,
-            "p50Ms": 4.883168,
-            "p99Ms": 14.92652
+            "requestsPerSecond": 594.5359508247072,
+            "bytesPerSecond": 6229968144.726766,
+            "p50Ms": 6.503122,
+            "p99Ms": 14.340503
           },
           "peakMemoryBytes": 0
         }
@@ -78,66 +78,66 @@
       "rounds": [
         {
           "throughput": {
-            "requestsPerSecond": 978.7603905535912,
-            "bytesPerSecond": 997132.9385383619,
-            "p50Ms": 48.018516,
-            "p99Ms": 91.806706
+            "requestsPerSecond": 1334.1203414272059,
+            "bytesPerSecond": 1361020.3026519539,
+            "p50Ms": 32.676302,
+            "p99Ms": 101.186876
           },
           "latency": {
-            "requestsPerSecond": 500.4479459069065,
-            "bytesPerSecond": 511946.7498588135,
-            "p50Ms": 1.374104,
-            "p99Ms": 34.862235
+            "requestsPerSecond": 500.0608926378791,
+            "bytesPerSecond": 511959.96206877445,
+            "p50Ms": 0.650265,
+            "p99Ms": 37.169817
           },
           "transfer": {
-            "requestsPerSecond": 29.69370269909198,
-            "bytesPerSecond": 307167625.3337071,
-            "p50Ms": 134.629456,
-            "p99Ms": 251.961993
+            "requestsPerSecond": 32.99448742621657,
+            "bytesPerSecond": 341778673.1231208,
+            "p50Ms": 122.59292099999999,
+            "p99Ms": 174.60408999999999
           },
-          "peakMemoryBytes": 219582464
+          "peakMemoryBytes": 209063936
         },
         {
           "throughput": {
-            "requestsPerSecond": 973.8792783447612,
-            "bytesPerSecond": 992133.5411676028,
-            "p50Ms": 48.000518,
-            "p99Ms": 102.031054
+            "requestsPerSecond": 1634.73764322136,
+            "bytesPerSecond": 1668853.1073550016,
+            "p50Ms": 27.533355,
+            "p99Ms": 81.371978
           },
           "latency": {
-            "requestsPerSecond": 499.9822098411604,
-            "bytesPerSecond": 511879.40699594904,
-            "p50Ms": 1.343899,
-            "p99Ms": 30.509445
+            "requestsPerSecond": 500.04187378247843,
+            "bytesPerSecond": 511940.49065512687,
+            "p50Ms": 0.634454,
+            "p99Ms": 32.210308
           },
           "transfer": {
-            "requestsPerSecond": 30.29441782333532,
-            "bytesPerSecond": 313466463.3529035,
-            "p50Ms": 131.949059,
-            "p99Ms": 239.963309
+            "requestsPerSecond": 33.49127582072106,
+            "bytesPerSecond": 346988268.64421374,
+            "p50Ms": 118.47646,
+            "p99Ms": 195.04643299999998
           },
-          "peakMemoryBytes": 184733696
+          "peakMemoryBytes": 251916288
         },
         {
           "throughput": {
-            "requestsPerSecond": 1005.9285541027967,
-            "bytesPerSecond": 1024952.2206405739,
-            "p50Ms": 47.946015,
-            "p99Ms": 92.261966
+            "requestsPerSecond": 952.2233618781316,
+            "bytesPerSecond": 969958.2095838723,
+            "p50Ms": 41.127714000000005,
+            "p99Ms": 181.39391899999998
           },
           "latency": {
-            "requestsPerSecond": 500.0162087337874,
-            "bytesPerSecond": 511914.2149004182,
-            "p50Ms": 1.688024,
-            "p99Ms": 46.144702
+            "requestsPerSecond": 500.02352165237505,
+            "bytesPerSecond": 511921.7018316657,
+            "p50Ms": 0.838267,
+            "p99Ms": 23.642504000000002
           },
           "transfer": {
-            "requestsPerSecond": 27.49445952272543,
-            "bytesPerSecond": 284106844.9194132,
-            "p50Ms": 144.092822,
-            "p99Ms": 251.94677399999998
+            "requestsPerSecond": 29.693768183718166,
+            "bytesPerSecond": 307168302.7418877,
+            "p50Ms": 129.43184499999998,
+            "p99Ms": 253.632988
           },
-          "peakMemoryBytes": 214245376
+          "peakMemoryBytes": 206753792
         }
       ]
     },
@@ -146,66 +146,202 @@
       "rounds": [
         {
           "throughput": {
-            "requestsPerSecond": 1390.8268249034372,
-            "bytesPerSecond": 1419089.5133809806,
-            "p50Ms": 34.616384,
-            "p99Ms": 83.027518
+            "requestsPerSecond": 5137.6534446653595,
+            "bytesPerSecond": 5255940.842082619,
+            "p50Ms": 9.242732,
+            "p99Ms": 21.170234999999998
           },
           "latency": {
-            "requestsPerSecond": 500.0634141604678,
-            "bytesPerSecond": 511962.5435916007,
-            "p50Ms": 1.19549,
-            "p99Ms": 11.909397
+            "requestsPerSecond": 499.9928522317567,
+            "bytesPerSecond": 511890.3026247939,
+            "p50Ms": 0.5980249999999999,
+            "p99Ms": 1.932292
           },
           "transfer": {
-            "requestsPerSecond": 27.891868348917818,
-            "bytesPerSecond": 288274355.917727,
-            "p50Ms": 133.734107,
-            "p99Ms": 304.65344
+            "requestsPerSecond": 34.89401497506208,
+            "bytesPerSecond": 361696681.74897677,
+            "p50Ms": 112.169456,
+            "p99Ms": 208.527127
           },
-          "peakMemoryBytes": 210767872
+          "peakMemoryBytes": 186597376
         },
         {
           "throughput": {
-            "requestsPerSecond": 1340.8372077995136,
-            "bytesPerSecond": 1367898.6857375419,
-            "p50Ms": 35.116027,
-            "p99Ms": 87.37805399999999
+            "requestsPerSecond": 3760.753985722908,
+            "bytesPerSecond": 3845895.5452532144,
+            "p50Ms": 11.862458,
+            "p99Ms": 33.233282
           },
           "latency": {
-            "requestsPerSecond": 500.1305310190196,
-            "bytesPerSecond": 511928.8922065934,
-            "p50Ms": 1.113778,
-            "p99Ms": 5.206279
+            "requestsPerSecond": 500.04654477434036,
+            "bytesPerSecond": 511945.27279436565,
+            "p50Ms": 0.580637,
+            "p99Ms": 1.822214
           },
           "transfer": {
-            "requestsPerSecond": 31.29379187810902,
-            "bytesPerSecond": 323945719.03276145,
-            "p50Ms": 121.612259,
-            "p99Ms": 252.708154
+            "requestsPerSecond": 29.392098627937408,
+            "bytesPerSecond": 304005315.3454948,
+            "p50Ms": 128.722303,
+            "p99Ms": 281.61407199999996
           },
-          "peakMemoryBytes": 214196224
+          "peakMemoryBytes": 183648256
         },
         {
           "throughput": {
-            "requestsPerSecond": 1245.1246047095674,
-            "bytesPerSecond": 1269888.7274081495,
-            "p50Ms": 37.931937,
-            "p99Ms": 84.833046
+            "requestsPerSecond": 4821.777324851812,
+            "bytesPerSecond": 4932381.172482371,
+            "p50Ms": 9.911035,
+            "p99Ms": 20.057553
           },
           "latency": {
-            "requestsPerSecond": 500.03315681767947,
-            "bytesPerSecond": 511931.56626805017,
-            "p50Ms": 1.22189,
-            "p99Ms": 63.82347600000001
+            "requestsPerSecond": 500.0215612176745,
+            "bytesPerSecond": 511919.6947479491,
+            "p50Ms": 0.544043,
+            "p99Ms": 15.979657000000001
           },
           "transfer": {
-            "requestsPerSecond": 28.294954112731656,
-            "bytesPerSecond": 292500541.88111544,
-            "p50Ms": 136.47983499999998,
-            "p99Ms": 237.19264
+            "requestsPerSecond": 32.09221029630543,
+            "bytesPerSecond": 332317928.8679074,
+            "p50Ms": 120.858723,
+            "p99Ms": 195.360581
           },
-          "peakMemoryBytes": 220577792
+          "peakMemoryBytes": 190894080
+        }
+      ]
+    },
+    {
+      "name": "Nginx",
+      "rounds": [
+        {
+          "throughput": {
+            "requestsPerSecond": 7277.237215442899,
+            "bytesPerSecond": 7446772.359502615,
+            "p50Ms": 6.639089,
+            "p99Ms": 10.908747
+          },
+          "latency": {
+            "requestsPerSecond": 500.0520983093258,
+            "bytesPerSecond": 511950.9584770542,
+            "p50Ms": 0.300427,
+            "p99Ms": 1.2729130000000002
+          },
+          "transfer": {
+            "requestsPerSecond": 43.886126915047186,
+            "bytesPerSecond": 455986415.6262311,
+            "p50Ms": 75.338594,
+            "p99Ms": 197.38963900000002
+          },
+          "peakMemoryBytes": 21311488
+        },
+        {
+          "throughput": {
+            "requestsPerSecond": 6366.999522942674,
+            "bytesPerSecond": 6514791.645009859,
+            "p50Ms": 7.587166,
+            "p99Ms": 12.783654
+          },
+          "latency": {
+            "requestsPerSecond": 500.00481968253104,
+            "bytesPerSecond": 511902.554843943,
+            "p50Ms": 0.390031,
+            "p99Ms": 0.701357
+          },
+          "transfer": {
+            "requestsPerSecond": 37.39285406479895,
+            "bytesPerSecond": 387898990.8348858,
+            "p50Ms": 95.29636099999999,
+            "p99Ms": 223.566109
+          },
+          "peakMemoryBytes": 22097920
+        },
+        {
+          "throughput": {
+            "requestsPerSecond": 6594.241158169133,
+            "bytesPerSecond": 6747487.140181117,
+            "p50Ms": 7.358003999999999,
+            "p99Ms": 11.930893999999999
+          },
+          "latency": {
+            "requestsPerSecond": 500.0780665259943,
+            "bytesPerSecond": 511977.54461369547,
+            "p50Ms": 0.358328,
+            "p99Ms": 0.635351
+          },
+          "transfer": {
+            "requestsPerSecond": 38.89190251921437,
+            "bytesPerSecond": 403617724.8523207,
+            "p50Ms": 80.081418,
+            "p99Ms": 362.142966
+          },
+          "peakMemoryBytes": 23674880
+        }
+      ]
+    },
+    {
+      "name": "frevo, uma conexão por requisição",
+      "rounds": [
+        {
+          "throughput": {
+            "requestsPerSecond": 1226.1713184020116,
+            "bytesPerSecond": 1250480.802118492,
+            "p50Ms": 36.076163,
+            "p99Ms": 111.684732
+          },
+          "latency": {
+            "requestsPerSecond": 500.053382723417,
+            "bytesPerSecond": 511952.2734540882,
+            "p50Ms": 1.289111,
+            "p99Ms": 41.500696
+          },
+          "transfer": {
+            "requestsPerSecond": 29.59272727063106,
+            "bytesPerSecond": 306108962.44711274,
+            "p50Ms": 135.082304,
+            "p99Ms": 230.73281400000002
+          },
+          "peakMemoryBytes": 202969088
+        },
+        {
+          "throughput": {
+            "requestsPerSecond": 1099.7992453790011,
+            "bytesPerSecond": 1121075.8270169015,
+            "p50Ms": 41.353932,
+            "p99Ms": 110.660916
+          },
+          "latency": {
+            "requestsPerSecond": 499.9501102284754,
+            "bytesPerSecond": 511539.3537436596,
+            "p50Ms": 1.5898290000000002,
+            "p99Ms": 44.369395
+          },
+          "transfer": {
+            "requestsPerSecond": 26.194433970919956,
+            "bytesPerSecond": 270475135.0090371,
+            "p50Ms": 153.54379,
+            "p99Ms": 209.374469
+          },
+          "peakMemoryBytes": 223535104
+        },
+        {
+          "throughput": {
+            "requestsPerSecond": 1209.2280203127484,
+            "bytesPerSecond": 1233130.6441322088,
+            "p50Ms": 38.532793000000005,
+            "p99Ms": 92.991123
+          },
+          "latency": {
+            "requestsPerSecond": 500.02942699674134,
+            "bytesPerSecond": 511927.7476951241,
+            "p50Ms": 1.432706,
+            "p99Ms": 52.474153
+          },
+          "transfer": {
+            "requestsPerSecond": 26.69270567364348,
+            "bytesPerSecond": 275700147.31046444,
+            "p50Ms": 152.06489000000002,
+            "p99Ms": 242.035221
+          },
+          "peakMemoryBytes": 210862080
         }
       ]
     },
@@ -214,134 +350,66 @@
       "rounds": [
         {
           "throughput": {
-            "requestsPerSecond": 3869.308830146322,
-            "bytesPerSecond": 3957053.6855355357,
-            "p50Ms": 12.102513,
-            "p99Ms": 29.133996999999997
+            "requestsPerSecond": 3967.983643050459,
+            "bytesPerSecond": 4058096.5615815744,
+            "p50Ms": 12.045449999999999,
+            "p99Ms": 25.988466000000003
           },
           "latency": {
-            "requestsPerSecond": 500.01931558318734,
-            "bytesPerSecond": 511917.3956780482,
-            "p50Ms": 0.48593600000000003,
-            "p99Ms": 1.438605
+            "requestsPerSecond": 500.02497485270317,
+            "bytesPerSecond": 511923.1896112458,
+            "p50Ms": 0.37973,
+            "p99Ms": 0.859869
           },
           "transfer": {
-            "requestsPerSecond": 39.89520742463777,
-            "bytesPerSecond": 414137770.00241363,
-            "p50Ms": 82.87969000000001,
-            "p99Ms": 211.903326
+            "requestsPerSecond": 38.190666766264194,
+            "bytesPerSecond": 396264886.72640437,
+            "p50Ms": 85.40874699999999,
+            "p99Ms": 207.073286
           },
-          "peakMemoryBytes": 19030016
+          "peakMemoryBytes": 20205568
         },
         {
           "throughput": {
-            "requestsPerSecond": 4099.54709124632,
-            "bytesPerSecond": 4192817.9105515033,
-            "p50Ms": 11.834666,
-            "p99Ms": 20.003948
+            "requestsPerSecond": 3197.526865384639,
+            "bytesPerSecond": 3269150.027877365,
+            "p50Ms": 14.884725999999999,
+            "p99Ms": 28.231824999999997
           },
           "latency": {
-            "requestsPerSecond": 500.01226819743067,
-            "bytesPerSecond": 511910.1805980494,
-            "p50Ms": 0.491934,
-            "p99Ms": 2.716187
+            "requestsPerSecond": 500.0358739494207,
+            "bytesPerSecond": 511934.3480545959,
+            "p50Ms": 0.559643,
+            "p99Ms": 1.810744
           },
           "transfer": {
-            "requestsPerSecond": 40.792080723349365,
-            "bytesPerSecond": 423542478.4797299,
-            "p50Ms": 80.971278,
-            "p99Ms": 205.854846
+            "requestsPerSecond": 32.29334562351281,
+            "bytesPerSecond": 334426831.9066892,
+            "p50Ms": 116.21565100000001,
+            "p99Ms": 233.296174
           },
-          "peakMemoryBytes": 19464192
+          "peakMemoryBytes": 17305600
         },
         {
           "throughput": {
-            "requestsPerSecond": 4041.5581202562894,
-            "bytesPerSecond": 4133437.2145226593,
-            "p50Ms": 11.988806,
-            "p99Ms": 19.430369
+            "requestsPerSecond": 3607.57178820136,
+            "bytesPerSecond": 3689035.111817727,
+            "p50Ms": 13.519594,
+            "p99Ms": 19.610529000000003
           },
           "latency": {
-            "requestsPerSecond": 499.9846261975772,
-            "bytesPerSecond": 511881.880850149,
-            "p50Ms": 0.49123600000000006,
-            "p99Ms": 1.224791
+            "requestsPerSecond": 500.0342127987794,
+            "bytesPerSecond": 511932.6473764748,
+            "p50Ms": 0.411331,
+            "p99Ms": 2.3053700000000004
           },
           "transfer": {
-            "requestsPerSecond": 40.692466058479546,
-            "bytesPerSecond": 422497905.3013196,
-            "p50Ms": 85.386694,
-            "p99Ms": 214.776952
+            "requestsPerSecond": 40.59189547897732,
+            "bytesPerSecond": 421443407.19933933,
+            "p50Ms": 83.276299,
+            "p99Ms": 191.419532
           },
-          "peakMemoryBytes": 18354176
-        }
-      ]
-    },
-    {
-      "name": "Nginx, conexões reaproveitadas",
-      "rounds": [
-        {
-          "throughput": {
-            "requestsPerSecond": 7662.468960326055,
-            "bytesPerSecond": 7841249.438567536,
-            "p50Ms": 6.368067,
-            "p99Ms": 10.558475
-          },
-          "latency": {
-            "requestsPerSecond": 499.9917441375205,
-            "bytesPerSecond": 511889.1681631884,
-            "p50Ms": 0.38372900000000004,
-            "p99Ms": 0.8497640000000001
-          },
-          "transfer": {
-            "requestsPerSecond": 43.2953061956627,
-            "bytesPerSecond": 449790340.5649551,
-            "p50Ms": 68.58314299999999,
-            "p99Ms": 256.240905
-          },
-          "peakMemoryBytes": 20242432
-        },
-        {
-          "throughput": {
-            "requestsPerSecond": 7491.183518167967,
-            "bytesPerSecond": 7665955.7398246145,
-            "p50Ms": 6.484304,
-            "p99Ms": 10.45919
-          },
-          "latency": {
-            "requestsPerSecond": 499.9894089426021,
-            "bytesPerSecond": 511886.7774017442,
-            "p50Ms": 0.39153,
-            "p99Ms": 1.037579
-          },
-          "transfer": {
-            "requestsPerSecond": 46.09140051077712,
-            "bytesPerSecond": 479109842.22491986,
-            "p50Ms": 82.60395399999999,
-            "p99Ms": 141.99448
-          },
-          "peakMemoryBytes": 28491776
-        },
-        {
-          "throughput": {
-            "requestsPerSecond": 7577.771531730983,
-            "bytesPerSecond": 7754519.823828595,
-            "p50Ms": 6.451868999999999,
-            "p99Ms": 9.863017
-          },
-          "latency": {
-            "requestsPerSecond": 500.0162425792153,
-            "bytesPerSecond": 511914.24955120625,
-            "p50Ms": 0.389115,
-            "p99Ms": 0.937836
-          },
-          "transfer": {
-            "requestsPerSecond": 41.19132017736962,
-            "bytesPerSecond": 427728877.09933627,
-            "p50Ms": 81.199491,
-            "p99Ms": 285.325718
-          },
-          "peakMemoryBytes": 23683072
+          "peakMemoryBytes": 25894912
         }
       ]
     }

@@ -28,14 +28,16 @@ export interface Target {
 
 const NGINX_CONFIG = "/etc/nginx/nginx.conf";
 const MINIMAL_PROXY = "/node-proxy.cjs";
+const FREVO_CONFIG = "/config/frevo.config.ts";
 const PROXY_URL = `http://${PROXY}:8080`;
 
 export const TARGETS: readonly Target[] = [
     { name: "Sem proxy", url: `http://${BACKEND}`, start: () => undefined },
     { name: "frevo", url: PROXY_URL, start: () => startProxy([FREVO_IMAGE, "--target", "backend:80"]) },
     { name: "Proxy mínimo com node:http", url: PROXY_URL, start: startMinimalProxy },
+    { name: "Nginx", url: PROXY_URL, start: () => startNginx("keepalive.conf") },
+    { name: "frevo, uma conexão por requisição", url: PROXY_URL, start: startFrevoWithoutReuse },
     { name: "Nginx, uma conexão por requisição", url: PROXY_URL, start: () => startNginx("close.conf") },
-    { name: "Nginx, conexões reaproveitadas", url: PROXY_URL, start: () => startNginx("keepalive.conf") },
 ];
 
 export function startBackend(): void {
@@ -61,6 +63,10 @@ export function readPeakMemoryBytes({ url }: Target): number {
 
 function startNginx(config: string): void {
     startProxy([...mount(`nginx/${config}`, NGINX_CONFIG), NGINX_IMAGE]);
+}
+
+function startFrevoWithoutReuse(): void {
+    startProxy([...mount("no-reuse.config.ts", FREVO_CONFIG), FREVO_IMAGE, "--target", "backend:80"]);
 }
 
 // Com o Node da imagem do frevo: a mesma versão para os dois.

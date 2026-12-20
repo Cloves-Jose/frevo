@@ -86,7 +86,7 @@ export default {
 
 ## Not for production
 
-frevo is a development tool. It has no TLS, and Nginx is 4 to 8 times faster: with one CPU each, frevo handles about 1,000 requests per second, and Nginx, 4,000 to 7,600. On your machine, what it adds is about 1 ms per request.
+frevo is a development tool. It has no TLS, and Nginx is about 5 times faster: with one CPU each, frevo handles about 1,300 requests per second, and Nginx, 6,600. On your machine, what it adds is under 1 ms to a typical request.
 
 ## Built from scratch
 

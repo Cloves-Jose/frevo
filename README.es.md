@@ -86,7 +86,7 @@ export default {
 
 ## No es para producción
 
-frevo es una herramienta de desarrollo. No tiene TLS, y Nginx es de 4 a 8 veces más rápido: con una CPU para cada uno, frevo atiende unas 1.000 peticiones por segundo, y Nginx, de 4.000 a 7.600. En tu máquina, añade alrededor de 1 ms por petición.
+frevo es una herramienta de desarrollo. No tiene TLS, y Nginx es unas 5 veces más rápido: con una CPU para cada uno, frevo atiende unas 1.300 peticiones por segundo, y Nginx, 6.600. En tu máquina, añade menos de 1 ms a una petición típica.
 
 ## Hecho desde cero
 

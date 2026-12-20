@@ -7,9 +7,10 @@ type Lookup = (hostname: string, options: LookupOptions, callback: LookupCallbac
 
 const lookupBackend = shareLookups(lookup as Lookup);
 
-// A conexão com um backend, para uma requisição ou para uma sonda.
+// A conexão com um backend, para uma requisição ou para uma sonda. Sem o algoritmo de Nagle, como a do cliente: num
+// WebSocket, uma mensagem pequena não pode esperar a confirmação da anterior.
 export function connectToBackend({ host, port }: BackendAddress): net.Socket {
-    return net.connect({ host, port, lookup: lookupBackend as net.LookupFunction });
+    return net.connect({ host, port, lookup: lookupBackend as net.LookupFunction }).setNoDelay(true);
 }
 
 // Quem pede um nome que já está sendo consultado espera a mesma resposta. O Node resolve poucos nomes ao mesmo tempo, e o

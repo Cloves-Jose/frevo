@@ -119,14 +119,13 @@ Comparei com o Nginx, uma CPU para cada um, numa resposta de 1 KB:
 
 | | Requisições por segundo | p50 | p99 |
 |---|---:|---:|---:|
-| frevo | 979 | 1,4 ms | 34,9 ms |
-| Proxy mínimo com `node:http` | 1.341 | 1,2 ms | 11,9 ms |
-| Nginx, uma conexão por requisição | 4.042 | 0,5 ms | 1,4 ms |
-| Nginx, conexões reaproveitadas | 7.578 | 0,4 ms | 0,9 ms |
+| frevo | 1.334 | 0,7 ms | 32,2 ms |
+| Proxy mínimo com `node:http` | 4.822 | 0,6 ms | 1,9 ms |
+| Nginx | 6.594 | 0,4 ms | 0,7 ms |
 
-O Nginx é de 4 a 8 vezes mais rápido, e é ele que você deve usar em produção. O dado que mais me interessou é a segunda linha: um proxy de menos de 20 linhas com o `http` do próprio Node faz 1.341. O meu, que escreve o protocolo em TypeScript e ainda registra cada troca para o painel, faz 27% menos.
+O Nginx é cerca de 5 vezes mais rápido, e é ele que você deve usar em produção. O dado que mais me interessou é a segunda linha: um proxy de menos de 20 linhas com o `http` do próprio Node faz 4.822. O meu, que escreve o protocolo em TypeScript e ainda registra cada troca para o painel, faz 28% disso.
 
-O p99 também conta: uma em cada cem requisições leva 35 ms ou mais, porque, com uma CPU só, a coleta de lixo do Node para o atendimento. Para desenvolvimento local, cerca de 1 ms na requisição típica não atrapalha. Para produção, seria um problema.
+O p99 também conta: uma em cada cem requisições leva 32 ms ou mais, porque, com uma CPU só, a coleta de lixo do Node para o atendimento. Para desenvolvimento local, menos de 1 ms na requisição típica não atrapalha. Para produção, seria um problema.
 
 O método, as configurações e os limites desses números estão [no repositório](https://github.com/Cloves-Jose/frevo/blob/main/benchmarks/README.md).
 
