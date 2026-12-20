@@ -44,7 +44,10 @@ export class HttpServer extends net.Server {
         return count;
     }
 
+    // O algoritmo de Nagle (RFC 896) guarda um envio pequeno até a confirmação do anterior, que o cliente atrasa uns 40 ms
+    // no Linux: o corpo de uma resposta esperaria isso depois da cabeça, numa conexão persistente.
     private attend(socket: net.Socket): void {
+        socket.setNoDelay(true);
         this.settings.logger.debug(FREVO_MESSAGES.newConnection(String(socket.remoteAddress)), { client: socket.remoteAddress });
         const connection = new HttpConnection(socket, this.settings);
         this.openConnections.add(connection);

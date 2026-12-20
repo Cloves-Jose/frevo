@@ -39,6 +39,15 @@ describe("servidor HTTP via socket TCP real", () => {
     expect(response.endsWith(HEAD_TERMINATOR + "ok\n")).toBe(true);
   });
 
+  it("envia o corpo sem esperar a confirmação da cabeça", async () => {
+    const setNoDelay = vi.fn();
+    server.prependOnceListener("connection", (socket) => vi.spyOn(socket, "setNoDelay").mockImplementation(setNoDelay));
+
+    await sendRaw(port, HEALTH_REQUEST);
+
+    expect(setNoDelay).toHaveBeenCalledExactlyOnceWith(true);
+  });
+
   it("responde 404 para rota desconhecida", async () => {
     const response = await sendRaw(port, rawRequest(["GET /nada HTTP/1.1", HOST]));
 
