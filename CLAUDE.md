@@ -121,7 +121,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
   - [x] **1.1.1:** as correções das rodadas 1 a 3, sem esperar a 4, por causa da correção de segurança (CR, LF e NUL soltos). Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e as correções, comparadas com a 1.1.0.
   - [x] **Rodada 4, ambientes:** a 1.1.1 como publicada, sem nenhum defeito. A imagem arm64 passou em todos os testes da imagem, emulada. O pacote do npm foi testado em Linux com glibc (Node 22.18, 24 e 26) e com musl, em x64 e em arm64: idiomas, `frevo.config.ts`, rodízio, queda e volta de um backend, painel e encerramento. O macOS, o arm64 sem emulação e o Windows ficam com o `published.yml`, que roda as suítes do pacote e da imagem sobre o que está publicado (`FREVO_PACKAGE` e `FREVO_IMAGE`); a do pacote ganhou o encerramento pelo `SIGTERM`.
 
-- [ ] **Etapa 13, pool de conexões com o backend** (ver "Decisões do pool de conexões"):
+- [x] **Etapa 13, pool de conexões com o backend** (ver "Decisões do pool de conexões"):
   - [x] **Parte 1, o pool e a repetição:** a conexão com o backend passa a ser um objeto próprio (`PersistentConnection`), que ouve os eventos do socket uma vez só e os entrega a quem a está usando: a troca, o corpo ou o pool. O `ConnectionPool` guarda as paradas e as fecha no fim do prazo, quando o backend as fecha, quando chegam bytes que ninguém pediu e quando o backend cai ou volta. A conexão é devolvida no fim do corpo, e não no fim da leitura pelo cliente. `connection-choice.ts` escolhe entre uma parada e uma nova, e repete a requisição quando a reaproveitada já não servia (`ExchangeFailure.stale`). Numa carga local de `GET`, de 1.144 para 3.346 requisições por segundo, com 24 conexões em vez de 9 mil, e nenhum 502 com o backend reiniciando 4 vezes.
   - [x] **Parte 2, o painel e a opção:** cada tentativa do evento diz por qual conexão foi feita (`CONNECTION_USE`): nova, reaproveitada ou trocada, quando a reaproveitada já não servia e a requisição saiu de novo. A trocada é uma tentativa só, com os tempos desde o começo da primeira conexão. No detalhe de uma troca, o passo "Conexão reaproveitada" fica na linha do tempo com 0 ms, e a trocada leva uma nota, porque o log do backend pode mostrar a requisição duas vezes. `reuseConnections: false`, só no arquivo (`parseFlag`), abre uma conexão por requisição (`NO_REUSE`) e volta a enviar `Connection: close`, que a RFC 9112 §9.3 pede a quem não mantém conexões. A configuração do snapshot também diz se elas são reaproveitadas.
   - [x] **Parte 3, validação:** nenhum defeito no pool, e um mais antigo, encontrado pelos benchmarks.
@@ -130,7 +130,7 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **Resistência:** memória estável e nada preso; com backends reiniciados em ordem, nenhum erro; derrubados na marra, 502 só em `POST`, que não se repete.
     - **Uma conexão por vez:** PHP, Flask, Django, Gunicorn, Waitress, Puma e WEBrick, mesmo com uma thread, não travam com o pool; só um servidor escrito sobre o `HTTPServer` do Python, com HTTP/1.1. Por isso o painel não tem um aviso para isso: o guia explica o `reuseConnections: false`.
     - **Benchmarks:** o proxy mínimo também reaproveita conexões, o frevo sem o pool entrou na tabela, e a latência é medida em 6 conexões (em 50, o atraso do Nagle não aparecia).
-  - [ ] **1.2.0:** o pool de conexões e a correção do Nagle, sem esperar o artigo, porque a 1.1.1 atrasa cada requisição em uns 40 ms no Linux. Versão preparada; falta publicar pela tag.
+  - [x] **1.2.0:** o pool de conexões e a correção do Nagle, sem esperar o artigo, porque a 1.1.1 atrasa cada requisição em uns 40 ms no Linux. Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, as suítes do pacote e da imagem, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e a latência no Docker, de 44 ms na 1.1.1 para 1 ms. O macOS e o arm64 ficam com o `published.yml`.
 
 ## Escopo da v1
 
@@ -154,13 +154,13 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
 10. Fase 4, paridade com produção: chaos (latência, jitter, falhas do backend e o cenário `unstable-backend`, feitos), encerramento ordenado do frevo (feito) e `frevo.config.ts` opcional, com perfis, portas, limite do corpo, prazo de conexão, rotas e reescrita de caminho por rota, com o `Location` dos redirecionamentos e o `Path` dos cookies reescritos na resposta (feitos; na CLI fica só o `--strip-prefix`, e o caminho no `--target` é recusado).
 11. Fase 5, entrega da v1:
     - benchmarks contra o Nginx (feitos, 11.3) e artigo técnico (escrito, falta publicar);
-    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): publicado (1.1.1);
-    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: publicada (1.1.1);
+    - CLI no npm com zero configuração (`npx frevo-proxy --target localhost:3000`): publicado (1.2.0);
+    - imagem Docker multiarquitetura (amd64 e arm64) no GitHub Container Registry, com `docker-compose.yml` de exemplo: publicada (1.2.0);
     - README bilíngue (inglês e português) com GIF de demonstração do dashboard, e o guia em `docs/` (feitos, 11.4);
     - `SECURITY.md` com canal privado para vulnerabilidades e `CONTRIBUTING.md` com o que é aceito e o ritmo de resposta (feitos, 11.4);
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
 12. Idiomas (Etapa 12): o painel, o proxy e a documentação (feitos), publicados na 1.1.0.
-13. Pool de conexões com o backend (Etapa 13): o pool, a repetição, o painel, a opção no arquivo e a validação (feitos). Sai na 1.2.0.
+13. Pool de conexões com o backend (Etapa 13): o pool, a repetição, o painel, a opção no arquivo e a validação (feitos), publicados na 1.2.0.
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -893,7 +893,7 @@ Um `E404` no `npm publish` do workflow quer dizer que o npm não aceitou a liga�
 
 Se o workflow do npm continuar falhando, dá para publicar à mão, com o 2FA da conta: `npm ci && npm run test:package`, `npm login` e `npm publish --workspace frevo-proxy`.
 
-Uma versão publicada não pode ser trocada, só sucedida por outra, e a tag dela não pode ser movida nem apagada (regra do repositório). O npm leva alguns minutos para processar uma versão nova. A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra.
+Uma versão publicada não pode ser trocada, só sucedida por outra, e a tag dela não pode ser movida nem apagada (regra do repositório). O npm leva alguns minutos para processar uma versão nova, e o `npx` desta máquina pode guardar a lista antiga por mais alguns (`npm view frevo-proxy version --prefer-online` a atualiza). A página do pacote mostra o `README.md` da última versão publicada, e só muda com outra.
 
 Depois, teste o que foi publicado em macOS, Linux e Windows, x64 e arm64: no GitHub, Actions → "Publicados" → "Run workflow" (ele usa a versão do `package.json` da `main`). Por último, crie a *release* da tag, com o texto do `CHANGELOG.md`.
 
