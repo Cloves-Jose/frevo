@@ -6,7 +6,7 @@ const NEW_EXCHANGE_FORMS = { one: "troca nova chegou", other: "trocas novas cheg
 
 export const PT_BR: TrafficPageMessages = {
     title: "Tráfego ao vivo",
-    subtitle: "Cada requisição que passa pelo frevo, na ordem em que chegou, com as novas embaixo.",
+    subtitle: "Cada requisição que passa pelo frevo, com as mais novas em cima.",
     actions: { export: "Exportar", clear: "Limpar", pause: "Pausar stream", resume: "Retomar stream" },
     notices: {
         reconnecting: "Reconectando ao frevo. A lista fica parada até a conexão voltar.",
@@ -31,7 +31,7 @@ export const PT_BR: TrafficPageMessages = {
     },
     list: {
         label: "Lista de trocas",
-        caption: "Trocas ao vivo, das mais antigas para as mais novas",
+        caption: "Trocas ao vivo, das mais novas para as mais antigas",
         columns: {
             time: "Hora",
             method: "Método",
@@ -42,7 +42,7 @@ export const PT_BR: TrafficPageMessages = {
             size: "Tamanho",
             kind: "Tipo",
         },
-        goToEnd: "Ir para o fim",
+        goToTop: "Ir para o topo",
     },
     tags: { proxy: "proxy", connection: "conexão", interrupted: "interrompida", abandoned: "abandonada pelo cliente" },
     noTraffic: "Nenhuma troca ainda. Faça uma requisição ao frevo para vê-la aqui:",

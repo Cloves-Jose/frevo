@@ -6,7 +6,7 @@ const NEW_EXCHANGE_FORMS = { one: "intercambio nuevo llegó", other: "intercambi
 
 export const ES: TrafficPageMessages = {
     title: "Tráfico en vivo",
-    subtitle: "Cada petición que pasa por frevo, en el orden en que llegó, con las nuevas abajo.",
+    subtitle: "Cada petición que pasa por frevo, con las más nuevas arriba.",
     actions: { export: "Exportar", clear: "Limpiar", pause: "Pausar stream", resume: "Reanudar stream" },
     notices: {
         reconnecting: "Reconectando con frevo. La lista queda detenida hasta que vuelva la conexión.",
@@ -31,7 +31,7 @@ export const ES: TrafficPageMessages = {
     },
     list: {
         label: "Lista de intercambios",
-        caption: "Intercambios en vivo, del más antiguo al más nuevo",
+        caption: "Intercambios en vivo, del más nuevo al más antiguo",
         columns: {
             time: "Hora",
             method: "Método",
@@ -42,7 +42,7 @@ export const ES: TrafficPageMessages = {
             size: "Tamaño",
             kind: "Tipo",
         },
-        goToEnd: "Ir al final",
+        goToTop: "Ir al principio",
     },
     tags: { proxy: "proxy", connection: "conexión", interrupted: "interrumpida", abandoned: "abandonada por el cliente" },
     noTraffic: "Todavía no hay intercambios. Envía una petición a frevo para verla aquí:",

@@ -31,7 +31,7 @@ export interface TrafficPageMessages {
         label: string;
         caption: string;
         columns: Readonly<Record<ExchangeColumn, string>>;
-        goToEnd: string;
+        goToTop: string;
     };
     tags: { proxy: string; connection: string; interrupted: string; abandoned: string };
     noTraffic: string;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countUnseen, idsOf, NOTHING_HIDDEN, withoutHidden } from "../../../../src/pages/traffic/model/live-list";
+import { countUnseen, idsOf, newestFirst, NOTHING_HIDDEN, withoutHidden } from "../../../../src/pages/traffic/model/live-list";
 import { buildExchange } from "../../../support/traffic-snapshot";
 
 const EXCHANGES = ["1", "2", "3"].map((id) => buildExchange(id));
@@ -12,6 +12,15 @@ describe("withoutHidden", () => {
 
   it("devolve a mesma lista quando nada foi escondido", () => {
     expect(withoutHidden(EXCHANGES, NOTHING_HIDDEN)).toBe(EXCHANGES);
+  });
+});
+
+describe("newestFirst", () => {
+  it("põe as trocas mais novas primeiro, sem mudar a lista recebida", () => {
+    expect([newestFirst(EXCHANGES).map(({ id }) => id), EXCHANGES.map(({ id }) => id)]).toEqual([
+      ["3", "2", "1"],
+      ["1", "2", "3"],
+    ]);
   });
 });
 

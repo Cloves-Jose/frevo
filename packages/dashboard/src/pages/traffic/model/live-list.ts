@@ -9,6 +9,11 @@ export function withoutHidden(exchanges: readonly ExchangeEvent[], hiddenIds: Re
     return exchanges.filter(({ id }) => !hiddenIds.has(id));
 }
 
+// As trocas chegam do servidor na ordem de chegada; a lista as mostra ao contrário, como a visão geral.
+export function newestFirst(exchanges: readonly ExchangeEvent[]): readonly ExchangeEvent[] {
+    return exchanges.toReversed();
+}
+
 // Quantas trocas da lista ao vivo não estão em nenhum dos grupos já vistos (a lista pausada, as que foram limpas).
 export function countUnseen(live: readonly ExchangeEvent[], ...seenGroups: readonly ReadonlySet<string>[]): number {
     return live.filter(({ id }) => !seenGroups.some((seenIds) => seenIds.has(id))).length;
