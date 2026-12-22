@@ -122,7 +122,7 @@ Open http://localhost:8081.
 
 - **Overview**: the last minute (requests per second, time to first byte, errors by who generated them), the state of each backend and the last failure, explained.
 - **Live traffic**: each request as it goes through, newest first, with filters kept in the URL. You can pause, clear and export. A response the browser blocks because of CORS is flagged.
-- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command, and "Replay request" sends it again, with the same body and headers: it goes through the rate limit and chaos like any other, and shows up in the traffic as a replay of the original.
+- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command, and "Replay request" sends it again, with the same body and headers: it goes through the rate limit and chaos like any other and is sent as if it came from the same client, which spends its own quota in the rate limit and shows the same `X-Forwarded-For` to the backend. In the traffic, it shows up as a replay of the original.
 
 It opens in your browser's language, or in English when it does not speak yours. The selector in the top corner changes it, and the choice is kept in that browser.
 

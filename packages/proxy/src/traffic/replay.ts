@@ -7,6 +7,7 @@ import { describeError } from "../shared/logger.js";
 import { TRAFFIC_MESSAGES } from "./messages.js";
 import { sendsBody } from "./recorded-message.js";
 import { traceExchange } from "./traffic-recording.js";
+import type { ArchivedRequest } from "./request-archive.js";
 import type { TrafficSettings } from "./traffic-settings.js";
 
 export const REPLAY_RESULT = {
@@ -20,11 +21,8 @@ export type ReplayResult = { kind: typeof REPLAY_RESULT.STARTED; id: string } | 
 // Repete uma troca pelo id dela: devolve o id da troca nova, que segue sozinha, sem esperar pela resposta.
 export type Replayer = (exchangeId: string) => ReplayResult;
 
-// Quem pede a repetição é o próprio frevo, a pedido do painel: não há uma conexão de cliente por trás.
-const REPLAY_CLIENT: ConnectionInfo = { remoteAddress: "127.0.0.1" };
-
 // Recebe o handler sem o registro do tráfego, que a repetição faz por conta própria para marcar de qual troca ela veio.
-// Ela passa pelo limite de requisições e pelo chaos como qualquer outra.
+// Ela passa pelo limite de requisições e pelo chaos como qualquer outra, e como se viesse do cliente da original.
 export function createReplayer(handle: RequestHandler, settings: TrafficSettings): Replayer {
     return (exchangeId) => {
         const archived = settings.archive.find(exchangeId);
@@ -32,13 +30,19 @@ export function createReplayer(handle: RequestHandler, settings: TrafficSettings
             return { kind: REPLAY_RESULT.MISSING };
         }
         const id = settings.nextId();
-        const request = withoutRequestId(archived);
-        traceExchange(handle, { id, request, connection: REPLAY_CLIENT, replayOf: exchangeId }, settings).then(
+        const request = withoutRequestId(archived.request);
+        const connection = replayConnectionOf(archived);
+        traceExchange(handle, { id, request, connection, replayOf: exchangeId }, settings).then(
             (response) => consumeResponse(response, request),
             (error: unknown) => settings.logger.error(TRAFFIC_MESSAGES.replayFailed, { exchangeId, ...describeError(error) }),
         );
         return { kind: REPLAY_RESULT.STARTED, id };
     };
+}
+
+// O endereço do cliente da original, sem a porta: a conexão dele não é a da repetição, e pode nem existir mais.
+function replayConnectionOf({ clientAddress }: ArchivedRequest): ConnectionInfo {
+    return { remoteAddress: clientAddress };
 }
 
 // A repetição é outra troca, com um X-Request-Id dela: o da original, se veio do cliente, ligaria as duas nos logs.

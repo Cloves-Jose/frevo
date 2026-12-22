@@ -29,7 +29,7 @@ export async function traceExchange(handle: RequestHandler, start: ExchangeStart
     const requestId = resolveRequestId(request);
     const replayable = isReplayable(request);
     if (replayable) {
-        settings.archive.keep(id, request);
+        settings.archive.keep(id, { request, clientAddress: connection.remoteAddress });
     }
     const trace = new ExchangeTrace({ ...start, requestId, replayable }, settings);
     const response = await respondSafely(() => handle(withRequestId(request, requestId), connection), { requestId, settings });

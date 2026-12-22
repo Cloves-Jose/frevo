@@ -274,7 +274,7 @@ describe("recordTraffic", () => {
 
     await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(new TrafficLog(), { archive }))(GET_PAGE, BROWSER);
 
-    expect(archive.find("1")).toMatchObject({ method: "GET", target: "/pagina?x=1" });
+    expect(archive.find("1")).toMatchObject({ request: { method: "GET", target: "/pagina?x=1" }, clientAddress: "192.0.2.10" });
   });
 
   it("não guarda nem marca como repetível a requisição com corpo grande demais", async () => {
