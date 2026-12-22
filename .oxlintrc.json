@@ -1,0 +1,514 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": [
+    "typescript",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error"
+  },
+  "ignorePatterns": [
+    "**/dist/**",
+    "packages/proxy/dashboard-ui/**"
+  ],
+  "rules": {
+    "no-unused-vars": [
+      "error",
+      {
+        "ignoreRestSiblings": true,
+        "varsIgnorePattern": "^_"
+      }
+    ],
+    "max-lines-per-function": [
+      "error",
+      {
+        "max": 20
+      }
+    ],
+    "max-params": [
+      "error",
+      {
+        "max": 3
+      }
+    ],
+    "max-lines": [
+      "error",
+      {
+        "max": 500
+      }
+    ],
+    "max-depth": [
+      "error",
+      {
+        "max": 2
+      }
+    ],
+    "no-negated-condition": "error",
+    "typescript/no-explicit-any": "error",
+    "import/no-cycle": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "packages/*/src/**/*.tsx"
+      ],
+      "rules": {
+        "max-lines-per-function": [
+          "error",
+          {
+            "max": 30
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/*.ts",
+        "packages/events/src/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/shared/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(http|static|traffic|proxy|chaos|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "shared/ só pode importar de: nenhuma outra pasta. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/http/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(static|traffic|proxy|chaos|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "http/ só pode importar de: shared/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/static/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(traffic|proxy|chaos|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "static/ só pode importar de: http/, shared/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/traffic/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(static|proxy|chaos|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "traffic/ só pode importar de: http/, shared/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/proxy/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(static|chaos|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "proxy/ só pode importar de: http/, shared/, traffic/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/chaos/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(static|config|dashboard|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "chaos/ só pode importar de: proxy/, traffic/, http/, shared/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/config/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(static|traffic|server|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "config/ só pode importar de: chaos/, proxy/, http/, shared/, dashboard/. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/dashboard/**/*.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\.\\./(proxy|chaos|config|connection|router|configuration|cli|startup|shutdown|index|messages|cli-messages|cli-information)(/|\\.js$)",
+                "message": "dashboard/ só pode importar de: traffic/, http/, shared/, static/, server.ts. Ver packages/proxy/CLAUDE.md."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/proxy/src/connection.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "node:http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "https",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              },
+              {
+                "name": "http2",
+                "message": "O frevo implementa o HTTP sobre node:net: o protocolo do zero é a razão do projeto."
+              }
+            ],
+            "patterns": [
+              {
+                "regex": "^\\./(router|proxy|traffic|dashboard|config|chaos|server|index)(/|\\.js$)",
+                "message": "A conexão não sabe qual handler recebeu: só importa de http/ e shared/."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "**/test/**",
+        "**/test-*/**",
+        "**/*.test.ts",
+        "**/*.test.tsx"
+      ],
+      "rules": {
+        "max-lines-per-function": "off",
+        "max-params": "off",
+        "max-depth": "off",
+        "max-lines": "off"
+      }
+    }
+  ]
+}

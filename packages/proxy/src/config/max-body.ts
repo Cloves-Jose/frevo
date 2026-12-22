@@ -1,6 +1,6 @@
 import { parseByteSize } from "../shared/byte-size.js";
 import type { LocalizedText } from "../shared/localized-text.js";
-import { fail, succeed, type Result } from "../shared/result.js";
+import { fail, type Result } from "../shared/result.js";
 import { CONFIG_MESSAGES } from "./messages.js";
 
 // O corpo da requisição fica inteiro na memória antes de ser encaminhado: sem um teto, um upload só ocuparia boa parte
