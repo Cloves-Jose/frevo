@@ -1,7 +1,7 @@
 import { COMPLETION, EXCHANGE_PHASE } from "@frevo/events";
 import { Readable } from "node:stream";
 import { describe, expect, it, vi } from "vitest";
-import type { RequestHandler } from "../../src/http/handler.js";
+import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import type { HttpRequest } from "../../src/http/request.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { createReplayer, REPLAY_RESULT, type ReplayResult } from "../../src/traffic/replay.js";
@@ -23,11 +23,13 @@ function setUp(respond: (request: HttpRequest) => HttpResponse = () => ({ status
   const log = new TrafficLog();
   const settings = settingsRecordingTo(log, { archive: new RequestArchive() });
   const seen: HttpRequest[] = [];
-  const handle: RequestHandler = async (request) => {
+  const clients: ConnectionInfo[] = [];
+  const handle: RequestHandler = async (request, connection) => {
     seen.push(request);
+    clients.push(connection);
     return respond(request);
   };
-  return { log, seen, handle: recordTraffic(handle, settings), replay: createReplayer(handle, settings) };
+  return { log, seen, clients, handle: recordTraffic(handle, settings), replay: createReplayer(handle, settings) };
 }
 
 function expectStarted(result: ReplayResult): string {
@@ -69,14 +71,24 @@ describe("createReplayer", () => {
     expect(log.finished()).toMatchObject({ id, replayOf: "1" });
   });
 
-  it("registra a repetição como vinda do próprio frevo", async () => {
+  it("envia a repetição como o cliente da original, que o limite de requisições e o X-Forwarded-For usam", async () => {
+    const { clients, handle, replay } = setUp();
+    await handle(ORDER, BROWSER);
+
+    replay("1");
+
+    await vi.waitFor(() => expect(clients).toHaveLength(2));
+    expect(clients[1]).toEqual({ remoteAddress: "192.0.2.10" });
+  });
+
+  it("registra a repetição como vinda do cliente da original, sem a porta da conexão dele", async () => {
     const { log, handle, replay } = setUp();
     await handle(ORDER, BROWSER);
 
     replay("1");
 
     await vi.waitFor(() => expect(log.events).toHaveLength(4));
-    expect(log.finished().client).toEqual({ address: "127.0.0.1" });
+    expect(log.finished().client).toEqual({ address: "192.0.2.10" });
   });
 
   it("não marca como repetição a troca que chegou de um cliente", async () => {

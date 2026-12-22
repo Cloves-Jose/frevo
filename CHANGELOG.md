@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- **Replay request**, in the detail of an exchange: frevo sends the same request again, with the same body and headers, and the dashboard opens the new exchange when it arrives, marked as a replay of the original. The replay goes through the rate limit and chaos like any other request. frevo keeps request bodies up to 64 KiB in memory for this, for the last 500 exchanges; the dashboard still shows only their size. A WebSocket request cannot be replayed.
+- **Replay request**, in the detail of an exchange: frevo sends the same request again, with the same body and headers, and the dashboard opens the new exchange when it arrives, marked as a replay of the original. The replay goes through the rate limit and chaos like any other request, as if it came from the same client: it counts against that client's rate limit, and the backend sees the same `X-Forwarded-For`. frevo keeps request bodies up to 64 KiB in memory for this, for the last 500 exchanges; the dashboard still shows only their size. A WebSocket request cannot be replayed.
 - In the API, `POST /api/exchanges/:id/replay` replays an exchange and answers `202` with the id of the new one, or `404` when it is no longer kept. Every exchange event has `request.replayable`, and a replay has `replayOf`, the id of the original.
 
 ### Security

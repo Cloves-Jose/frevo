@@ -3,6 +3,8 @@ import { isReplayable, MAX_REPLAY_BODY_BYTES, RequestArchive } from "../../src/t
 import { buildRequest } from "../support/http-request.js";
 
 const ORDER = buildRequest({ method: "POST", target: "/orders", headers: { host: "localhost:8080" }, body: '{"item":1}' });
+// 192.0.2.0/24 é reservado para documentação e testes (RFC 5737).
+const CLIENT = "192.0.2.10";
 const WEBSOCKET = buildRequest({ target: "/socket", headers: { host: "localhost:8080", connection: "Upgrade", upgrade: "websocket" } });
 
 describe("isReplayable", () => {
@@ -27,9 +29,9 @@ describe("RequestArchive", () => {
   it("devolve a requisição guardada pelo id da troca", () => {
     const archive = new RequestArchive();
 
-    archive.keep("1", ORDER);
+    archive.keep("1", { request: ORDER, clientAddress: CLIENT });
 
-    expect(archive.find("1")).toMatchObject({ method: "POST", target: "/orders", body: Buffer.from('{"item":1}') });
+    expect(archive.find("1")).toMatchObject({ request: { method: "POST", target: "/orders", body: Buffer.from('{"item":1}') }, clientAddress: CLIENT });
   });
 
   it("não conhece uma troca que não guardou", () => {
@@ -39,7 +41,7 @@ describe("RequestArchive", () => {
   it("descarta a mais antiga quando passa da capacidade", () => {
     const archive = new RequestArchive(2);
 
-    ["1", "2", "3"].forEach((id) => archive.keep(id, ORDER));
+    ["1", "2", "3"].forEach((id) => archive.keep(id, { request: ORDER, clientAddress: CLIENT }));
 
     expect([archive.find("1"), archive.find("2"), archive.find("3")].map((request) => request !== undefined)).toEqual([false, true, true]);
   });
@@ -48,9 +50,9 @@ describe("RequestArchive", () => {
     const archive = new RequestArchive();
     const received = Buffer.from("abc");
 
-    archive.keep("1", { ...ORDER, body: received });
+    archive.keep("1", { request: { ...ORDER, body: received }, clientAddress: CLIENT });
     received.write("xyz");
 
-    expect(archive.find("1")?.body.toString()).toBe("abc");
+    expect(archive.find("1")?.request.body.toString()).toBe("abc");
   });
 });

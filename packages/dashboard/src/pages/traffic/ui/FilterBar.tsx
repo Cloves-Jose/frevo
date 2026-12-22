@@ -18,23 +18,36 @@ interface FilterBarProps {
 }
 
 // Os filtros num cartão, como o filtro de referência: os campos à esquerda e, à direita, a contagem e o limpar. Os
-// filtros valem a cada escolha, sem um botão de buscar: a lista é ao vivo. Tudo numa linha só: quando falta espaço,
-// quem cede é a busca, e não a linha, que antes quebrava conforme a contagem crescia.
+// filtros valem a cada escolha, sem um botão de buscar: a lista é ao vivo. Numa linha só enquanto o cartão tem a largura
+// do pior caso (a contagem "500 de 500 trocas"); mais estreito, os campos quebram em linhas, e a contagem e o limpar
+// descem para a linha de baixo. A escolha é pela largura do cartão (container query), e não pelo espaço que sobra ao
+// lado da contagem: assim, a linha não quebra nem volta conforme a contagem cresce.
+const BAR_CLASSES = "flex flex-col gap-3 @min-[70rem]:flex-row @min-[70rem]:items-center @min-[70rem]:justify-between";
+const FIELDS_CLASSES = "flex min-w-0 flex-1 flex-wrap items-center gap-3 @min-[70rem]:flex-nowrap";
+
 export function FilterBar({ controls, choices, shown, total }: Readonly<FilterBarProps>) {
     const messages = useMessages(TRAFFIC_PAGE_MESSAGES).filters;
     const active = hasActiveFilter(controls.filters);
     return (
-        <div role="search" aria-label={messages.barLabel} className="flex items-center justify-between gap-3 rounded-lg bg-surface p-4">
-            <div className="flex min-w-0 flex-1 items-center gap-3">
-                <SearchField text={controls.filters.search} onSearch={controls.search} />
-                <ChoiceFilters controls={controls} choices={choices} />
+        <div role="search" aria-label={messages.barLabel} className="@container rounded-lg bg-surface p-4">
+            <div className={BAR_CLASSES}>
+                <FilterFields controls={controls} choices={choices} />
+                <div className="flex shrink-0 items-center justify-end gap-3">
+                    {active && <FilteredCount shown={shown} total={total} />}
+                    <button type="button" onClick={controls.clearFilters} disabled={!active} className={CLEAR_BUTTON_CLASSES}>
+                        {messages.clear}
+                    </button>
+                </div>
             </div>
-            <div className="flex shrink-0 items-center gap-3">
-                {active && <FilteredCount shown={shown} total={total} />}
-                <button type="button" onClick={controls.clearFilters} disabled={!active} className={CLEAR_BUTTON_CLASSES}>
-                    {messages.clear}
-                </button>
-            </div>
+        </div>
+    );
+}
+
+function FilterFields({ controls, choices }: Readonly<{ controls: ExchangeFilterControls; choices: FilterChoices }>) {
+    return (
+        <div className={FIELDS_CLASSES}>
+            <SearchField text={controls.filters.search} onSearch={controls.search} />
+            <ChoiceFilters controls={controls} choices={choices} />
         </div>
     );
 }

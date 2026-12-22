@@ -10,20 +10,27 @@ export function isReplayable(request: HttpRequest): boolean {
     return request.body.length <= MAX_REPLAY_BODY_BYTES && !requestsWebSocket(request);
 }
 
-// As requisições das trocas recentes, com o corpo, para o painel pedir que sejam repetidas. Ficam só no servidor: os
-// eventos levam o tamanho do corpo, e não ele.
+// O que a repetição precisa para ser uma cópia fiel: a requisição, com o corpo, e de onde ela veio. Pelo endereço, o
+// limite de requisições conta a repetição na cota do mesmo cliente, e o backend vê o mesmo X-Forwarded-For.
+export interface ArchivedRequest {
+    request: HttpRequest;
+    clientAddress: string;
+}
+
+// As requisições das trocas recentes, para o painel pedir que sejam repetidas. Ficam só no servidor: os eventos levam o
+// tamanho do corpo, e não ele.
 export class RequestArchive {
-    private readonly requests = new Map<string, HttpRequest>();
+    private readonly requests = new Map<string, ArchivedRequest>();
 
     constructor(private readonly capacity = RETAINED_EXCHANGES) {}
 
     // O corpo pode ser um pedaço do buffer da conexão, que guardaria o resto dele junto: a cópia fica só com o corpo.
-    keep(exchangeId: string, request: HttpRequest): void {
-        this.requests.set(exchangeId, { ...request, body: Buffer.from(request.body) });
+    keep(exchangeId: string, { request, clientAddress }: ArchivedRequest): void {
+        this.requests.set(exchangeId, { request: { ...request, body: Buffer.from(request.body) }, clientAddress });
         this.evictOldest();
     }
 
-    find(exchangeId: string): HttpRequest | undefined {
+    find(exchangeId: string): ArchivedRequest | undefined {
         return this.requests.get(exchangeId);
     }
 
