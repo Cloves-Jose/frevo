@@ -121,7 +121,7 @@ El cuerpo de estas respuestas explica en texto qué pasó y qué revisar.
 Abre http://localhost:8081.
 
 - **Vista general:** el último minuto (peticiones por segundo, tiempo hasta el primer byte, errores según quién los generó), el estado de cada backend y el último fallo, con su explicación.
-- **Tráfico en vivo:** cada petición en el momento en que pasa, con filtros que quedan en la URL. Puedes pausar, limpiar y exportar. Una respuesta que el navegador bloquea por CORS aparece marcada.
+- **Tráfico en vivo:** cada petición en el momento en que pasa, las más nuevas arriba, con filtros que quedan en la URL. Puedes pausar, limpiar y exportar. Una respuesta que el navegador bloquea por CORS aparece marcada.
 - **Detalle de un intercambio:** haz clic en una ruta. Muestra qué pasó y qué hacer, cuánto tardó cada paso, qué cambió en cada cabecera y por qué, y la respuesta del backend junto a la que recibió el cliente. "Copiar como curl" copia la petición como un comando curl.
 
 Se abre en el idioma del navegador o, si no habla el tuyo, en inglés. El selector de la esquina superior elige otro idioma, y la elección se guarda en ese navegador.
