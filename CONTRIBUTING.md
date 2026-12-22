@@ -35,14 +35,13 @@ The dashboard on 8081 is the last build; while working on it, use 5173. When run
 ## Checking a change
 
 ```bash
-npm run typecheck      # the types of every package, and the dashboard's architecture
-npm test               # every test
+npm run check          # types, lint and every test
 npm run test:package   # packs, installs in an empty folder and tests it
 npm run test:image     # builds and tests the Docker image (needs Docker)
-npm run benchmark      # about 11 minutes, needs Docker and 8 CPUs
+npm run benchmark      # about 13 minutes, needs Docker and 8 CPUs
 ```
 
-Run the first two before opening a pull request. CI runs all but the benchmark, on Linux, macOS and Windows (the image, only on Linux).
+Run the first one before opening a pull request. CI runs all but the benchmark, on Linux, macOS and Windows (the image, only on Linux).
 
 ## Where things are
 
@@ -54,7 +53,7 @@ Run the first two before opening a pull request. CI runs all but the benchmark, 
 | `benchmarks` | frevo against Nginx |
 | `docs` | the guide and the Vite comparison, in the three languages, and the test that compares them |
 
-[CLAUDE.md](CLAUDE.md) (in Portuguese) has the full map, the design decisions and the code standards.
+[CLAUDE.md](CLAUDE.md) has the architecture and the code standards, and [docs/decisoes](docs/decisoes/README.md), the design decisions (both in Portuguese).
 
 ## Conventions
 
@@ -99,14 +98,13 @@ O painel da 8081 é o do último build; para mexer nele, use a 5173. A partir do
 ### Como conferir uma mudança
 
 ```bash
-npm run typecheck      # os tipos de todos os pacotes e a arquitetura do painel
-npm test               # todos os testes
+npm run check          # tipos, lint e todos os testes
 npm run test:package   # empacota, instala numa pasta vazia e testa
 npm run test:image     # constrói e testa a imagem Docker (precisa do Docker)
-npm run benchmark      # uns 11 minutos, precisa do Docker e de 8 CPUs
+npm run benchmark      # uns 13 minutos, precisa do Docker e de 8 CPUs
 ```
 
-Rode os dois primeiros antes de abrir um pull request. O CI roda todos, menos o benchmark, em Linux, macOS e Windows (a imagem, só no Linux).
+Rode o primeiro antes de abrir um pull request. O CI roda todos, menos o benchmark, em Linux, macOS e Windows (a imagem, só no Linux).
 
 ### Onde está cada coisa
 
@@ -118,7 +116,7 @@ Rode os dois primeiros antes de abrir um pull request. O CI roda todos, menos o 
 | `benchmarks` | o frevo contra o Nginx |
 | `docs` | o guia e a comparação com o Vite, nos três idiomas, e o teste que os compara |
 
-O [CLAUDE.md](CLAUDE.md) tem o mapa completo, as decisões de projeto e os padrões de código.
+O [CLAUDE.md](CLAUDE.md) tem a arquitetura e os padrões de código, e a pasta [docs/decisoes](docs/decisoes/README.md), as decisões de projeto.
 
 ### Convenções
 
@@ -163,14 +161,13 @@ El panel del 8081 es el del último build; para trabajar en él, usa el 5173. De
 ### Cómo revisar un cambio
 
 ```bash
-npm run typecheck      # los tipos de todos los paquetes y la arquitectura del panel
-npm test               # todos los tests
+npm run check          # tipos, lint y todos los tests
 npm run test:package   # empaqueta, instala en una carpeta vacía y prueba
 npm run test:image     # construye y prueba la imagen Docker (necesita Docker)
-npm run benchmark      # unos 11 minutos, necesita Docker y 8 CPU
+npm run benchmark      # unos 13 minutos, necesita Docker y 8 CPU
 ```
 
-Ejecuta los dos primeros antes de abrir un pull request. El CI los ejecuta todos, menos el benchmark, en Linux, macOS y Windows (la imagen, solo en Linux).
+Ejecuta el primero antes de abrir un pull request. El CI los ejecuta todos, menos el benchmark, en Linux, macOS y Windows (la imagen, solo en Linux).
 
 ### Dónde está cada cosa
 
@@ -182,7 +179,7 @@ Ejecuta los dos primeros antes de abrir un pull request. El CI los ejecuta todos
 | `benchmarks` | frevo contra Nginx |
 | `docs` | la guía y la comparación con Vite, en los tres idiomas, y el test que los compara |
 
-[CLAUDE.md](CLAUDE.md) (en portugués) tiene el mapa completo, las decisiones de diseño y las normas del código.
+[CLAUDE.md](CLAUDE.md) tiene la arquitectura y las normas del código, y [docs/decisoes](docs/decisoes/README.md), las decisiones de diseño (ambos en portugués).
 
 ### Convenciones
 

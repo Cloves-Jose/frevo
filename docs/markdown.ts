@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,6 +20,10 @@ export interface Outline {
 
 export function readDocument(file: string): string {
   return readFileSync(path.join(REPOSITORY, file), "utf8").replaceAll("\r\n", "\n");
+}
+
+export function listDocuments(folder: string): string[] {
+  return readdirSync(path.join(REPOSITORY, folder)).map((file) => `${folder}/${file}`);
 }
 
 export function outlineOf(text: string): Outline {

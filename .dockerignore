@@ -9,7 +9,9 @@ packages/proxy/frevo.config.*
 **/.env*
 **/*.log
 **/*.tgz
-CLAUDE.md
+**/CLAUDE.md
+.claude
+.oxlintrc.json
 examples
 benchmarks
 docs
