@@ -23,6 +23,19 @@ export const STREAM_EVENT = {
     METRICS: "metrics",
 } as const;
 
+// POST no caminho de uma troca pede que ela seja repetida: a resposta, um 202, traz o id da troca nova.
+const EXCHANGES_PATH = `/${DASHBOARD_API_SEGMENT}/exchanges`;
+export const REPLAY_SEGMENT = "replay";
+export const REPLAY_PATH_PATTERN = `${EXCHANGES_PATH}/:id/${REPLAY_SEGMENT}`;
+
+export function replayPathOf(exchangeId: string): string {
+    return `${EXCHANGES_PATH}/${encodeURIComponent(exchangeId)}/${REPLAY_SEGMENT}`;
+}
+
+export interface ReplayStarted {
+    id: string;
+}
+
 export type StreamEventName = (typeof STREAM_EVENT)[keyof typeof STREAM_EVENT];
 
 // O EventSource só envia o Last-Event-ID ao reconectar. Na primeira conexão, o painel diz por este parâmetro de onde

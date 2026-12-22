@@ -20,7 +20,7 @@ export function buildExchangeEvent(id: string, phase: ExchangePhase = EXCHANGE_P
     kind: EXCHANGE_KIND.HTTP,
     startedAt: STARTED_AT.toISOString(),
     client: { address: "127.0.0.1" },
-    request: { method: "GET", target: `/${id}`, version: "HTTP/1.1", headers: [["host", "localhost"]], bodyBytes: 0 },
+    request: { method: "GET", target: `/${id}`, version: "HTTP/1.1", headers: [["host", "localhost"]], bodyBytes: 0, replayable: true },
     attempts: [],
     response: { status: 200, reason: "OK", origin: RESPONSE_ORIGIN.APPLICATION, headers: [], framing: FRAMING.CONTENT_LENGTH },
     timings: { firstByteMs: 1 },

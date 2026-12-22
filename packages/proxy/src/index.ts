@@ -32,6 +32,8 @@ import { createLogger, type Logger } from "./shared/logger.js";
 import { SHUTDOWN_DEADLINE_MS, shutDownOnSignals } from "./shutdown.js";
 import { readStartup } from "./startup.js";
 import { recordRefusals } from "./traffic/refusal-recording.js";
+import { createReplayer, type Replayer } from "./traffic/replay.js";
+import { RequestArchive } from "./traffic/request-archive.js";
 import { recordTraffic } from "./traffic/traffic-recording.js";
 import { AccessLog } from "./traffic/access-log.js";
 import { recordToAll, trafficSettingsFor, type TrafficOutput } from "./traffic/traffic-settings.js";
@@ -41,11 +43,13 @@ const FAILURE_EXIT_CODE = 1;
 const FIRST_USER_ARGUMENT = 2;
 const PORT_IN_USE_CODE = "EADDRINUSE";
 
-// O que muda entre os dois modos: quem atende, como a conexão responde às próprias recusas e de onde vêm os backends.
+// O que muda entre os dois modos: quem atende, como a conexão responde às próprias recusas, de onde vêm os backends e
+// como uma troca é repetida.
 interface ServingMode {
     handle: RequestHandler;
     refuse: RefusalHandler;
     backends: BackendSource;
+    replay: Replayer;
 }
 
 const userArguments = process.argv.slice(FIRST_USER_ARGUMENT);
@@ -68,16 +72,25 @@ if (configNotice !== undefined) {
 }
 
 // O dashboard acompanha o tráfego dos dois modos: o hub guarda as trocas, e as métricas as contam; o log de acesso
-// escreve uma linha por troca.
+// escreve uma linha por troca. O arquivo guarda as requisições, para o painel pedir que sejam repetidas.
 const traffic = new TrafficHub();
 const metrics = new TrafficMetrics();
-const mode = chooseMode(settings.proxy, { recorder: recordToAll([traffic, metrics, new AccessLog(logger)]), logger, locale });
+const archive = new RequestArchive();
+const mode = chooseMode(settings.proxy, { recorder: recordToAll([traffic, metrics, new AccessLog(logger)]), logger, locale, archive });
 const server = createHttpServer(mode.handle, { refuse: mode.refuse, maxBodyBytes, logger, locale });
 const openConnections = trackOpenConnections(server);
 server.on("error", (error: NodeJS.ErrnoException) => exitWithError(describeListenFailure(error, ports.frevo)[locale]));
 server.listen(ports.frevo, () => logger.info(FREVO_MESSAGES.listening(ports.frevo), { port: ports.frevo }));
 const dashboard = startDashboard(
-    { traffic, metrics, backends: mode.backends, openConnections, configuration: describeConfiguration(settings), wallClock: SYSTEM_WALL_CLOCK },
+    {
+        traffic,
+        metrics,
+        backends: mode.backends,
+        openConnections,
+        configuration: describeConfiguration(settings),
+        wallClock: SYSTEM_WALL_CLOCK,
+        replay: mode.replay,
+    },
     { ...DEFAULT_DASHBOARD_SETTINGS, port: ports.dashboard, host: settings.dashboardHost, logger, locale },
 );
 shutDownOnSignals({ server, dashboard, deadlineMs: SHUTDOWN_DEADLINE_MS, logger });
@@ -91,10 +104,12 @@ function chooseMode(proxy: ProxyOptions | undefined, output: TrafficOutput): Ser
 function serveApplication(output: TrafficOutput): ServingMode {
     output.logger.info(FREVO_MESSAGES.applicationMode);
     const traffic = trafficSettingsFor(output, RESPONSE_ORIGIN.APPLICATION);
+    const router = createApplicationRouter(output.locale);
     return {
-        handle: recordTraffic(createApplicationRouter(output.locale), traffic),
+        handle: recordTraffic(router, traffic),
         refuse: recordRefusals(respondToRefusalsIn(output.locale), traffic),
         backends: NO_BACKENDS,
+        replay: createReplayer(router, traffic),
     };
 }
 
@@ -114,6 +129,7 @@ function serveProxy(proxy: ProxyOptions, output: TrafficOutput): ServingMode {
         handle: recordTraffic(handle, traffic),
         refuse: recordRefusals(markRefusalsAsProxy(respondToRefusalsIn(locale)), traffic),
         backends: new BackendBoard(health, inFlight, routes),
+        replay: createReplayer(handle, traffic),
     };
 }
 

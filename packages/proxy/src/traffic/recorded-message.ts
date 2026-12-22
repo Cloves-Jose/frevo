@@ -32,14 +32,21 @@ export function describeClient(connection: ConnectionInfo): ClientAddress {
     return { address: connection.remoteAddress, ...optionalField("port", connection.remotePort) };
 }
 
+// O que a descrição da requisição precisa da troca: a requisição e se ela ficou guardada para ser repetida.
+interface RequestRecording {
+    request: HttpRequest;
+    replayable: boolean;
+}
+
 // A requisição como chegou; e, no proxy, como foi enviada ao backend.
-export function recordRequest(request: HttpRequest, forwarded: ForwardedRequest | undefined): RecordedRequest {
+export function recordRequest({ request, replayable }: RequestRecording, forwarded: ForwardedRequest | undefined): RecordedRequest {
     return {
         method: request.method,
         target: request.target,
         version: request.version,
         headers: listHeaders(request.headers),
         bodyBytes: request.body.length,
+        replayable,
         ...optionalField("forwarded", forwarded),
     };
 }

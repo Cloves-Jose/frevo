@@ -1,6 +1,7 @@
 import { ATTEMPT_RESPONDED, COMPLETION, PROXY_ERROR, SIMULATED_FAULT, TUNNEL_CLOSER } from "@frevo/events";
 
 import { CORS_PROBLEM } from "../../../entities/traffic";
+import { REPLAY_STATE } from "../model/replay-state";
 import type { ExchangeMessages } from "./exchange-messages";
 
 export const ES: ExchangeMessages = {
@@ -14,6 +15,18 @@ export const ES: ExchangeMessages = {
         seeLiveTraffic: "Ver el tráfico en vivo",
         lasted: (duration) => `duró ${duration}`,
         backend: "backend",
+        replayOf: (id) => `Repetición del intercambio ${id}`,
+    },
+    replay: {
+        button: "Repetir petición",
+        notes: {
+            [REPLAY_STATE.IDLE]: "La envía de nuevo al backend, con el mismo cuerpo y las mismas cabeceras.",
+            [REPLAY_STATE.REQUESTING]: "Repitiendo…",
+            [REPLAY_STATE.WAITING]: "Repitiendo…",
+            [REPLAY_STATE.MISSING]: "frevo ya no guarda este intercambio: mantiene los últimos 500.",
+            [REPLAY_STATE.FAILED]: "frevo no respondió a la petición.",
+        },
+        notKept: "frevo no guarda un WebSocket ni un cuerpo de más de 64 KiB para repetirlo.",
     },
     curl: {
         button: "Copiar como curl",

@@ -9,6 +9,8 @@ import { createApplicationRouter } from "../../src/router.js";
 import { respondToRefusalsIn } from "../../src/http/refusal.js";
 import { createHttpServer } from "../../src/server.js";
 import { recordRefusals } from "../../src/traffic/refusal-recording.js";
+import { createReplayer } from "../../src/traffic/replay.js";
+import { RequestArchive } from "../../src/traffic/request-archive.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { trafficSettingsFor } from "../../src/traffic/traffic-settings.js";
 import { buildBackendStatus, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
@@ -79,7 +81,7 @@ describe("servidor do dashboard", () => {
 
   it("transmite em SSE o tráfego que passou pelo frevo", async () => {
     const hub = new TrafficHub();
-    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE }, RESPONSE_ORIGIN.APPLICATION))));
+    const appPort = await start(createHttpServer(recordTraffic(route, trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE, archive: new RequestArchive() }, RESPONSE_ORIGIN.APPLICATION))));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 
     await sendRaw(appPort, Buffer.from(`GET /health HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
@@ -91,9 +93,26 @@ describe("servidor do dashboard", () => {
     expect(received).toMatch(/event: exchange\ndata: \{[^\n]*"target":"\/health"/);
   });
 
+  it("repete pelo frevo a troca pedida pelo painel, que aparece no stream como a repetição dela", async () => {
+    const hub = new TrafficHub();
+    const traffic = trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE, archive: new RequestArchive() }, RESPONSE_ORIGIN.APPLICATION);
+    const appPort = await start(createHttpServer(recordTraffic(route, traffic)));
+    const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub, { replay: createReplayer(route, traffic) }))));
+    await sendRaw(appPort, Buffer.from(`GET /health HTTP/1.1\r\n${HOST}\r\nConnection: close\r\n\r\n`));
+
+    const answer = await sendRaw(dashboardPort, Buffer.from(`POST /api/exchanges/1/replay HTTP/1.1\r\n${HOST}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n`));
+    const received = await receiveUntilContains(
+      { port: dashboardPort, pieces: [`GET /api/events?since=0 HTTP/1.1\r\n${HOST}\r\n\r\n`] },
+      '"replayOf":"1"',
+    );
+
+    expect(String(answer)).toMatch(/^HTTP\/1\.1 202 Accepted[\s\S]*\{"id":"2"\}$/);
+    expect(received).toMatch(/"id":"2"[^\n]*"replayOf":"1"[^\n]*"target":"\/health"/);
+  });
+
   it("transmite em SSE a requisição que a conexão recusou", async () => {
     const hub = new TrafficHub();
-    const refuse = recordRefusals(respondToRefusalsIn(TEST_LOCALE), trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE }, RESPONSE_ORIGIN.APPLICATION));
+    const refuse = recordRefusals(respondToRefusalsIn(TEST_LOCALE), trafficSettingsFor({ recorder: hub, logger: new LogBook(), locale: TEST_LOCALE, archive: new RequestArchive() }, RESPONSE_ORIGIN.APPLICATION));
     const appPort = await start(createHttpServer(route, { refuse }));
     const dashboardPort = await start(createHttpServer(createDashboardHandler(sourcesFor(hub))));
 

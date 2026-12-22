@@ -1,6 +1,7 @@
 import type { BackendStatus, DashboardConfiguration, MetricsSample, TrafficSnapshot } from "@frevo/events";
 import type { WallClock } from "../shared/clock.js";
 import { optionalField } from "../shared/optional-field.js";
+import type { Replayer } from "../traffic/replay.js";
 import type { TrafficHub } from "./traffic-hub.js";
 import type { TrafficMetrics } from "./traffic-metrics.js";
 
@@ -23,6 +24,8 @@ export interface DashboardSources {
     openConnections: () => number;
     configuration: DashboardConfiguration;
     wallClock: WallClock;
+    // Repete uma troca recente, a pedido do painel.
+    replay: Replayer;
 }
 
 export function sampleMetrics(sources: DashboardSources): MetricsSample {

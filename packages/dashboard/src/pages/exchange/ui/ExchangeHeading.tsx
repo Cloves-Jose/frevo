@@ -1,6 +1,8 @@
 import type { ExchangeEvent } from "@frevo/events";
+import { Link } from "react-router";
 
 import { formatExchangeDuration, requestTargetOf } from "../../../entities/traffic";
+import { exchangePathOf } from "../../../shared/config";
 import { useLocale, useMessages } from "../../../shared/i18n";
 import { formatDayAndTime } from "../../../shared/lib";
 import { StatusBadge } from "../../../shared/ui/status-badge";
@@ -26,7 +28,7 @@ export function ExchangeTitle({ exchange }: Readonly<{ exchange: ExchangeEvent }
 export function ExchangeSubtitle({ exchange }: Readonly<{ exchange: ExchangeEvent }>) {
     const locale = useLocale();
     const { page } = useMessages(EXCHANGE_MESSAGES);
-    const { startedAt, timings } = exchange;
+    const { startedAt, timings, replayOf } = exchange;
     const duration = formatExchangeDuration(exchange, locale);
     const backend = backendOf(exchange);
     return (
@@ -37,6 +39,14 @@ export function ExchangeSubtitle({ exchange }: Readonly<{ exchange: ExchangeEven
                 <>
                     {` · ${page.backend} `}
                     <code className="text-code text-ink">{backend}</code>
+                </>
+            )}
+            {replayOf !== undefined && (
+                <>
+                    {" · "}
+                    <Link to={exchangePathOf(replayOf)} className="text-accent-ink underline">
+                        {page.replayOf(replayOf)}
+                    </Link>
                 </>
             )}
         </>

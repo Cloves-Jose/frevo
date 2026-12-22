@@ -45,7 +45,7 @@ const LOCAL_HOST_PATTERN = /^(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
 const MISSING_HOST = "-";
 
 export function createDashboardHandler(sources: DashboardSources, options = DEFAULT_DASHBOARD_ROUTES_OPTIONS): RequestHandler {
-    return acceptOnlyLocalHosts(createDashboardRoutes(sources, options), options.locale);
+    return acceptOnlyLocalHosts(acceptOnlyOwnOrigin(createDashboardRoutes(sources, options), options.locale), options.locale);
 }
 
 // Se a porta estiver ocupada, o frevo continua atendendo como proxy, só sem o painel.
@@ -96,6 +96,27 @@ function acceptOnlyLocalHosts(handle: RequestHandler, locale: Locale): RequestHa
 
 function isLocalHost(request: HttpRequest): boolean {
     return LOCAL_HOST_PATTERN.test(request.headers.get(HEADER.HOST) ?? "");
+}
+
+// Contra CSRF: uma página de outro site, aberta no navegador de quem usa o frevo, consegue enviar um POST à 8081 com o
+// Host certo, e repetiria as requisições dele, com os cookies e o Authorization. O navegador sempre diz a origem de um
+// POST (Fetch Standard, §3.1); um cliente sem navegador, como o curl, não diz, e é atendido.
+function acceptOnlyOwnOrigin(handle: RequestHandler, locale: Locale): RequestHandler {
+    return async (request, connection) => (isOwnOrigin(request) ? handle(request, connection) : buildForeignOrigin(request, locale));
+}
+
+// RFC 6454 §7: o Origin é "esquema://host[:porta]", ou "null" para uma origem opaca, que nunca é a do painel.
+function isOwnOrigin(request: HttpRequest): boolean {
+    const origin = request.headers.get(HEADER.ORIGIN);
+    if (origin === undefined) {
+        return true;
+    }
+    return URL.canParse(origin) && new URL(origin).host === request.headers.get(HEADER.HOST)?.toLowerCase();
+}
+
+function buildForeignOrigin(request: HttpRequest, locale: Locale): HttpResponse {
+    const origin = decodeForMessage(request.headers.get(HEADER.ORIGIN) ?? MISSING_HOST);
+    return { status: STATUS_CODE.FORBIDDEN, body: DASHBOARD_MESSAGES.foreignOrigin(origin)[locale] + LF };
 }
 
 function buildForbidden(request: HttpRequest, locale: Locale): HttpResponse {

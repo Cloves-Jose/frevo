@@ -21,12 +21,15 @@ import { describeClient, describeKind, recordRequest, recordResponse } from "./r
 import { meterResponse } from "./response-meter.js";
 import { recordSafely, type TrafficSettings } from "./traffic-settings.js";
 
-// O que se sabe de uma troca antes do handler: a requisição como chegou, de onde, e os identificadores.
+// O que se sabe de uma troca antes do handler: a requisição como chegou, de onde, os identificadores, se ela ficou
+// guardada para ser repetida e, numa repetição, o id da troca repetida.
 export interface TraceStart {
     id: string;
     requestId: string;
     request: HttpRequest;
     connection: ConnectionInfo;
+    replayable: boolean;
+    replayOf?: string;
 }
 
 const NO_ATTEMPTS: ExchangeEvent["attempts"] = [];
@@ -60,7 +63,7 @@ export class ExchangeTrace {
             ...this.describeIdentity(),
             phase: EXCHANGE_PHASE.STARTED,
             kind: describeKind(response),
-            request: recordRequest(this.start.request, report.forwarded),
+            request: recordRequest(this.start, report.forwarded),
             ...optionalField("backend", report.backend),
             attempts: report.attempts ?? NO_ATTEMPTS,
             response: this.describeResponse(response, report),
@@ -95,9 +98,9 @@ export class ExchangeTrace {
     }
 
     // A resposta é o 500 que a conexão envia; os campos e o tamanho dela não passam por aqui.
-    private describeIdentity(): Pick<ExchangeEvent, "id" | "requestId" | "startedAt" | "client"> {
-        const { id, requestId, connection } = this.start;
-        return { id, requestId, startedAt: this.startedAt, client: describeClient(connection) };
+    private describeIdentity(): Pick<ExchangeEvent, "id" | "requestId" | "replayOf" | "startedAt" | "client"> {
+        const { id, requestId, replayOf, connection } = this.start;
+        return { id, requestId, ...optionalField("replayOf", replayOf), startedAt: this.startedAt, client: describeClient(connection) };
     }
 
     private elapsedMs(): number {

@@ -133,6 +133,8 @@ export interface RecordedRequest {
     version: string;
     headers: HeaderList;
     bodyBytes: number;
+    // Se o frevo guardou a requisição para repeti-la: não guarda um pedido de WebSocket nem um corpo grande.
+    replayable: boolean;
     forwarded?: ForwardedRequest;
 }
 
@@ -209,6 +211,8 @@ export interface ExchangeEvent {
     id: string;
     // O X-Request-Id enviado ao backend e devolvido ao cliente.
     requestId: string;
+    // O id da troca repetida, quando esta é a repetição de outra, pedida pelo painel.
+    replayOf?: string;
     phase: ExchangePhase;
     kind: ExchangeKind;
     // ISO 8601, pelo relógio de parede.

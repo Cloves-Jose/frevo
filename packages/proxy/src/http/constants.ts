@@ -28,6 +28,7 @@ export const HEADER = {
     KEEP_ALIVE: "keep-alive",
     LAST_EVENT_ID: "last-event-id",
     LOCATION: "location",
+    ORIGIN: "origin",
     PROXY_CONNECTION: "proxy-connection",
     PROXY_STATUS: "proxy-status",
     RETRY_AFTER: "retry-after",

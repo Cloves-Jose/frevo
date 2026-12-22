@@ -1,17 +1,21 @@
 import {
     DASHBOARD_PATH,
+    replayPathOf,
     SINCE_PARAM,
     STREAM_EVENT,
     type BackendStatus,
     type ExchangeEvent,
     type FailedExchange,
     type MetricsSample,
+    type ReplayStarted,
     type StreamEventName,
     type TrafficSnapshot,
 } from "@frevo/events";
 
 // WHATWG HTML §9.2.2: o EventSource que desistiu de reconectar (uma resposta que não é um stream, por exemplo).
 const CLOSED_STATE = 2;
+const HTTP_ACCEPTED = 202;
+const HTTP_NOT_FOUND = 404;
 
 // O que o painel usa do EventSource do navegador: os testes o trocam por um falso.
 export interface EventSourceLike {
@@ -22,12 +26,12 @@ export interface EventSourceLike {
 
 // As duas portas do painel para o servidor do dashboard, injetadas: o fetch e o EventSource do navegador.
 export interface DashboardTransport {
-    fetch: (path: string) => Promise<Response>;
+    fetch: (path: string, init?: RequestInit) => Promise<Response>;
     openEventSource: (url: string) => EventSourceLike;
 }
 
 export const BROWSER_TRANSPORT: DashboardTransport = {
-    fetch: (path) => fetch(path),
+    fetch: (path, init) => fetch(path, init),
     openEventSource: (url) => new EventSource(url),
 };
 
@@ -52,10 +56,21 @@ export interface StreamSubscription {
     close(): void;
 }
 
-// O contrato do @frevo/events visto do painel: o estado inteiro de uma vez, e depois cada mudança.
+export const REPLAY_OUTCOME = {
+    STARTED: "started",
+    // A troca saiu das guardadas no servidor (ele mantém as últimas 500), ou o frevo reiniciou.
+    MISSING: "missing",
+} as const;
+
+// Começada, a repetição é uma troca nova, que chega pelo stream com o id dado aqui.
+export type ReplayOutcome = { kind: typeof REPLAY_OUTCOME.STARTED; id: string } | { kind: typeof REPLAY_OUTCOME.MISSING };
+
+// O contrato do @frevo/events visto do painel: o estado inteiro de uma vez, e depois cada mudança; e o pedido para
+// repetir uma troca, a única chamada que muda algo.
 export interface DashboardApi {
     fetchSnapshot(): Promise<TrafficSnapshot>;
     openStream(since: string, handlers: StreamHandlers): StreamSubscription;
+    replayExchange(exchangeId: string): Promise<ReplayOutcome>;
 }
 
 type MessageReader = (event: MessageEvent<string>) => StreamMessage;
@@ -72,6 +87,7 @@ export function createDashboardApi(transport: DashboardTransport = BROWSER_TRANS
     return {
         fetchSnapshot: () => fetchSnapshot(transport),
         openStream: (since, handlers) => openStream(transport.openEventSource(serializeStreamUrl(since)), handlers),
+        replayExchange: (exchangeId) => replayExchange(transport, exchangeId),
     };
 }
 
@@ -82,6 +98,19 @@ async function fetchSnapshot(transport: DashboardTransport): Promise<TrafficSnap
         throw new Error(`O snapshot do tráfego respondeu ${response.status}`);
     }
     return (await response.json()) as TrafficSnapshot;
+}
+
+// O 404 é esperado: a troca saiu das guardadas enquanto a pessoa olhava para ela. O resto é uma falha inesperada.
+async function replayExchange(transport: DashboardTransport, exchangeId: string): Promise<ReplayOutcome> {
+    const response = await transport.fetch(replayPathOf(exchangeId), { method: "POST" });
+    if (response.status === HTTP_NOT_FOUND) {
+        return { kind: REPLAY_OUTCOME.MISSING };
+    }
+    if (response.status !== HTTP_ACCEPTED) {
+        throw new Error(`A repetição da troca respondeu ${response.status}`);
+    }
+    const { id } = (await response.json()) as ReplayStarted;
+    return { kind: REPLAY_OUTCOME.STARTED, id };
 }
 
 // Na primeira conexão, o ?since diz de onde continuar depois do snapshot; numa reconexão, o EventSource manda o

@@ -1,13 +1,13 @@
 import { DASHBOARD_PATH, STREAM_EVENT } from "@frevo/events";
 import { describe, expect, it, vi } from "vitest";
 
-import { createDashboardApi, type StreamHandlers } from "../../../src/shared/api";
+import { createDashboardApi, REPLAY_OUTCOME, type StreamHandlers } from "../../../src/shared/api";
 import { EventSources } from "../../support/fake-event-source";
 import { buildBackend, buildExchange, buildFailedExchange, buildMetrics, buildSnapshot } from "../../support/traffic-snapshot";
 
 const HTTP_UNAVAILABLE = 503;
 
-function apiWith(fetch: (path: string) => Promise<Response>, sources = new EventSources()) {
+function apiWith(fetch: (path: string, init?: RequestInit) => Promise<Response>, sources = new EventSources()) {
   return createDashboardApi({ fetch, openEventSource: sources.open });
 }
 
@@ -35,6 +35,34 @@ describe("fetchSnapshot", () => {
     const fetch = async () => new Response("indisponível", { status: HTTP_UNAVAILABLE });
 
     await expect(apiWith(fetch).fetchSnapshot()).rejects.toThrow(`respondeu ${HTTP_UNAVAILABLE}`);
+  });
+});
+
+describe("replayExchange", () => {
+  it("pede a repetição por POST no caminho da troca", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ id: "8" }), { status: 202 }));
+
+    await apiWith(fetch).replayExchange("a/7");
+
+    expect(fetch).toHaveBeenCalledWith("/api/exchanges/a%2F7/replay", { method: "POST" });
+  });
+
+  it("devolve o id da troca nova", async () => {
+    const fetch = async () => new Response(JSON.stringify({ id: "8" }), { status: 202 });
+
+    await expect(apiWith(fetch).replayExchange("7")).resolves.toEqual({ kind: REPLAY_OUTCOME.STARTED, id: "8" });
+  });
+
+  it("diz quando a troca não está mais guardada", async () => {
+    const fetch = async () => new Response("não guardada", { status: 404 });
+
+    await expect(apiWith(fetch).replayExchange("7")).resolves.toEqual({ kind: REPLAY_OUTCOME.MISSING });
+  });
+
+  it("falha com qualquer outra resposta", async () => {
+    const fetch = async () => new Response("indisponível", { status: HTTP_UNAVAILABLE });
+
+    await expect(apiWith(fetch).replayExchange("7")).rejects.toThrow(`respondeu ${HTTP_UNAVAILABLE}`);
   });
 });
 

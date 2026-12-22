@@ -44,6 +44,6 @@ export class ExchangePageHarness {
 // Uma requisição encaminhada ao backend, com os cabeçalhos de cada salto.
 export function buildForwarded(id: string, received: HeaderList, forwarded: HeaderList): ExchangeEvent {
   const exchange = buildExchange(id);
-  const request = { method: "POST", target: "/orders", version: "HTTP/1.1", headers: received, bodyBytes: 0 };
+  const request = { method: "POST", target: "/orders", version: "HTTP/1.1", headers: received, bodyBytes: 0, replayable: true };
   return { ...exchange, request: { ...request, forwarded: { target: "/orders", headers: forwarded } } };
 }
