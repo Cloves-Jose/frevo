@@ -6,7 +6,7 @@
 
 En desarrollo, tu front-end habla directamente con la API. En producción, siempre hay alguien en medio: un proxy que aplica plazos y límites de tamaño, reparte la carga y devuelve errores que tu código nunca generó. frevo pone a ese alguien en tu máquina, para que esos bugs aparezcan antes del deploy.
 
-![El panel de frevo: el tráfico en vivo, un 504, la explicación de dónde falló la petición y la misma pantalla en español y portugués](docs/images/dashboard-languages.gif)
+![El panel de frevo: el tráfico en vivo, un 504, la explicación de dónde falló la petición, su repetición respondida con un 200 y la misma pantalla en portugués y español](docs/images/dashboard-languages.gif)
 
 ## Empieza con un comando
 
