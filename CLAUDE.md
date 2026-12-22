@@ -132,6 +132,8 @@ O objetivo principal é que **o autor digite o código, analise e entenda cada p
     - **Benchmarks:** o proxy mínimo também reaproveita conexões, o frevo sem o pool entrou na tabela, e a latência é medida em 6 conexões (em 50, o atraso do Nagle não aparecia).
   - [x] **1.2.0:** o pool de conexões e a correção do Nagle, sem esperar o artigo, porque a 1.1.1 atrasa cada requisição em uns 40 ms no Linux. Publicada pela tag, no npm e na imagem Docker, e testada a partir dos registros: o `npx` nos três idiomas, as suítes do pacote e da imagem, o `docker-compose.yml` de exemplo, com a queda e a volta de uma instância, e a latência no Docker, de 44 ms na 1.1.1 para 1 ms. O macOS e o arm64 ficam com o `published.yml`.
 
+- [x] **Etapa 14, trocas novas no topo:** o tráfego ao vivo mostra as trocas das mais novas para as mais antigas, como as últimas trocas da visão geral (`newestFirst`; o servidor e o estado do painel continuam na ordem de chegada, e a exportação também). Enquanto a pessoa está no topo, a troca nova aparece nele; quando ela desce para ler, a rolagem desce pela altura das linhas que entraram em cima (`useFollowTop`, `countRowsAddedAbove`, pela posição da que era a primeira), e as linhas à vista não saem do lugar; uma troca que termina não mexe na rolagem. A ancoragem de rolagem do navegador fica desligada na área (`overflow-anchor: none`), para não descer a rolagem duas vezes. O botão "Ir para o topo" fica logo abaixo do cabeçalho da tabela. Conferido num Chrome de verdade, além dos testes no jsdom.
+
 ## Escopo da v1
 
 A v1 do frevo é um **reverse proxy para desenvolvimento local com paridade de produção**. Tudo o que não serve a esse escopo fica em "Ideias futuras".
@@ -161,6 +163,7 @@ O público inclui desenvolvedores back-end júnior e pleno, não só sênior. Co
     - versionamento semântico e `CHANGELOG.md` (feito, 11.4); a partir da v1, mudanças incompatíveis na CLI ou no `frevo.config.ts` exigem versão major.
 12. Idiomas (Etapa 12): o painel, o proxy e a documentação (feitos), publicados na 1.1.0.
 13. Pool de conexões com o backend (Etapa 13): o pool, a repetição, o painel, a opção no arquivo e a validação (feitos), publicados na 1.2.0.
+14. Tráfego ao vivo com as trocas novas no topo (feito).
 
 Critério de pronto da v1: todas as fases concluídas, com testes, guia de uso e benchmarks publicados. Atingido na 1.0.1.
 
@@ -625,11 +628,12 @@ src/
 │   │   │   ├── exchange-filters.ts      os filtros (status, origem, método, backend e busca), uma checagem por filtro, e se algum está ativo
 │   │   │   ├── filter-params.ts         os filtros na URL: lidos (o valor desconhecido vale como todos), trocados um a um e tirados
 │   │   │   ├── use-exchange-filters.ts  useExchangeFilters: os filtros da URL e os comandos de escolher, buscar e limpar
-│   │   │   ├── live-list.ts       as trocas sem as escondidas, as que chegaram desde a pausa e os ids de várias listas
+│   │   │   ├── live-list.ts       as trocas sem as escondidas, as mais novas primeiro, as que chegaram desde a pausa e os ids de várias listas
 │   │   │   └── use-live-list.ts   useLiveList: a lista ao vivo ou pausada, sem o que foi limpo, e os comandos de pausar, retomar e limpar
 │   │   ├── lib/
-│   │   │   ├── scroll-end.ts      se a área está no fim da rolagem, com uma folga, e a rolagem até o fim
-│   │   │   └── use-follow-end.ts  useFollowEnd: seguir o fim enquanto a pessoa está nele, parar quando ela sobe e voltar a seguir; roda depois do virtualizador, que rola para o topo ao montar
+│   │   │   ├── scroll-top.ts      se a área está no topo da rolagem, com uma folga, a rolagem até o topo e a descida pela altura do que entrou em cima
+│   │   │   ├── rows-added-above.ts  countRowsAddedAbove: quantas linhas entraram acima da que era a primeira
+│   │   │   └── use-follow-top.ts  useFollowTop: seguir o topo enquanto a pessoa está nele e, quando ela desce, manter paradas as linhas à vista; roda depois do virtualizador, que mexe na rolagem ao montar
 │   │   └── ui/
 │   │       ├── TrafficPage.tsx    o título com as ações, os avisos, os filtros e a lista, ou o aviso sem snapshot, sem trocas, com a lista limpa ou sem trocas nos filtros
 │   │       ├── FilterBar.tsx      a barra de filtros num cartão, numa linha só: a busca no caminho (que encolhe) e os selects à esquerda, o contador (só com filtro ativo) e o "Limpar filtros" à direita
@@ -637,8 +641,8 @@ src/
 │   │       ├── filter-styles.ts   as classes dos campos da barra de filtros: o select e a busca
 │   │       ├── TrafficActions.tsx Exportar, Limpar e Pausar ou Retomar stream
 │   │       ├── TrafficNotices.tsx os avisos de por que a lista não se mexe: reconectando ou pausada, com as trocas que chegaram
-│   │       ├── LiveExchanges.tsx  a tabela numa área que rola por dentro e segue o fim, com o botão "Ir para o fim", e as linhas à vista pelo virtualizador
-│   │       ├── ExchangeTable.tsx  as trocas da mais antiga para a mais nova (hora, método, caminho, status, backend, duração, tamanho e tipo): só as linhas à vista, memorizadas e de altura fixa, entre espaçadores, com o aria-rowcount da lista inteira
+│   │       ├── LiveExchanges.tsx  a tabela numa área que rola por dentro e segue o topo, sem a ancoragem do navegador, com o botão "Ir para o topo", e as linhas à vista pelo virtualizador
+│   │       ├── ExchangeTable.tsx  as trocas da mais nova para a mais antiga (hora, método, caminho, status, backend, duração, tamanho e tipo): só as linhas à vista, memorizadas e de altura fixa, entre espaçadores, com o aria-rowcount da lista inteira
 │   │       └── StatusCell.tsx     o selo do status com o ícone, o selo da origem e o do corpo interrompido
 │   ├── exchange/      o detalhe de uma troca (/traffic/:exchangeId)
 │   │   ├── index.ts
@@ -749,7 +753,7 @@ test/                  espelha src/
 ├── pages/home/        o resumo das métricas (cada coluna, o traço sem dados, o tooltip), os backends (estado, desde quando, o evento que muda o estado, os avisos), o último erro (o que mostra, a frase do caminho, a explicação e o link, a falha nova do stream), as últimas trocas (cada coluna, em andamento, a ordem, a troca nova no topo, o nome da tabela) e, em lib/ e config/, as contas dos erros, o trecho que falhou e o catálogo, no Node
 ├── app/i18n/          o idioma do navegador, a escolha guardada, o lang da página e as traduções: os mesmos textos em todos os idiomas, e nenhum por traduzir
 ├── features/theme-switch/  o botão (aplica, guarda e alterna) e o theme-init.js, rodado sobre o DOM do teste
-├── pages/traffic/     a lista ao vivo (cada coluna, os selos de origem e de interrompida, a troca nova embaixo, seguir o fim e o botão de voltar a ele, exportar, pausar com a contagem, retomar, limpar, os avisos), os filtros (cada um, combinados, a URL, o valor desconhecido, o contador, limpar filtros, a troca que chega depois, sem backend nas rotas da aplicação) e, em model/ e lib/, a lista sem as escondidas, as trocas novas, o fim da rolagem, as checagens dos filtros e a URL, no Node
+├── pages/traffic/     a lista ao vivo (cada coluna, os selos de origem e de interrompida, a troca nova em cima, seguir o topo, as linhas paradas para quem desceu e o botão de voltar ao topo, exportar, pausar com a contagem, retomar, limpar, os avisos), os filtros (cada um, combinados, a URL, o valor desconhecido, o contador, limpar filtros, a troca que chega depois, sem backend nas rotas da aplicação) e, em model/ e lib/, a lista sem as escondidas e invertida, as trocas novas, o topo da rolagem, as linhas acrescentadas em cima, as checagens dos filtros e a URL, no Node
 ├── pages/exchange/    o detalhe (cada painel e quando ele aparece, a troca que termina, a que saiu das guardadas, a de mesmo id depois de um reinício, a volta com os filtros), os cabeçalhos (a comparação, o revelar na tela inteira, o copiar e os avisos) e, em lib/ e config/, a comparação, a máscara, a linha do tempo, o resumo, o curl e as notas, no Node
 ├── widgets/app-sidebar/  o menu e o estado da conexão no rodapé, conforme a conexão muda
 ├── shared/            o transporte com o fetch e o EventSource falsos, o joinClasses, o horário, a classe do status, as quantidades, o plural e a Sidebar (recolher, expandir, item ativo, tooltip)

@@ -82,7 +82,7 @@ describe("filtros do tráfego ao vivo", () => {
 
     choose("Origem", "your-code");
 
-    expect(targets()).toEqual(["/users", "/api/orders"]);
+    expect(targets()).toEqual(["/api/orders", "/users"]);
   });
 
   it("filtra pelo backend, com as opções da configuração", async () => {
@@ -107,7 +107,7 @@ describe("filtros do tráfego ao vivo", () => {
 
     typeSearch("ORDERS");
 
-    expect(targets()).toEqual(["/api/orders", "/api/Orders/retry"]);
+    expect(targets()).toEqual(["/api/Orders/retry", "/api/orders"]);
   });
 
   it("conta quantas trocas passaram no filtro", async () => {

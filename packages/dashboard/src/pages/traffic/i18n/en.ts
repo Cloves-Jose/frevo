@@ -6,7 +6,7 @@ const NEW_EXCHANGE_FORMS = { one: "new exchange has", other: "new exchanges have
 
 export const EN: TrafficPageMessages = {
     title: "Live traffic",
-    subtitle: "Every request that goes through frevo, in order of arrival, with the newest at the bottom.",
+    subtitle: "Every request that goes through frevo, with the newest at the top.",
     actions: { export: "Export", clear: "Clear", pause: "Pause stream", resume: "Resume stream" },
     notices: {
         reconnecting: "Reconnecting to frevo. The list stays still until the connection is back.",
@@ -31,7 +31,7 @@ export const EN: TrafficPageMessages = {
     },
     list: {
         label: "List of exchanges",
-        caption: "Live exchanges, oldest first",
+        caption: "Live exchanges, newest first",
         columns: {
             time: "Time",
             method: "Method",
@@ -42,7 +42,7 @@ export const EN: TrafficPageMessages = {
             size: "Size",
             kind: "Type",
         },
-        goToEnd: "Go to the end",
+        goToTop: "Go to the top",
     },
     tags: { proxy: "proxy", connection: "connection", interrupted: "interrupted", abandoned: "abandoned by the client" },
     noTraffic: "No exchanges yet. Send frevo a request to see it here:",

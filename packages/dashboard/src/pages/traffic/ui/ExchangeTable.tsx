@@ -50,7 +50,7 @@ interface ExchangeTableProps {
     rows: VisibleRows;
 }
 
-// As trocas na ordem em que chegaram, das mais antigas para as mais novas, que entram embaixo. Só as linhas à vista
+// As trocas das mais novas para as mais antigas: as que chegam entram em cima. Só as linhas à vista
 // existem; o aria-rowcount e o aria-rowindex dizem ao leitor de tela o tamanho da lista e onde cada linha fica nela.
 export function ExchangeTable({ total, rows }: Readonly<ExchangeTableProps>) {
     const { caption } = useMessages(TRAFFIC_PAGE_MESSAGES).list;

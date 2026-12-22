@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changed
+
+- **Live traffic shows the newest exchanges first**, like the overview. While you are at the top, new exchanges appear there; when you scroll down to read, the rows on screen stay in place as others arrive, and "Go to the top" brings you back.
+
 ## [1.2.0] - 2026-12-21
 
 Connections to the backend are reused, and responses on Linux and Docker no longer wait about 40 ms.

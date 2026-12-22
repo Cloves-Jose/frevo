@@ -13,7 +13,7 @@ import { PageTitle } from "../../../shared/ui/page-title";
 import { TRAFFIC_PAGE_MESSAGES } from "../i18n";
 import { filterExchanges } from "../model/exchange-filters";
 import type { FilterChoices } from "../model/filter-params";
-import { NO_EXCHANGES } from "../model/live-list";
+import { NO_EXCHANGES, newestFirst } from "../model/live-list";
 import { useExchangeFilters, type ExchangeFilterControls } from "../model/use-exchange-filters";
 import { useLiveList, type LiveList } from "../model/use-live-list";
 import { FilterBar } from "./FilterBar";
@@ -25,7 +25,7 @@ import { TrafficNotices } from "./TrafficNotices";
 const FIRST_REQUEST_EXAMPLE = "curl http://localhost:8080/";
 const NO_CHOICES: FilterChoices = { methods: [], backends: [] };
 
-// Cada troca que passa pelo frevo, ao vivo: a lista ocupa a altura que sobra e rola por dentro, para seguir o fim.
+// Cada troca que passa pelo frevo, ao vivo, com as novas em cima: a lista ocupa a altura que sobra e rola por dentro.
 // Os filtros valem sobre o que pausar e limpar deixaram na tela.
 export function TrafficPage() {
     const messages = useMessages(TRAFFIC_PAGE_MESSAGES);
@@ -67,7 +67,7 @@ function TrafficContent({ exchanges, list, shown, controls }: Readonly<TrafficCo
     if (exchanges.length === 0) return <NoTrafficNote />;
     if (list.exchanges.length === 0) return <EmptyNote>{cleared}</EmptyNote>;
     if (shown.length === 0) return <NoMatchNote onClearFilters={controls.clearFilters} />;
-    return <LiveExchanges exchanges={shown} />;
+    return <LiveExchanges exchanges={newestFirst(shown)} />;
 }
 
 function NoTrafficNote() {

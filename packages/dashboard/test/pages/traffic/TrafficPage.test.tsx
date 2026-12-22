@@ -1,11 +1,13 @@
-import { COMPLETION, EXCHANGE_KIND, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
+import { COMPLETION, EXCHANGE_KIND, EXCHANGE_PHASE, FAILED_HOP, PROXY_ERROR, RESPONSE_ORIGIN } from "@frevo/events";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { ROW_HEIGHT_PX } from "../../../src/pages/traffic/ui/ExchangeTable";
 import { bodyRows, finished, targets, TRAFFIC_PATH, TrafficPageHarness } from "../../support/traffic-page";
 import { buildExchange } from "../../support/traffic-snapshot";
 
 const SCROLLED_HEIGHT = 1000;
+const SCROLLED_DOWN = 300;
 
 let page: TrafficPageHarness;
 
@@ -47,8 +49,8 @@ function simulateScrolling(): () => void {
   return () => ["scrollHeight", "scrollTop", "scrollTo"].forEach((name) => Reflect.deleteProperty(prototype, name));
 }
 
-function scrollUp(area: HTMLElement): void {
-  area.scrollTop = 100;
+function scrollDown(area: HTMLElement): void {
+  area.scrollTop = SCROLLED_DOWN;
   fireEvent.scroll(area);
 }
 
@@ -155,58 +157,70 @@ describe("TrafficPage", () => {
   });
 
   describe("ao vivo", () => {
-    it("acrescenta a troca nova embaixo", async () => {
+    it("acrescenta a troca nova em cima", async () => {
       renderPage();
       await page.connectWith([finished("1")]);
 
       page.receive(finished("2"));
 
-      expect(targets()).toEqual(["/1", "/2"]);
+      expect(targets()).toEqual(["/2", "/1"]);
     });
 
-    it("abre no fim quando a tela é aberta pelo menu, com as trocas já carregadas", async () => {
+    it("abre no topo quando a tela é aberta pelo menu, com as trocas já carregadas", async () => {
       const restoreScrolling = simulateScrolling();
       page = new TrafficPageHarness(`${TRAFFIC_PATH}/outra`);
       await page.connectWith([finished("e1"), finished("e2")]);
 
       await act(() => page.router.navigate(TRAFFIC_PATH));
 
-      expect(listArea().scrollTop).toBe(SCROLLED_HEIGHT);
+      expect(listArea().scrollTop).toBe(0);
       restoreScrolling();
     });
 
-    it("leva a rolagem até a troca nova quando está no fim", async () => {
+    it("leva a rolagem ao topo, onde está a troca nova, quando a pessoa está nele", async () => {
       renderPage();
       await page.connectWith([finished("1")]);
-      giveScrollableHeight(listArea(), 700);
+      giveScrollableHeight(listArea(), 6);
 
       page.receive(finished("2"));
 
-      expect(listArea().scrollTop).toBe(SCROLLED_HEIGHT);
+      expect(listArea().scrollTop).toBe(0);
     });
 
-    it("para de seguir o fim quando a pessoa sobe, e oferece voltar a ele", async () => {
+    it("mantém paradas as linhas à vista quando a pessoa desceu, e oferece voltar ao topo", async () => {
       renderPage();
       await page.connectWith([finished("1")]);
-      giveScrollableHeight(listArea(), 700);
+      giveScrollableHeight(listArea(), 0);
 
-      scrollUp(listArea());
+      scrollDown(listArea());
       page.receive(finished("2"));
+      page.receive(finished("3"));
 
-      expect(listArea().scrollTop).toBe(100);
-      expect(screen.getByRole("button", { name: "Ir para o fim" })).toBeDefined();
+      expect(listArea().scrollTop).toBe(SCROLLED_DOWN + 2 * ROW_HEIGHT_PX);
+      expect(screen.getByRole("button", { name: "Ir para o topo" })).toBeDefined();
     });
 
-    it("volta ao fim pelo botão", async () => {
+    it("não mexe na rolagem quando uma troca à vista termina", async () => {
+      renderPage();
+      await page.connectWith([{ ...finished("1"), phase: EXCHANGE_PHASE.STARTED }]);
+      giveScrollableHeight(listArea(), 0);
+
+      scrollDown(listArea());
+      page.receive(finished("1"));
+
+      expect(listArea().scrollTop).toBe(SCROLLED_DOWN);
+    });
+
+    it("volta ao topo pelo botão", async () => {
       renderPage();
       await page.connectWith([finished("1")]);
-      giveScrollableHeight(listArea(), 700);
-      scrollUp(listArea());
+      giveScrollableHeight(listArea(), 0);
+      scrollDown(listArea());
 
-      fireEvent.click(screen.getByRole("button", { name: "Ir para o fim" }));
+      fireEvent.click(screen.getByRole("button", { name: "Ir para o topo" }));
 
-      expect(listArea().scrollTop).toBe(SCROLLED_HEIGHT);
-      expect(screen.queryByRole("button", { name: "Ir para o fim" })).toBeNull();
+      expect(listArea().scrollTop).toBe(0);
+      expect(screen.queryByRole("button", { name: "Ir para o topo" })).toBeNull();
     });
   });
 
@@ -249,7 +263,7 @@ describe("TrafficPage", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Retomar stream" }));
 
-      expect(targets()).toEqual(["/1", "/2"]);
+      expect(targets()).toEqual(["/2", "/1"]);
     });
 
     it("limpa a lista, e as trocas novas continuam chegando", async () => {
