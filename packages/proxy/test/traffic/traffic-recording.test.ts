@@ -3,6 +3,7 @@ import { Readable } from "node:stream";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { ConnectionInfo, RequestHandler } from "../../src/http/handler.js";
 import { discardBody, type HandlerResponse, type HttpResponse, type OpenEndedBody, type ResponseBody } from "../../src/http/response.js";
+import { MAX_REPLAY_BODY_BYTES, RequestArchive } from "../../src/traffic/request-archive.js";
 import { recordTraffic } from "../../src/traffic/traffic-recording.js";
 import { expectHttpResponse } from "../support/handler-response.js";
 import { LogBook } from "../support/log-book.js";
@@ -55,7 +56,7 @@ describe("recordTraffic", () => {
     expect(log.started()).toMatchObject({
       startedAt: STARTED_AT.toISOString(),
       client: { address: "192.0.2.10" },
-      request: { method: "GET", target: "/pagina?x=1", version: "HTTP/1.1", headers: [["host", "localhost:8080"], ["accept", "text/html"]], bodyBytes: 0 },
+      request: { method: "GET", target: "/pagina?x=1", version: "HTTP/1.1", headers: [["host", "localhost:8080"], ["accept", "text/html"]], bodyBytes: 0, replayable: true },
     });
   });
 
@@ -266,6 +267,25 @@ describe("recordTraffic", () => {
     const response = await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(failingRecorder))(GET_PAGE, BROWSER);
 
     expect(expectHttpResponse(response).status).toBe(200);
+  });
+
+  it("guarda a requisição como chegou, para repeti-la, pelo id da troca", async () => {
+    const archive = new RequestArchive();
+
+    await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(new TrafficLog(), { archive }))(GET_PAGE, BROWSER);
+
+    expect(archive.find("1")).toMatchObject({ method: "GET", target: "/pagina?x=1" });
+  });
+
+  it("não guarda nem marca como repetível a requisição com corpo grande demais", async () => {
+    const log = new TrafficLog();
+    const archive = new RequestArchive();
+    const upload = buildRequest({ method: "POST", headers: { host: "localhost:8080" }, body: "a".repeat(MAX_REPLAY_BODY_BYTES + 1) });
+
+    await recordTraffic(respondWith({ status: 200, body: GREETING }), settingsRecordingTo(log, { archive }))(upload, BROWSER);
+
+    expect(archive.find("1")).toBeUndefined();
+    expect(log.started().request?.replayable).toBe(false);
   });
 
   it("numera as trocas na ordem em que chegam", async () => {

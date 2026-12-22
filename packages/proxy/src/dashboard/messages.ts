@@ -38,6 +38,16 @@ export const DASHBOARD_MESSAGES = {
         en: `The dashboard only answers on the local address (localhost or ${localAddress}); Host received: ${host}`,
         es: `El panel solo atiende en la dirección local (localhost o ${localAddress}); Host recibido: ${host}`,
     }),
+    exchangeNotKept: (exchangeId: string): LocalizedText => ({
+        "pt-BR": `A troca ${exchangeId} não está guardada para ser repetida: ela saiu das últimas 500, ou o frevo não a guardou (um WebSocket ou um corpo acima de 64 KiB)`,
+        en: `Exchange ${exchangeId} is not kept for replay: it left the last 500, or frevo did not keep it (a WebSocket or a body over 64 KiB)`,
+        es: `El intercambio ${exchangeId} no está guardado para repetirlo: salió de los últimos 500, o frevo no lo guardó (un WebSocket o un cuerpo de más de 64 KiB)`,
+    }),
+    foreignOrigin: (origin: string): LocalizedText => ({
+        "pt-BR": `O dashboard só aceita pedidos das próprias páginas; Origin recebido: ${origin}`,
+        en: `The dashboard only accepts requests from its own pages; Origin received: ${origin}`,
+        es: `El panel solo acepta peticiones de sus propias páginas; Origin recibido: ${origin}`,
+    }),
     slowReader: {
         "pt-BR": "O painel não leu os eventos no ritmo em que chegavam; ele reconecta pelo Last-Event-ID",
         en: "The dashboard did not read the events as fast as they arrived; it reconnects with Last-Event-ID",

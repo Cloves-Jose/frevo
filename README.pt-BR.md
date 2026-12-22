@@ -52,6 +52,7 @@ Para ter o comando `frevo` em qualquer pasta, instale com `npm install --global 
 | **Distribui a carga** | Repita o `--target` para round-robin ou least-connections, com health checks. Um estado guardado na memória de uma instância aparece na hora |
 | **Quebra de propósito** | `--chaos unstable-backend` deixa o backend lento e instável, para você ver como o seu cliente reage |
 | **Mostra cada cabeçalho** | O que o cliente enviou, o que o backend recebeu e por que cada um mudou, com as credenciais mascaradas |
+| **Repete uma requisição** | Do painel, com o mesmo corpo e os mesmos cabeçalhos, para conferir uma correção sem refazer o caminho no front |
 | **Explica bloqueios de CORS** | Qual cabeçalho falta, algo que só o navegador sabe e o backend nunca percebe |
 | **Repassa streams** | Server-Sent Events, WebSocket e downloads grandes, sem acumular nada |
 

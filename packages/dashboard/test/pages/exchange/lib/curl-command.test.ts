@@ -6,7 +6,7 @@ import { buildCurlCommand, type HeaderMask } from "../../../../src/pages/exchang
 const nothingHidden: HeaderMask = { isHidden: () => false, placeholder: "<oculto>" };
 
 function requestWith(overrides: Partial<RecordedRequest> = {}): RecordedRequest {
-  return { method: "GET", target: "/orders", version: "HTTP/1.1", headers: [["host", "localhost:8080"]], bodyBytes: 0, ...overrides };
+  return { method: "GET", target: "/orders", version: "HTTP/1.1", headers: [["host", "localhost:8080"]], bodyBytes: 0, replayable: true, ...overrides };
 }
 
 describe("buildCurlCommand", () => {

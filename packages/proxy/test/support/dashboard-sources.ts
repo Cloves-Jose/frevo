@@ -2,6 +2,7 @@ import { BACKEND_STATE, FREVO_MODE, type BackendStatus, type DashboardConfigurat
 import { NO_BACKENDS, type BackendSource, type DashboardSources } from "../../src/dashboard/dashboard-sources.js";
 import type { TrafficHub } from "../../src/dashboard/traffic-hub.js";
 import { TrafficMetrics } from "../../src/dashboard/traffic-metrics.js";
+import { REPLAY_RESULT } from "../../src/traffic/replay.js";
 import { ManualClock } from "./manual-clock.js";
 import { STARTED_AT } from "./traffic.js";
 
@@ -20,6 +21,7 @@ export function sourcesFor(traffic: TrafficHub, overrides: Partial<DashboardSour
     openConnections: () => 0,
     configuration: APPLICATION_CONFIGURATION,
     wallClock: () => STARTED_AT,
+    replay: () => ({ kind: REPLAY_RESULT.MISSING }),
     ...overrides,
   };
 }

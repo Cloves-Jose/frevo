@@ -34,7 +34,7 @@ function badGateway(id: string): FailedExchange {
   return {
     ...buildExchange(id),
     startedAt: STARTED_AT,
-    request: { method: "POST", target: "/api/orders", version: "HTTP/1.1", headers: [], bodyBytes: 0 },
+    request: { method: "POST", target: "/api/orders", version: "HTTP/1.1", headers: [], bodyBytes: 0, replayable: true },
     attempts: [{ backend: "localhost:3000", outcome: PROXY_ERROR.CONNECTION_TERMINATED, connection: CONNECTION_USE.NEW }],
     error: { type: PROXY_ERROR.CONNECTION_TERMINATED, origin: RESPONSE_ORIGIN.PROXY, hop: FAILED_HOP.FREVO_BACKEND, status: 502 },
   };

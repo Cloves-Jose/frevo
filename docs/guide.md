@@ -122,11 +122,11 @@ Open http://localhost:8081.
 
 - **Overview**: the last minute (requests per second, time to first byte, errors by who generated them), the state of each backend and the last failure, explained.
 - **Live traffic**: each request as it goes through, newest first, with filters kept in the URL. You can pause, clear and export. A response the browser blocks because of CORS is flagged.
-- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command.
+- **Exchange detail:** click a path. It shows what happened and what to do, how long each step took, what changed in each header and why, and the backend response next to the one the client got. "Copy as curl" copies the request as a curl command, and "Replay request" sends it again, with the same body and headers: it goes through the rate limit and chaos like any other, and shows up in the traffic as a replay of the original.
 
 It opens in your browser's language, or in English when it does not speak yours. The selector in the top corner changes it, and the choice is kept in that browser.
 
-The dashboard shows real headers. That is why it only listens on your own machine (`127.0.0.1`), and the ones that carry credentials (`Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`) stay masked until you ask to see them. Bodies are not recorded, only their size. Everything lives in memory, for the last 500 exchanges, and is gone when frevo exits.
+The dashboard shows real headers. That is why it only listens on your own machine (`127.0.0.1`), and the ones that carry credentials (`Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie`) stay masked until you ask to see them. The dashboard does not show bodies, only their size; frevo keeps those up to 64 KiB, to replay the request, and does not keep a WebSocket request. Everything lives in memory, for the last 500 exchanges, and is gone when frevo exits.
 
 The same data is available from an API, for other tools. **There, credentials are not masked:** be careful when sharing an exported file.
 
@@ -134,6 +134,7 @@ The same data is available from an API, for other tools. **There, credentials ar
 curl http://127.0.0.1:8081/api/snapshot             # configuration, backends, metrics and the last exchanges, as JSON
 curl -N "http://127.0.0.1:8081/api/events?since=0"  # the same, live, as Server-Sent Events
 curl -O http://127.0.0.1:8081/api/traffic.jsonl     # the last exchanges, one per line
+curl -X POST http://127.0.0.1:8081/api/exchanges/12/replay  # replays exchange 12; the answer has the id of the new one
 ```
 
 ## The log

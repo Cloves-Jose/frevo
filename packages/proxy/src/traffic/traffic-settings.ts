@@ -2,6 +2,7 @@ import type { ExchangeEvent, Locale, ResponseOrigin } from "@frevo/events";
 import { MONOTONIC_CLOCK, SYSTEM_WALL_CLOCK, type Clock, type WallClock } from "../shared/clock.js";
 import { describeError, type Logger } from "../shared/logger.js";
 import { TRAFFIC_MESSAGES } from "./messages.js";
+import type { RequestArchive } from "./request-archive.js";
 
 // Quem recebe os eventos de tráfego. Precisa ser rápido: ele é chamado no caminho da requisição.
 export interface TrafficRecorder {
@@ -19,6 +20,8 @@ export interface TrafficOutput {
     logger: Logger;
     // O da resposta a uma falha do handler.
     locale: Locale;
+    // Onde as requisições ficam guardadas para o painel pedir que sejam repetidas.
+    archive: RequestArchive;
 }
 
 // Registrar nunca falha a requisição: um receptor com defeito fica no log, e a troca segue.

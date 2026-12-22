@@ -1,6 +1,6 @@
 import type { TrafficSnapshot } from "@frevo/events";
 
-import type { DashboardApi, StreamMessage, StreamSubscription } from "../../../shared/api";
+import type { DashboardApi, ReplayOutcome, StreamMessage, StreamSubscription } from "../../../shared/api";
 import { applyStreamMessage, comesFromRestartedServer } from "./stream-messages";
 import {
     CONNECTION_STATUS,
@@ -51,6 +51,9 @@ export class TrafficConnection {
     };
 
     readonly getState = (): TrafficState => this.state;
+
+    // Um pedido ao servidor, que não muda o estado: a troca nova chega pelo stream, como qualquer outra.
+    readonly replayExchange = (exchangeId: string): Promise<ReplayOutcome> => this.api.replayExchange(exchangeId);
 
     start(): void {
         if (this.current === undefined) {

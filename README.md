@@ -52,6 +52,7 @@ To have the `frevo` command in any folder, install it with `npm install --global
 | **Balances load** | Repeat `--target` for round-robin or least-connections, with health checks. State kept in one instance's memory shows up right away |
 | **Breaks things on purpose** | `--chaos unstable-backend` makes the backend slow and unreliable, so you can see how your client copes |
 | **Shows every header** | What the client sent, what the backend received and why each header changed, with credentials masked |
+| **Replays a request** | From the dashboard, with the same body and headers, to check a fix without clicking through the front end again |
 | **Explains CORS blocks** | Which header is missing, something only the browser knows and the backend never sees |
 | **Passes streams through** | Server-Sent Events, WebSocket and large downloads, without buffering |
 

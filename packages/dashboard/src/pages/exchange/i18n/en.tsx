@@ -1,6 +1,7 @@
 import { ATTEMPT_RESPONDED, COMPLETION, PROXY_ERROR, SIMULATED_FAULT, TUNNEL_CLOSER } from "@frevo/events";
 
 import { CORS_PROBLEM } from "../../../entities/traffic";
+import { REPLAY_STATE } from "../model/replay-state";
 import type { ExchangeMessages } from "./exchange-messages";
 
 export const EN: ExchangeMessages = {
@@ -14,6 +15,18 @@ export const EN: ExchangeMessages = {
         seeLiveTraffic: "See the live traffic",
         lasted: (duration) => `took ${duration}`,
         backend: "backend",
+        replayOf: (id) => `Replay of exchange ${id}`,
+    },
+    replay: {
+        button: "Replay request",
+        notes: {
+            [REPLAY_STATE.IDLE]: "Sends it to the backend again, with the same body and headers.",
+            [REPLAY_STATE.REQUESTING]: "Replaying…",
+            [REPLAY_STATE.WAITING]: "Replaying…",
+            [REPLAY_STATE.MISSING]: "frevo no longer keeps this exchange: it keeps the last 500.",
+            [REPLAY_STATE.FAILED]: "frevo did not answer the request.",
+        },
+        notKept: "frevo does not keep a WebSocket or a body over 64 KiB for replay.",
     },
     curl: {
         button: "Copy as curl",

@@ -5,6 +5,7 @@ import type { DashboardSources } from "../../src/dashboard/dashboard-sources.js"
 import { TrafficHub } from "../../src/dashboard/traffic-hub.js";
 import type { HttpResponse } from "../../src/http/response.js";
 import { STATUS_CODE } from "../../src/http/status.js";
+import { REPLAY_RESULT, type Replayer } from "../../src/traffic/replay.js";
 import { APPLICATION_CONFIGURATION, buildBackendStatus, buildMetricsSample, FakeBackends, sourcesFor } from "../support/dashboard-sources.js";
 import { buildExchangeEvent, buildFailedExchangeEvent } from "../support/exchange-event.js";
 import { expectHttpResponse } from "../support/handler-response.js";
@@ -15,6 +16,7 @@ const CONNECTION = { remoteAddress: "127.0.0.1" };
 const LOCAL_HOST = { host: "localhost:8081" };
 
 interface DashboardRequest {
+  method?: string;
   target: string;
   headers?: Record<string, string>;
 }
@@ -23,8 +25,20 @@ async function requestDashboard(hub: TrafficHub, request: DashboardRequest): Pro
   return requestFrom(sourcesFor(hub), request);
 }
 
-async function requestFrom(sources: DashboardSources, { target, headers = LOCAL_HOST }: DashboardRequest): Promise<HttpResponse> {
-  return expectHttpResponse(await createDashboardHandler(sources)(buildRequest({ target, headers }), CONNECTION));
+async function requestFrom(sources: DashboardSources, { method = "GET", target, headers = LOCAL_HOST }: DashboardRequest): Promise<HttpResponse> {
+  return expectHttpResponse(await createDashboardHandler(sources)(buildRequest({ method, target, headers }), CONNECTION));
+}
+
+// Só a troca "1" está guardada, e a repetição dela é a troca "2".
+function replayKeeping(replayed: string[]): Replayer {
+  return (exchangeId) => {
+    replayed.push(exchangeId);
+    return exchangeId === "1" ? { kind: REPLAY_RESULT.STARTED, id: "2" } : { kind: REPLAY_RESULT.MISSING };
+  };
+}
+
+function requestReplay(target: string, headers: Record<string, string> = LOCAL_HOST): Promise<HttpResponse> {
+  return requestFrom(sourcesFor(new TrafficHub(), { replay: replayKeeping([]) }), { method: "POST", target, headers });
 }
 
 function hubWithEvents(...ids: string[]): TrafficHub {
@@ -120,6 +134,62 @@ describe("rotas do dashboard", () => {
       const response = await requestDashboard(hubWithEvents("a"), { target: "/api/events?since=abc" });
 
       expect(streamedIds(openEvents(response))).toEqual([]);
+    });
+  });
+
+  describe("POST /api/exchanges/:id/replay", () => {
+    it("repete a troca pedida", async () => {
+      const replayed: string[] = [];
+
+      await requestFrom(sourcesFor(new TrafficHub(), { replay: replayKeeping(replayed) }), { method: "POST", target: "/api/exchanges/1/replay" });
+
+      expect(replayed).toEqual(["1"]);
+    });
+
+    it("responde 202 com o id da troca nova, em JSON", async () => {
+      const response = await requestReplay("/api/exchanges/1/replay");
+
+      expect(response.status).toBe(STATUS_CODE.ACCEPTED);
+      expect(response.headers?.get("content-type")).toBe("application/json; charset=utf-8");
+      expect(JSON.parse(String(response.body))).toEqual({ id: "2" });
+    });
+
+    it("responde 404 a uma troca que não está mais guardada", async () => {
+      const response = await requestReplay("/api/exchanges/7/replay");
+
+      expect(response.status).toBe(STATUS_CODE.NOT_FOUND);
+    });
+
+    it("não repete pelo GET", async () => {
+      const replayed: string[] = [];
+
+      await requestFrom(sourcesFor(new TrafficHub(), { replay: replayKeeping(replayed) }), { target: "/api/exchanges/1/replay" });
+
+      expect(replayed).toEqual([]);
+    });
+  });
+
+  describe("pelo Origin", () => {
+    it.each(["http://localhost:8081", "http://LOCALHOST:8081"])("atende o pedido feito pelo próprio painel (%s)", async (origin) => {
+      const response = await requestReplay("/api/exchanges/1/replay", { ...LOCAL_HOST, origin });
+
+      expect(response.status).toBe(STATUS_CODE.ACCEPTED);
+    });
+
+    it("atende quem não diz a origem, como o curl", async () => {
+      const response = await requestReplay("/api/exchanges/1/replay");
+
+      expect(response.status).toBe(STATUS_CODE.ACCEPTED);
+    });
+
+    it.each(["http://evil.example", "http://localhost:3000", "null"])("recusa com 403 o pedido de outra página (%s), contra CSRF", async (origin) => {
+      const replayed: string[] = [];
+      const sources = sourcesFor(new TrafficHub(), { replay: replayKeeping(replayed) });
+
+      const response = await requestFrom(sources, { method: "POST", target: "/api/exchanges/1/replay", headers: { ...LOCAL_HOST, origin } });
+
+      expect(response.status).toBe(STATUS_CODE.FORBIDDEN);
+      expect(replayed).toEqual([]);
     });
   });
 

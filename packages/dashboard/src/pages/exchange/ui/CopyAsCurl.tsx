@@ -7,6 +7,7 @@ import { formatBytes } from "../../../shared/lib";
 import { EXCHANGE_MESSAGES } from "../i18n";
 import { buildCurlCommand } from "../lib/curl-command";
 import type { HeaderVisibility } from "../model/use-revealed-headers";
+import { ActionButton } from "./ActionButton";
 
 interface CopyAsCurlProps {
     request: RecordedRequest;
@@ -14,8 +15,6 @@ interface CopyAsCurlProps {
 }
 
 const NOTHING_COPIED = "";
-const BUTTON_CLASSES =
-    "inline-flex cursor-pointer items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2 text-body-sm font-medium text-ink hover:bg-surface-raised";
 
 // O comando sai com o que está na tela: um valor mascarado vai mascarado, e o aviso diz o que falta para ele repetir a
 // requisição original.
@@ -27,17 +26,7 @@ export function CopyAsCurl({ request, visibility }: Readonly<CopyAsCurlProps>) {
         const command = buildCurlCommand(request, { isHidden: visibility.isHidden, placeholder: messages.placeholder });
         setFeedback((await copyToClipboard(command)) ? copiedNote : messages.failed);
     };
-    return (
-        <div className="flex max-w-72 shrink-0 flex-col items-end gap-1">
-            <button type="button" onClick={copy} className={BUTTON_CLASSES}>
-                <Copy aria-hidden="true" className="size-4" />
-                {messages.button}
-            </button>
-            <p role="status" className="text-right text-body-sm text-ink-muted">
-                {feedback}
-            </p>
-        </div>
-    );
+    return <ActionButton icon={Copy} label={messages.button} note={feedback} onClick={copy} />;
 }
 
 // Falha com a permissão negada, ou fora de um contexto seguro, onde a área de transferência nem existe.

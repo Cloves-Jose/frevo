@@ -5,6 +5,7 @@ import type { CorsBlock, CorsProblem } from "../../../entities/traffic";
 import type { AttemptOutcome } from "../config/attempt-outcomes";
 import type { ChangeReasonName } from "../config/header-changes";
 import type { HeaderChange } from "../lib/header-comparison";
+import type { ReplayStateKind } from "../model/replay-state";
 
 export interface CorsExplanation {
     whatHappened: string;
@@ -28,6 +29,15 @@ export interface ExchangeMessages {
         seeLiveTraffic: string;
         lasted(duration: string): string;
         backend: string;
+        // O link para a troca original, no subtítulo de uma repetição.
+        replayOf(id: string): string;
+    };
+    replay: {
+        button: string;
+        // O aviso embaixo do botão em cada momento da repetição.
+        notes: Readonly<Record<ReplayStateKind, string>>;
+        // Quando o frevo não guardou a requisição, e o botão fica desligado.
+        notKept: string;
     };
     curl: {
         button: string;

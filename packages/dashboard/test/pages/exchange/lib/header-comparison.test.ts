@@ -5,7 +5,7 @@ import { changeReasonOf } from "../../../../src/pages/exchange/config/header-cha
 import { compareHeaders, HEADER_CHANGE, rewrittenTargetOf, type ComparedHeader } from "../../../../src/pages/exchange/lib/header-comparison";
 import { LOCALE } from "../../../../src/shared/i18n";
 
-const REQUEST: RecordedRequest = { method: "GET", target: "/api/users", version: "HTTP/1.1", headers: [], bodyBytes: 0 };
+const REQUEST: RecordedRequest = { method: "GET", target: "/api/users", version: "HTTP/1.1", headers: [], bodyBytes: 0, replayable: true };
 
 function compareOne(received: string | undefined, forwarded: string | undefined, name = "x-test"): ComparedHeader | undefined {
   const listOf = (value: string | undefined) => (value === undefined ? [] : [[name, value] as const]);

@@ -4,6 +4,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Added
+
+- **Replay request**, in the detail of an exchange: frevo sends the same request again, with the same body and headers, and the dashboard opens the new exchange when it arrives, marked as a replay of the original. The replay goes through the rate limit and chaos like any other request. frevo keeps request bodies up to 64 KiB in memory for this, for the last 500 exchanges; the dashboard still shows only their size. A WebSocket request cannot be replayed.
+- In the API, `POST /api/exchanges/:id/replay` replays an exchange and answers `202` with the id of the new one, or `404` when it is no longer kept. Every exchange event has `request.replayable`, and a replay has `replayOf`, the id of the original.
+
+### Security
+
+- The dashboard port refuses with `403` a request whose `Origin` is another site, so that a page open in your browser cannot replay your requests.
+
 ### Changed
 
 - **Live traffic shows the newest exchanges first**, like the overview. While you are at the top, new exchanges appear there; when you scroll down to read, the rows on screen stay in place as others arrive, and "Go to the top" brings you back.

@@ -52,9 +52,13 @@ export {
 export {
     DASHBOARD_API_SEGMENT,
     DASHBOARD_PATH,
+    REPLAY_PATH_PATTERN,
+    REPLAY_SEGMENT,
+    replayPathOf,
     RETAINED_EXCHANGES,
     SINCE_PARAM,
     STREAM_EVENT,
+    type ReplayStarted,
     type StreamEventName,
     type TrafficSnapshot,
 } from "./dashboard-api.js";

@@ -122,11 +122,11 @@ Abre http://localhost:8081.
 
 - **Vista general:** el último minuto (peticiones por segundo, tiempo hasta el primer byte, errores según quién los generó), el estado de cada backend y el último fallo, con su explicación.
 - **Tráfico en vivo:** cada petición en el momento en que pasa, las más nuevas arriba, con filtros que quedan en la URL. Puedes pausar, limpiar y exportar. Una respuesta que el navegador bloquea por CORS aparece marcada.
-- **Detalle de un intercambio:** haz clic en una ruta. Muestra qué pasó y qué hacer, cuánto tardó cada paso, qué cambió en cada cabecera y por qué, y la respuesta del backend junto a la que recibió el cliente. "Copiar como curl" copia la petición como un comando curl.
+- **Detalle de un intercambio:** haz clic en una ruta. Muestra qué pasó y qué hacer, cuánto tardó cada paso, qué cambió en cada cabecera y por qué, y la respuesta del backend junto a la que recibió el cliente. "Copiar como curl" copia la petición como un comando curl, y "Repetir petición" la envía de nuevo, con el mismo cuerpo y las mismas cabeceras: pasa por el límite y por el chaos como cualquier otra, y aparece en el tráfico como la repetición de la original.
 
 Se abre en el idioma del navegador o, si no habla el tuyo, en inglés. El selector de la esquina superior elige otro idioma, y la elección se guarda en ese navegador.
 
-El panel muestra cabeceras reales. Por eso solo escucha en tu propia máquina (`127.0.0.1`), y las que llevan credenciales (`Authorization`, `Proxy-Authorization`, `Cookie` y `Set-Cookie`) quedan enmascaradas hasta que pidas verlas. Los cuerpos no se guardan, solo su tamaño. Todo queda en memoria, con los últimos 500 intercambios, y desaparece cuando frevo se cierra.
+El panel muestra cabeceras reales. Por eso solo escucha en tu propia máquina (`127.0.0.1`), y las que llevan credenciales (`Authorization`, `Proxy-Authorization`, `Cookie` y `Set-Cookie`) quedan enmascaradas hasta que pidas verlas. El panel no muestra los cuerpos, solo su tamaño; frevo guarda los de hasta 64 KiB, para repetir la petición, y no guarda una petición de WebSocket. Todo queda en memoria, con los últimos 500 intercambios, y desaparece cuando frevo se cierra.
 
 Los mismos datos están en una API, para otras herramientas. **Allí, las credenciales no están enmascaradas:** ten cuidado al compartir un archivo exportado.
 
@@ -134,6 +134,7 @@ Los mismos datos están en una API, para otras herramientas. **Allí, las creden
 curl http://127.0.0.1:8081/api/snapshot             # configuración, backends, métricas y los últimos intercambios, en JSON
 curl -N "http://127.0.0.1:8081/api/events?since=0"  # lo mismo, en vivo, como Server-Sent Events
 curl -O http://127.0.0.1:8081/api/traffic.jsonl     # los últimos intercambios, uno por línea
+curl -X POST http://127.0.0.1:8081/api/exchanges/12/replay  # repite el intercambio 12; la respuesta trae el id del nuevo
 ```
 
 ## El log

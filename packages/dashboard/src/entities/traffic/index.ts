@@ -6,7 +6,7 @@ export { failedPartOf } from "./lib/failure-path";
 export { receivedTargetOf, requestLineOf, requestTargetOf } from "./lib/request-line";
 export { applyStreamMessage, comesFromRestartedServer } from "./model/stream-messages";
 export { RESYNC_DELAY_MS, TrafficConnection, type NotificationSchedule } from "./model/traffic-connection";
-export { TrafficConnectionContext, useTrafficSelector } from "./model/traffic-context";
+export { TrafficConnectionContext, useReplayExchange, useTrafficSelector } from "./model/traffic-context";
 export {
     selectBackends,
     selectConfiguration,

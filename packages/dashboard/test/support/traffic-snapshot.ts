@@ -25,7 +25,7 @@ export function buildExchange(id: string, phase: ExchangePhase = EXCHANGE_PHASE.
     kind: EXCHANGE_KIND.HTTP,
     startedAt: STARTED_AT,
     client: { address: "127.0.0.1" },
-    request: { method: "GET", target: `/${id}`, version: "HTTP/1.1", headers: [], bodyBytes: 0 },
+    request: { method: "GET", target: `/${id}`, version: "HTTP/1.1", headers: [], bodyBytes: 0, replayable: true },
     attempts: [],
     response: { status: 200, reason: "OK", origin: RESPONSE_ORIGIN.BACKEND, headers: [], framing: FRAMING.CONTENT_LENGTH },
     timings: { firstByteMs: 1 },

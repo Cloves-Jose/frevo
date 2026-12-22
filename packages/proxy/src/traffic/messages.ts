@@ -53,4 +53,9 @@ export const TRAFFIC_MESSAGES = {
         en: "Failed to record the traffic",
         es: "Fallo al registrar el tráfico",
     },
+    replayFailed: {
+        "pt-BR": "Falha ao repetir a requisição",
+        en: "Failed to replay the request",
+        es: "Fallo al repetir la petición",
+    },
 };
