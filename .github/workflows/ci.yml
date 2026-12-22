@@ -38,6 +38,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       # Compila, empacota, instala numa pasta vazia e roda o frevo instalado.
       - run: npm run test:package

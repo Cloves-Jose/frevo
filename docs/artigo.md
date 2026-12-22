@@ -133,7 +133,7 @@ O método, as configurações e os limites desses números estão [no repositór
 
 O frevo foi desenvolvido com o Claude Code. Boa parte do código, dos testes e da documentação, inclusive o rascunho deste artigo, foi gerada por ele. As decisões finais foram minhas: o que o frevo faz, o que fica de fora e como ele deve se comportar. Nada entrou sem a minha aprovação, com os testes passando.
 
-Para mim, a IA é uma ferramenta que acelera a produção do código. Ela não dispensa entender o que foi produzido, e entender era o motivo do projeto. As regras que ela seguiu, com as decisões de cada etapa, estão no [CLAUDE.md](https://github.com/Cloves-Jose/frevo/blob/main/CLAUDE.md) do repositório.
+Para mim, a IA é uma ferramenta que acelera a produção do código. Ela não dispensa entender o que foi produzido, e entender era o motivo do projeto. As regras que ela seguiu estão no [CLAUDE.md](https://github.com/Cloves-Jose/frevo/blob/main/CLAUDE.md) do repositório, e o que foi decidido em cada etapa, no [histórico](https://github.com/Cloves-Jose/frevo/blob/main/docs/historico.md).
 
 ## Para experimentar
 

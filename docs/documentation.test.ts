@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findBrokenLinks, findRelativeLinks, outlineOf, readDocument } from "./markdown.ts";
+import { findBrokenLinks, findRelativeLinks, listDocuments, outlineOf, readDocument } from "./markdown.ts";
 
 const NPM_README = "README.md";
 // Um arquivo por idioma; a primeira versão é a que as outras traduzem.
@@ -12,7 +12,17 @@ const TRANSLATED_FILES = [
 const FILES_WITH_EVERY_LANGUAGE = ["CONTRIBUTING.md", "SECURITY.md"];
 const LANGUAGE_SEPARATOR = "\n---\n";
 const LANGUAGE_COUNT = 3;
-const OTHER_FILES = ["CHANGELOG.md", "CLAUDE.md", "benchmarks/README.md", "docs/artigo.md"];
+const DECISIONS_FOLDER = "docs/decisoes";
+const OTHER_FILES = [
+  "CHANGELOG.md",
+  "CLAUDE.md",
+  "packages/proxy/CLAUDE.md",
+  "packages/dashboard/CLAUDE.md",
+  "benchmarks/README.md",
+  "docs/artigo.md",
+  "docs/historico.md",
+  ...listDocuments(DECISIONS_FOLDER),
+];
 
 const TRANSLATIONS = TRANSLATED_FILES.flatMap(({ original, translations }) => translations.map((translation) => ({ original, translation })));
 const EVERY_FILE = [
