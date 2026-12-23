@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-23
+
+Any exchange can be replayed from the dashboard, and live traffic shows the newest exchanges first.
+
 ### Added
 
 - **Replay request**, in the detail of an exchange: frevo sends the same request again, with the same body and headers, and the dashboard opens the new exchange when it arrives, marked as a replay of the original. The replay goes through the rate limit and chaos like any other request, as if it came from the same client: it counts against that client's rate limit, and the backend sees the same `X-Forwarded-For`. frevo keeps request bodies up to 64 KiB in memory for this, for the last 500 exchanges; the dashboard still shows only their size. A WebSocket request cannot be replayed.
@@ -100,7 +104,8 @@ The first published version, on npm only.
 - **Graceful shutdown** on Ctrl+C and `SIGTERM`.
 - **Docker image** for amd64 and arm64.
 
-[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.2.0...main
+[Unreleased]: https://github.com/Cloves-Jose/frevo/compare/v1.3.0...main
+[1.3.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Cloves-Jose/frevo/releases/tag/v1.1.0
