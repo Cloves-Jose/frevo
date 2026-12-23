@@ -9,7 +9,7 @@ Responda em português do Brasil.
 - O Claude implementa. Numa mudança que não seja trivial, apresente antes o plano: os arquivos, a abordagem e os riscos.
 - Para um bug, escreva primeiro um teste que o reproduza e falhe; depois, a correção.
 - Trabalhe num branch: a `main` só recebe PRs com o CI verde. Commits em português, no formato Conventional Commits (`feat:`, `fix:`, `docs:`).
-- **Nunca publique nada** (npm, imagem, tag, *release*) sem um pedido explícito do autor. O roteiro está em `/publicar`.
+- **Nunca publique nada** (npm, imagem, tag, *release*) sem um pedido explícito do autor. O roteiro está em `/publicar`. Um hook (`.claude/hooks/`) barra esses comandos e o push na `main`; outro roda o lint em cada arquivo editado.
 - Uma ideia que não serve ao [escopo](docs/decisoes/escopo.md) é registrada lá, em vez de implementada.
 
 ## Pronto significa
